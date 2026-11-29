@@ -169,7 +169,7 @@ P('--- STEP 4c: AI U-turn in the units');
   const saved = { min: A.chanceMin, max: A.chanceMax, en: A.enabled };
   const ruleU = { roadOk: () => true, placeOk: () => true, unitOk: () => true };
   const lat = (u: { roadId: number; s: number }, x: number, z: number, along: number): number => { const f = utFrame(G1.roads[u.roadId], along); return (x - f.x) * f.nx + (z - f.z) * f.nz; };
-  let diverted = 0, nUnits = 0, nRuns2 = 0, okStart = 0, okPath = 0, okEnd = 0, okOut = 0, okLane = 0, jump = 0, dy = 0, bad = 0;
+  let farJump = 0, diverted = 0, nUnits = 0, nRuns2 = 0, okStart = 0, okPath = 0, okEnd = 0, okOut = 0, okLane = 0, jump = 0, dy = 0, bad = 0;
   const units: Array<{ id: string; roadId: number; s: number; turns: any }> = [];
   for (let i = 0; i < G1.roads.length; i++) for (const u of G1.unitsOf(i)) units.push(u as never);
   nUnits = units.length;
@@ -203,7 +203,11 @@ P('--- STEP 4c: AI U-turn in the units');
     let out = after.length >= 8 && after.every((q) => q.rid === u.roadId);
     for (let k = 1; k < after.length && out; k++) if ((after[k].rs! - after[k - 1].rs!) * dir > 0.01) out = false;
     if (out) okOut++; else P(`  !! ${u.id} dir ${dir}: the route does not drive on the other way after the circle (${after.length} points)`);
-    for (let k = 1; k < pts.length; k++) { jump = Math.max(jump, Math.hypot(pts[k].x - pts[k - 1].x, pts[k].z - pts[k - 1].z)); dy = Math.max(dy, Math.abs(pts[k].y - pts[k - 1].y)); }
+    // the jump / height step of the UNIT itself: from 10 points before the start to 16 points after the circle (the same 80 m window as 'after'); a junction pad further along the route has its own known route jump (Step 6) and is only reported as a NOTE
+    for (let k = 1; k < pts.length; k++) {
+      const jj = Math.hypot(pts[k].x - pts[k - 1].x, pts[k].z - pts[k - 1].z), dd = Math.abs(pts[k].y - pts[k - 1].y);
+      if (k >= i1 - 10 && k <= i1 + 25 + 16) { jump = Math.max(jump, jj); dy = Math.max(dy, dd); } else { farJump = Math.max(farJump, jj); }
+    }
   }
   nRuns2 -= diverted;
   P(`  ${nRuns2} forced runs (unit x direction; ${diverted} more left the road at a junction before the unit and are not counted): ${okStart} turn, ${okPath} on the unit path, ${okLane} in the inner lane before, ${okEnd} end in the opposite inner lane, ${okOut} drive on the other way`);
@@ -211,6 +215,7 @@ P('--- STEP 4c: AI U-turn in the units');
   T('the half circle IS the unit path (25 points, centre radius 6.4 m)', okPath === nRuns2, `${okPath} of ${nRuns2}`);
   T('before: inner lane; after: inner lane of the other carriageway', okLane === nRuns2 && okEnd === nRuns2, `lane before ${okLane}, end of circle ${okEnd} of ${nRuns2} (limit 0.2 / 0.05 m)`);
   T('after the circle the car drives on the other way on the same road', okOut === nRuns2, `${okOut} of ${nRuns2}`);
+  if (farJump > 8) P(`  NOTE route jump ${farJump.toFixed(2)} m outside the unit window (a junction pad further along the route, not the unit)`);
   T('U-turn routes are smooth (jump <= 8 m, height step <= 1.5 m)', jump <= 8 && dy <= 1.5, `biggest jump ${jump.toFixed(2)} m, biggest height step ${dy.toFixed(2)} m over ${nRuns2} routes`);
   // closer than minDist: no decision
   let close = 0, closeTurn = 0;

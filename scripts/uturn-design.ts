@@ -1,7 +1,7 @@
 // STEP 4a / 4b-1 (2026-11-27, after the user's sketch): U-turn openings of the NEW road design, as DATA only (no game change). Run: node --experimental-transform-types --import ./scripts/reg.mjs scripts/uturn-design.ts [outdir]
 // The old U-turn system (roads/UTurns.ts, MedianPlan.ts) gives 0 openings now: its section table matches none of the new roads. M4/M6/M8 motorways are fully controlled (handoff 3.1): no opening. Only R4 (half width 11.5, median 4.0 m, V60).
 // ONE UNIT = TWO U-TURNS with a wide median between them (the user's sketch):
-//   - the median between the two U-turns is WIDE (8.3 m, half 4.15), its two ends are REVERSED U (hollow): a circle of R 7.6 m round each turning centre;
+//   - the median between the two U-turns is WIDE (8.3 m, half 4.15), its two ends are REVERSED U (hollow): a circle of R 8.0 m round each turning centre;
 //   - every other median stays 4.0 m (constant), ends in a round nose (R 2.0 m) before the turning centre;
 //   - the road edges move out 2.15 m (both sides) so the carriageways are 8.3 m apart; taper 35 m each end (1:16), the wedge between the thin median and the moved road edge is painted hatching;
 //   - U-turn 1 = traffic coming from the left turns round the left end, U-turn 2 = traffic from the right, round the right end. Left-hand traffic: turn to the RIGHT through the median.

@@ -118,3 +118,54 @@ Switch: Config.roads.autoJunction.{enabled, all, deny}, Config.roads.uturnUnit.e
 - scripts/junction-auto-graph-check.ts: notun section 'STEP 4c': 15 unit x 2 dik, forced driver (chance 1, 260 m age theke): shobai ghore (25 of 25), half circle = unit path, ager lane inner (6.4 m), shesh opposite inner lane (error < 0.05 m), ulta dike jay, route smooth (jump 7.33 m <= 8, height step 0.35 m <= 1.5), 100 m er kom hole ghore na, chance 4.4 % (8100 driver), vehicle filter, flag OFF e ghore na, na ghorle shifted kerb lane (9.9 m).
 - RESULT: graph-check ALL PASS, mesh-check ALL PASS, uturn-design ALL PASS (15 unit), tsc 0 error, vite build OK. Road point / height bodlay ni.
 - NOT RUN: browser e asol game, Rapier gari er physics e half circle (gari body ghora, 25 point er R 6.4 m e asol gari pare kina: sedan 6.2 / pickup 7.0 m outer radius theke ASSUMED), unit er bhetor overtaking (passing lane shift os) island er shathe, 'route er destination ulta dike' (AI traffic er destination nai, tai shudhu random 3-6 %). 2 ta unit-direction e route junction e agei onno road e chole jay (random), seta test e ghonay ni.
+
+## BAKI KAJ / NEXT CHAT E JAWAR JONNO (2026-11-29, Step 4c shesh)
+Ager chat er prompt (PROMPT_JUNCTION_NEXT_CHAT.md) er shob niyom ekhono khatey. Porar age ei file er upor er shob section poro, ar src/roads/UTurnUnits.ts, src/traffic/Route.ts (unitAhead / unitTurn).
+
+### Niyom
+- Banglish e, chhoto uttor. Ek chat e ek step, shesh e PASS / FAIL list, tarpor STOP, user er OK er jonno opekha.
+- Je check chalano hoy nai, shetay NOT RUN. Check fail korle bhul swikar kore thik koro.
+- Road er point ba height user er OK chhara bodlabe na (R10). Bodlate holey age ki bodlabe bolo, DRY (shudhu report) age, APPLY pore. Road data hash age / pore print koro.
+- Shesh e SHUDHU bodlano file er zip (path soho, notun nam + version) dao, pura project er zip na. HANDOFF.md ar ei CHANGES file update koro. Notun .md file banio na.
+- Real-world: left-hand traffic (Bangladesh), AASHTO P car, R4 = divided arterial 2+2, motorway M4 / M6 / M8 e U-turn nai.
+
+### Check command (node 22, network lagbe na; `npm ci` age)
+```
+node --experimental-transform-types --import ./scripts/reg.mjs scripts/junction-auto-pilot.ts /tmp        # sweep: T / roundabout PASS-FAIL
+node --experimental-transform-types --import ./scripts/reg.mjs scripts/junction-auto-mesh-check.ts /tmp/m JN065   # mesh + terrain + skirt
+node --experimental-transform-types --import ./scripts/reg.mjs scripts/junction-auto-graph-check.ts /tmp/o        # traffic graph + route + Step 4c U-turn
+node --experimental-transform-types --import ./scripts/reg.mjs scripts/uturn-design.ts /tmp/s                     # unit siting + geometry
+npx tsc --noEmit -p .   (src + scripts duto check kore)      npx vite build
+```
+Ekhon shob PASS: mesh-check ALL PASS (40 pad), graph-check ALL PASS (unit routing shoho), uturn-design ALL PASS (15 unit), tsc 0 error, vite build OK.
+
+### Ekhon porjonto ja hoyeche
+Step 1-3 (auto T / roundabout, deny, flare, centre line), 4a-4b (U-turn unit design + game e aka), 4c (AI gari ghore). Detail: ei file er upor er section gula.
+
+### Game e dekhar jayga (browser, user ke bolo)
+`0` key chepe X Z dao: UT006 (743, -463) shobcheye kache, UT010 (-47, 1746), UT007 (1104, -1005). Shob unit: docs/UTURN_DESIGN.txt. AI U-turn tarataari dekhte Config.roads.uturnUnit.ai chanceMin / chanceMax temporarily 1 koro, dekha hole 0.03 / 0.06.
+
+### Baki kaj (ei order e, ek ek step)
+- **Step 5: ZONE R4.** Kerb + footpath wala R4 (city) alada kora (ekhon shob R4 ke OPEN dhora hoyeche). Unit ZONE e hole footpath / verge / pole / tree theke jayga lage, bahire 2.15 m soray: PadIndex diye roadside object avoid check.
+- **Step 6: deny pad unlock.** JN020 (mesh 23750 triangle > 20000: footprint / grid dive triangle komao), baki 5 ta (JN062, JN063, JN068, JN070, JN091, JN094 er moddhe je gula route jump ~10 m dey, wide divided road e turn link). Tarpor Config autoJunction.deny theke soriye dao.
+- **Step 7: right-turn pocket** R4 / R6 through road e (divided road er T e). Deny pad unlock na hole shudhu JN146 e active.
+- **Step 8: baki fail T (~55 normal).** Karon: pad tilt 27, cut/fill 20, road sidha na 20 (limit 0.5 m, 1.2 m try korechilam, mesh seam FAIL), pashe onno junction 12 (105 m er bhetor), bridge kachhe 11, pani 8, Y shape 9, 2-leg joint 7. Tilt / sidha na thik korte junction er kache ~60 m rasta sidha + height smooth lagbe: AGE user er OK nao (road point bodlay), DRY report e ki bodlabe dekhao, tarpor APPLY (centre-junction-fix.ts style).
+- **Step 9: roundabout.** 31 ta, 5 ta PASS; 20 ta 'pad level = road levels' fail, 19 tilt, divided roundabout (ring divided width e fit kore na).
+- **Step 10: arterial T (R4/R6 x R4/R6, 18 ta), tap (8-lane e 26 ta) ar ring-T (4 ta).** Ekhon auto builder nai (shudhu T ar roundabout).
+- **Step 11: 135 dead end, 14 crossing** (same level, junction nai). Mila.
+- **Step 12: uchu road er junction (20 T, 3 roundabout).** Alada design (bridge / viaduct / ramp), user bolechhe "apatoto thak".
+- **Step 13: AI traffic shob junction e** (A-6 step 3: roundabout routing; ekhon 20 of 28 approach dead end e, roundabout e gari route kore na).
+- **Notun (user er proshno): 8 lane / 6 lane e U-turn nai.** Unit shudhu R4 (4 lane, halfW 11.5) e. 8 lane: M8 ring (19.3 km) + J1-N/E/S/W arm (11 km, medianHalf 3); 6 lane: R6 (14.6 km), M6 (1.8 km). M4 / M6 / M8 motorway e U-turn nai (handoff 3.1). Chaile alada wide unit design (lane beshi, median alada, turn radius boro) lagbe, user er OK nao. Prothome user ke jiggesh koro: shudhu J1 arm (8 lane), na R6-o.
+
+### Ja check hoy nai (shobsomoy mone rakho)
+Asol game e (browser) dekha, Rapier physics e gari er half circle (R 6.4 m, sedan 6.2 / pickup 7.0 m outer radius ASSUMED), unit er bhetor overtaking (passing lane shift), U-turn e gari body ghora (turn shuru howar age), kerb + footpath R4, 'route destination ulta dike' (AI traffic er destination nai, shudhu random 3-6 %).
+
+## STEP A + B (2026-11-29): swept path (rHollow) ar coverage
+- Dekha gelo (mota bicycle model: front axle path e, rear 2.8 / 3.2 m pichone follow kore, body 4.8 x 1.9 / 5.2 x 2.0 m): rHollow 7.6 e sedan er front bumper corner island er hollow matha 7 cm, pickup 19 cm kete jay (7.3 m = front WHEEL radius, bumper corner ~7.7 m). Island flush, kerb nai, tai dhakka na, kintu margin 0.
+- Step A: UT.rHollow 7.6 -> 8.0. Sweep: 7.9 e sedan 0.22 / pickup 0.11, 8.0 e 0.33 / 0.21, 8.2 e 0.52 / 0.41. Unit 1.0 m lomba (124.7 -> 125.7 m), opening 9.6 -> 10.0 m. Siting same (15 unit). Real unit e swept: sedan 0.31 m, pickup 0.20 m min.
+- Step B: scripts/uturn-coverage.ts (DRY, kichu bodlay na) + docs/UTURN_COVERAGE.txt: protyek R4 er per-road block karon + option table. Mul karon: grade (R4-1, 2, 8, 24), bend (R4-2, 9, 18), junction (R4-7, 19, 20, 29).
+- Apply: maxBendDeg 10 -> 15, maxGrade 0.04 -> 0.045 (UT in UTurnUnits.ts). 5 % grade e UT005 (R4-8, grade 4.8 %) pad end level 2 cm FAIL, tai 4.5 %. Junction 100 m rakha (70 m e +0 unit). Result 15 -> 20 unit, roads with none 8 -> 5, 0.69 unit / km, max grade of any unit 4.4 %.
+- Check script change: junction-auto-graph-check 'U-turn routes are smooth' ekhon shudhu unit window (10 point age .. circle + 16 point) e jump / height step dhore. Karon: notun UT014 (R4-20) er route unit er por junction pad e jay, oikhane ager known route jump 8.7-9.8 m (Step 6 er kaj). Puro route er jump NOTE hoye print hoy (ekhon 8.62 m).
+- Result: uturn-design ALL PASS (20 unit), mesh-check ALL PASS, graph-check ALL PASS, tsc / vite build NOT RUN (node_modules nai).
+- Open option (user decision): maxHigh 3 -> 4.5 m = +3 unit, roads with none 5 -> 3. Config uturnUnit.ai.maxOuterR 7.6 ekhono ager moto (hollow 8.0 hoyeche, chaile 8.0 kora jay).
+- Bodlano file: src/roads/UTurnUnits.ts, scripts/uturn-design.ts (comment), scripts/junction-auto-graph-check.ts, scripts/uturn-coverage.ts (notun), docs/UTURN_DESIGN.txt, docs/uturn_design.json, docs/UTURN_COVERAGE.txt, HANDOFF.md, CHANGES_JUNCTION_STEP1_BN.md

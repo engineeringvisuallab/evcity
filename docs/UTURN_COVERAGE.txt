@@ -1,0 +1,29 @@
+U-TURN COVERAGE (Step B, DRY): every eligible R4 road, stations every 10 m from s 200 to length-250
+road      length  units  gaps(m, incl. ends)           feasible stations  blocked by (junction<100 / in reach / bend / grade / elevated)
+R4-1       1593     2  211/876/505                    13/115           0 / 0 / 5 / 76 / 21
+R4-2       1088     0  1088                            0/64            0 / 0 / 19 / 44 / 1
+R4-6       1790     2  237/499/1054                   46/134           40 / 20 / 11 / 17 / 0
+R4-7       1540     0  1540                            0/109           53 / 14 / 25 / 0 / 17
+R4-8       1147     1  285/862                         3/70            0 / 0 / 0 / 67 / 0
+R4-10      1115     0  1115                            0/67            28 / 15 / 1 / 22 / 1
+R4-14       760     1  273/487                        21/31            0 / 0 / 0 / 10 / 0
+R4-18      1116     1  200/916                         1/67            31 / 15 / 20 / 0 / 0
+R4-9       2572     1  2232/340                       10/213           55 / 25 / 56 / 53 / 14
+R4-12      1779     2  644/756/379                    30/133           56 / 15 / 13 / 9 / 10
+R4-13       984     0  984                             0/54            20 / 8 / 2 / 0 / 24
+R4-19      3228     2  916/1442/869                   17/278           157 / 69 / 35 / 0 / 0
+R4-20      1933     2  708/868/357                    14/149           82 / 14 / 7 / 27 / 5
+R4-21      3056     4  222/842/763/614/614           100/261           80 / 40 / 22 / 9 / 10
+R4-23      1293     1  321/972                         8/85            3 / 5 / 7 / 26 / 36
+R4-24      3018     1  1852/1166                       8/257           0 / 0 / 12 / 203 / 34
+R4-29       876     0  876                             0/43            31 / 9 / 0 / 0 / 3
+
+BASELINE: 20 units, 40 U-turns, roads with none: 5 of 17
+
+OPTIONS (absolute values, compared with the CURRENT siting (junction 100 m, bend 15 deg, grade 4.5 %, height 3 m); the unit design itself is not touched):
+O1 junction clearance 70 m                 units 20 (+0)  roads with none 5  longest unserved stretch 2032 m
+O2 bend limit 15 deg                       units 20 (+0)  roads with none 5  longest unserved stretch 2032 m
+O3 grade limit 5 %                         units 22 (+2)  roads with none 5  longest unserved stretch 1442 m
+O4 height over ground 4.5 m                units 23 (+3)  roads with none 3  longest unserved stretch 1622 m
+O5 junction 70 m + bend 15 deg             units 20 (+0)  roads with none 5  longest unserved stretch 2032 m
+O6 junction 70 m + bend 15 deg + grade 5 % units 22 (+2)  roads with none 5  longest unserved stretch 1442 m
