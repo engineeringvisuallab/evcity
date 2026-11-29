@@ -9,7 +9,7 @@ export const UT = {
   thinHalf: 2.0, wideHalf: 4.15, rc: 6.4, rOuter: 7.3, rHollow: 8.0, noseR: 2.0, taper: 35, horn: 15.0,
   /** road half width of the R4 section this unit is made for */
   roadHalf: 11.5,
-  gapMin: 500, gapMax: 800, hardMin: 300, junction: 100, clean: 110, maxBendDeg: 15, maxGrade: 0.045, maxHigh: 3,
+  gapMin: 500, gapMax: 800, hardMin: 300, junction: 100, clean: 110, maxBendDeg: 15, maxGrade: 0.045, maxHigh: 4.5,
 };
 export const UT_SHIFT = UT.wideHalf - UT.thinHalf;
 export const UT_DX = Math.sqrt(UT.rHollow * UT.rHollow - UT.wideHalf * UT.wideHalf); // horn distance from the turning centre along s
@@ -59,7 +59,7 @@ export function siteUnits(inp: SiteInput): { units: UTurnUnit[]; stats: SiteStat
       for (let q = -65; q <= 65; q += 10) { bend = Math.max(bend, dAng(heading(s), heading(s + q))); const fa = utFrame(r, s + q), fb = utFrame(r, s + q + 10); grade = Math.max(grade, Math.abs(fb.y - fa.y) / 10); high = Math.max(high, fa.y - ground(fa.x, fa.z)); }
       const bd = (bend * 180) / Math.PI;
       const good = nj >= UT.junction && clean >= 40 && bd <= UT.maxBendDeg && grade <= UT.maxGrade && high <= UT.maxHigh;
-      if (!good) { if (nj < UT.junction) why('junction within 100 m'); else if (clean < 40) why('junction in the 110 m reach'); else if (bd > UT.maxBendDeg) why('not straight'); else if (grade > UT.maxGrade) why(`grade over ${(UT.maxGrade * 100).toFixed(0)} %`); else why('road elevated over 3 m'); }
+      if (!good) { if (nj < UT.junction) why('junction within 100 m'); else if (clean < 40) why('junction in the 110 m reach'); else if (bd > UT.maxBendDeg) why('not straight'); else if (grade > UT.maxGrade) why(`grade over ${(UT.maxGrade * 100).toFixed(1)} %`); else why(`road elevated over ${UT.maxHigh} m`); }
       return good;
     };
     const rnd = inp.rng(inp.hash2D(inp.seed, r.id * 7 + 1));

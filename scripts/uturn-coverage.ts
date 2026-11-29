@@ -62,12 +62,12 @@ const opts: Array<[string, Partial<typeof UT>]> = [
   ['O1 junction clearance 70 m', { junction: 70 }],
   ['O2 bend limit 15 deg', { maxBendDeg: 15 }],
   ['O3 grade limit 5 %', { maxGrade: 0.05 }],
-  ['O4 height over ground 4.5 m', { maxHigh: 4.5 }],
+  ['O4 height over ground 6 m', { maxHigh: 6 }],
   ['O5 junction 70 m + bend 15 deg', { junction: 70, maxBendDeg: 15 }],
   ['O6 junction 70 m + bend 15 deg + grade 5 %', { junction: 70, maxBendDeg: 15, maxGrade: 0.05 }],
 ];
 L('');
-L('OPTIONS (absolute values, compared with the CURRENT siting (junction 100 m, bend 15 deg, grade 4.5 %, height 3 m); the unit design itself is not touched):');
+L('OPTIONS (absolute values, compared with the CURRENT siting (junction 100 m, bend 15 deg, grade 4.5 %, height 4.5 m); the unit design itself is not touched):');
 for (const [name, patch] of opts) {
   Object.assign(UT, keep, patch); const o = run(); Object.assign(UT, keep);
   const none = eligible.filter((r) => !(o.byRoad.get(r.name)?.length)).length;
