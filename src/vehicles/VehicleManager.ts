@@ -55,6 +55,7 @@ export class VehicleManager {
   driver: Vehicle | null = null;
   private tmp = new THREE.Vector3();
   private tmp2 = new THREE.Vector3();
+  private tmpS = new THREE.Vector3();
   private drive: DriveInput = { throttle: false, brake: false, steer: 0, handbrake: false };
   private coastInput: DriveInput = { throttle: false, brake: false, steer: 0, handbrake: false };
   private people: PeopleManager | null = null;
@@ -179,6 +180,30 @@ export class VehicleManager {
     if (!hit) return null;
     const y = footY + 2 - hit.timeOfImpact;
     return y >= footY - 1.5 && y <= footY + 0.4 ? y : null;
+  }
+
+  /**
+   * Y of the surface somebody steps onto beside vehicle `v` at (x, z). `terrain.heightAt` is WRONG on a bridge / elevated road / over water:
+   * the person would be put on the ground far below the car (or on the sea floor). So look (ray, down from the car) for a solid surface at
+   * about the floor of the car first; if there is none (over water, deck edge) use the floor level of the car itself, never lower than the terrain.
+   */
+  standY(v: Vehicle, x: number, z: number): number {
+    const terr = this.d.vehicle.terrain.heightAt(x, z);
+    const phys = this.d.vehicle.physics;
+    const R = phys.RAPIER;
+    const o = this.d.vehicle.origin.origin;
+    v.physWorld(this.tmpS);
+    const bodyY = this.tmpS.y;
+    const floorY = bodyY - v.spec.half.y; // underside of the chassis = about where the feet stand
+    const top = bodyY + 0.3;
+    const ray = new R.Ray({ x: x - o.x, y: top, z: z - o.z }, { x: 0, y: -1, z: 0 });
+    const hit = phys.world.castRay(ray, v.spec.half.y + v.spec.wheelRadius + 2.3, true, R.QueryFilterFlags.EXCLUDE_SENSORS, undefined, undefined, v.body);
+    if (hit) {
+      const y = top - hit.timeOfImpact;
+      // only a floor: not a barrier / kerb / pole beside the door (too high), not something far below
+      if (y <= floorY + 0.6 && y >= floorY - v.spec.wheelRadius - 1.5) return y;
+    }
+    return Math.max(terr, floorY);
   }
 
   summon(spec: VehicleSpec, x: number, z: number, yaw: number, deckY?: number): Vehicle {
@@ -537,7 +562,7 @@ export class VehicleManager {
     const old = v.removeDriver();
     if (old && old !== 'player') {
       v.doorPosition(this.tmp);
-      this.tmp.y = this.d.vehicle.terrain.heightAt(this.tmp.x, this.tmp.z);
+      this.tmp.y = this.standY(v, this.tmp.x, this.tmp.z); // on a bridge he stands on the deck, not on the ground below
       this.d.player.getWorldPosition(this.tmp2);
       old.heading = Math.atan2(this.tmp.x - this.tmp2.x, this.tmp.z - this.tmp2.z);
       this.d.onDriverEjected(old, this.tmp, v); // the owner does not run away: he tries to get the car back
@@ -565,7 +590,7 @@ export class VehicleManager {
     if (Math.abs(v.telemetry().speed) > 3) return; // can only get out when (almost) stopped
     v.openDoor(1.1); // the door swings open and shuts again behind the player
     v.doorPosition(this.tmp);
-    const ground = this.d.vehicle.terrain.heightAt(this.tmp.x, this.tmp.z);
+    const ground = this.standY(v, this.tmp.x, this.tmp.z); // bridge deck / water surface, not the ground below
     this.tmp.y = ground + Config.player.height / 2 + 0.3;
     this.driver = null;
     v.removeDriver(); // the player steps out; the empty car is removed soon after (TrafficManager)
@@ -584,7 +609,7 @@ export class VehicleManager {
   private forceExit(v: Vehicle): void {
     if (this.driver !== v) return;
     v.doorPosition(this.tmp);
-    const ground = this.d.vehicle.terrain.heightAt(this.tmp.x, this.tmp.z);
+    const ground = this.standY(v, this.tmp.x, this.tmp.z); // bridge deck / water surface, not the ground below
     this.tmp.y = ground + Config.player.height / 2 + 0.3;
     this.driver = null;
     v.removeDriver();

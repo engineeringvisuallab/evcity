@@ -16,6 +16,11 @@ Stack: TypeScript, Vite, three.js 0.186, Rapier physics. Entry: `src/main.ts`, m
 - Never overwrite `Engine.ts` from an old zip: merge hunks by hand (see merge notes).
 - Deliver the FULL project zip (with `.git`) at the end of each finished phase.
 
+## Exit-on-bridge fix (29 Nov 2026): getting out of a car on a bridge / over water no longer drops you to the ground
+Bug: `VehicleManager.exit()/forceExit()/enter()` put the player (and the AI driver pulled out) at `terrain.heightAt`, so on a bridge / elevated road / over water they landed on the ground (sea floor) far below the car; AI people thrown out (`eject`) were then snapped to `terrain.heightAt` every frame while fleeing / retaking / wandering.
+Fix: (1) `VehicleManager.standY(v, x, z)` = ray down from the car for a solid floor near the car's floor level (bridge deck), else `max(terrain, car floor)` (water surface -> swimming). Used in `exit`, `forceExit`, `enter`. (2) `Person.deckY` (set in `PeopleManager.adopt` when a road deck is within 1.2 m of the drop point via `RoadNetwork.roadHeightAt`); `footY()` / `passableFor()` keep the person ON the deck while he walks on it; when he leaves the deck he is put on the ground as before. Used in the flee, retake and wander/sidewalk walk code.
+Limits / NOT verified in a running game (tsc only): a bridge crossing exactly over another road may pick the lower road in `roadHeightAt` and drop the person; the deck test uses road asphalt (+2.5 m probes), not footpaths beside the deck; decks that are not roads (mall roof, station platform) only keep the one-time drop height. Check: drive onto M8 ring bridge / island bridge, press F, then F again near an AI car; stop over water with the Suprim and get out. Details: `CHANGES_EXIT_DECK_BN.md`.
+
 ## City Mall C5 (27 Nov 2026)
 Products on the shelves: 10 per category (800 demo products), real shelf models, one InstancedMesh per shop, one clickable PickInfo per instance, example link via `SHOP_LINK`. Details + what to check in the browser: `HANDOFF_CITYMALL_10FLOOR_BN.md` (Step C5 done log), `CHANGES_CITYMALL_C5_BN.md`. Next: C6 or H1.
 

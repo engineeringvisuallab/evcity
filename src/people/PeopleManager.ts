@@ -42,6 +42,8 @@ const STATION_CLEAR = 16;
 const STATION_SHARE = 0.35;
 const STATION_RANGE = 450;
 const tmpPt: RoadPoint = { x: 0, z: 0, y: 0, hx: 0, hz: 0 };
+/** Offsets (x, z pairs, m) probed for a bridge deck under / beside a person who stepped out of a car on a bridge. */
+const DECK_PROBES = [0, 0, 2.5, 0, -2.5, 0, 0, 2.5, 0, -2.5];
 
 /**
  * Everybody who is not sitting in a vehicle: people walking along the road edges, people wandering around the
@@ -112,6 +114,8 @@ export class PeopleManager {
   adopt(p: Person, world: THREE.Vector3, task: 'idle' | 'flee' | 'wander' | 'sidewalk' | 'station' | 'work' | 'retake'): void {
     p.vehicle = null;
     p.world.copy(world);
+    // stepped out on a bridge / elevated road: he keeps walking on the deck (not snapped down to the ground below)
+    p.deckY = task === 'station' || task === 'work' ? null : this.deckNear(world.x, world.z, world.y) === null ? null : world.y;
     p.task = task;
     p.timer = task === 'flee' ? 4 + Math.random() * 2 : 0;
     p.model.setSeated(false);
@@ -190,6 +194,35 @@ export class PeopleManager {
       }
     }
     if (this.combat) this.updatePolice(dt, focus);
+  }
+
+  /** Road height of a bridge / elevated road under (x, z) (or 2.5 m beside it) that is within ~1.2 m of `y`, else null. */
+  private deckNear(x: number, z: number, y: number): number | null {
+    const roads = this.d.terrain.roads;
+    for (let i = 0; i < DECK_PROBES.length; i += 2) {
+      const r = roads.roadHeightAt(x + DECK_PROBES[i], z + DECK_PROBES[i + 1]);
+      if (r !== null && Math.abs(r - y) < 1.2) return r;
+    }
+    return null;
+  }
+
+  /** Where the feet are at (x, z): on the deck while the person is on a bridge, else on the terrain. Leaving the deck puts him on the ground. */
+  private footY(p: Person, x: number, z: number): number {
+    if (p.deckY !== null) {
+      const r = this.deckNear(x, z, p.deckY);
+      if (r !== null) {
+        p.deckY = r;
+        return r;
+      }
+      p.deckY = null;
+    }
+    return this.d.terrain.heightAt(x, z);
+  }
+
+  /** `passable` for somebody who may stand on a bridge: on the deck he can go wherever the deck goes (the ground / river below does not matter). */
+  private passableFor(p: Person, x: number, z: number): boolean {
+    if (p.deckY !== null) return this.deckNear(x, z, p.deckY) !== null;
+    return this.passable(x, z);
   }
 
   private place(p: Person): void {
@@ -448,7 +481,7 @@ export class PeopleManager {
     }
     p.world.x = nx;
     p.world.z = nz;
-    p.world.y = this.d.terrain.heightAt(nx, nz) + (this.d.terrain.roads.cityWalkAt(nx, nz) ? Config.city.footpath.height : 0); // ROADS STEP 3: the raised footpath
+    p.world.y = p.deckY !== null ? this.footY(p, nx, nz) : this.d.terrain.heightAt(nx, nz) + (this.d.terrain.roads.cityWalkAt(nx, nz) ? Config.city.footpath.height : 0); // ROADS STEP 3: the raised footpath (on a bridge deck: the deck)
   }
 
   // ------------------------------------------------------------------ railway stations
@@ -744,10 +777,10 @@ export class PeopleManager {
     const ml = Math.hypot(mx, mz) || 1;
     const nx = p.world.x + (mx / ml) * moveSpeed * dt;
     const nz = p.world.z + (mz / ml) * moveSpeed * dt;
-    if (this.passable(nx, nz)) {
+    if (this.passableFor(p, nx, nz)) {
       p.world.x = nx;
       p.world.z = nz;
-      p.world.y = this.d.terrain.heightAt(nx, nz);
+      p.world.y = this.footY(p, nx, nz);
       p.speed = moveSpeed;
       p.mode = moveSpeed > 3 ? 'run' : 'walk';
     } else {
@@ -832,11 +865,11 @@ export class PeopleManager {
       const h = want + off;
       const nx = p.world.x + Math.sin(h) * speed * dt;
       const nz = p.world.z + Math.cos(h) * speed * dt;
-      if (!this.passable(nx, nz)) continue;
+      if (!this.passableFor(p, nx, nz)) continue;
       p.heading = h;
       p.world.x = nx;
       p.world.z = nz;
-      p.world.y = this.d.terrain.heightAt(nx, nz);
+      p.world.y = this.footY(p, nx, nz);
       p.speed = speed;
       p.mode = 'run';
       p.model.setAiming(false);

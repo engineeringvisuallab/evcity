@@ -55,6 +55,8 @@ export class Person {
   access: StationAccess | null = null;
   stPhase: 'toFoot' | 'climb' | 'platform' | 'wait' | 'toTop' | 'down' = 'toFoot';
   stIdx = 0;
+  /** Y of the bridge / elevated road deck this person stands on (he stepped out of a car there), or null = on the natural ground. */
+  deckY: number | null = null;
   // wander state
   goalX = 0;
   goalZ = 0;
