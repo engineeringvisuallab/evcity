@@ -107,6 +107,8 @@ export const ENGINEERING_GATES: Readonly<Record<string, { side: 'N' | 'S' | 'E' 
   // nuclear power plant (N-1): gate on the south edge, in line with the plant's gate at local x 0, i.e. world x 3280
   'eng-nuclear': { side: 'S', at: 3280, width: 30 },
   'eng-mining': { side: 'E', at: -550, width: 30 },
+  // geotechnical area: the fence was closed all round. East gate (towards the map centre), in line with the site entrance (world z -1350).
+  'eng-geotech': { side: 'E', at: -1350, width: 30 },
 };
 
 export const ENGINEERING_BY_ID: ReadonlyMap<string, EngineeringArea> = new Map(ENGINEERING_AREAS.map((a) => [a.id, a]));

@@ -3,3 +3,5 @@ export { damDef, createDamStation } from './dam';
 // Step 2 (EVCity vehicle energy): the Main Station pump station
 export { pumpStationDef, createPumpStation } from './pump-station';
 export { mineLoadDef, createMineLoad } from './mine-load';
+// Step G1 (EVCity): the geotechnical engineering site
+export { geotechDef, createGeotech } from './geotech';

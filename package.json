@@ -63,6 +63,7 @@
     "test:city": "tsx scripts/city-plan-test.ts",
     "test:zones": "tsx scripts/world-zones-test.ts",
     "test:eng-zones": "tsx scripts/eng-zones-test.ts",
+    "test:geotech": "tsx scripts/geotech-test.ts",
     "test:textile": "tsx scripts/textile-test.ts",
     "test:proto-building": "tsx scripts/proto-building-test.ts",
     "test:placements": "tsx scripts/placements-test.ts",

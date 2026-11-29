@@ -79,7 +79,24 @@ for (const t of HALL_TOPICS) {
   }
   console.log(`${t.id}: ${t.slides.length} slides, ${pages.length} pages`);
 }
-ok(HALL_SOON.some((t) => t.id === 'water-supply'), 'Water Supply must be in the coming soon list');
+ok(HALL_TOPICS.some((t) => t.id === 'water-supply') && !HALL_SOON.some((t) => t.id === 'water-supply'), 'Water Supply is a real topic now, not coming soon');
+ok(HALL_TOPICS.some((t) => t.id === 'sewerage') && !HALL_SOON.some((t) => t.id === 'sewerage'), 'Sewerage is a real topic now, not coming soon');
+ok(HALL_TOPICS.some((t) => t.id === 'highway') && !HALL_SOON.some((t) => t.id === 'highway'), 'Highway is a real topic now, not coming soon');
+for (const id of ['structural', 'geotech', 'surveying', 'bridge', 'tunnel']) ok(HALL_TOPICS.some((t) => t.id === id) && !HALL_SOON.some((t) => t.id === id), `${id} is a real topic now, not coming soon`);
+for (const id of ['railway', 'airport', 'port', 'dam', 'irrigation']) ok(HALL_TOPICS.some((t) => t.id === id) && !HALL_SOON.some((t) => t.id === id), `${id} is a real topic now, not coming soon`);
+for (const id of ['river', 'hydrology', 'coastal', 'concrete', 'construction']) ok(HALL_TOPICS.some((t) => t.id === id) && !HALL_SOON.some((t) => t.id === id), `${id} is a real topic now, not coming soon`);
+for (const id of ['costing', 'traffic', 'transport-planning', 'urban', 'earthquake']) ok(HALL_TOPICS.some((t) => t.id === id) && !HALL_SOON.some((t) => t.id === id), `${id} is a real topic now, not coming soon`);
+for (const id of ['fire-safety', 'solid-waste', 'environment', 'power', 'machines']) ok(HALL_TOPICS.some((t) => t.id === id) && !HALL_SOON.some((t) => t.id === id), `${id} is a real topic now, not coming soon`);
+for (const id of ['power-electronics', 'earthing', 'smart-grid', 'solar-wind', 'control']) ok(HALL_TOPICS.some((t) => t.id === id) && !HALL_SOON.some((t) => t.id === id), `${id} is a real topic now, not coming soon`);
+for (const id of ['electronics', 'telecom', 'mechanical', 'thermo', 'fluid']) ok(HALL_TOPICS.some((t) => t.id === id) && !HALL_SOON.some((t) => t.id === id), `${id} is a real topic now, not coming soon`);
+for (const id of ['heat-transfer', 'manufacturing', 'robotics', 'automotive', 'aerospace']) ok(HALL_TOPICS.some((t) => t.id === id) && !HALL_SOON.some((t) => t.id === id), `${id} is a real topic now, not coming soon`);
+for (const id of ['hvac', 'materials', 'chemical', 'petroleum', 'mining']) ok(HALL_TOPICS.some((t) => t.id === id) && !HALL_SOON.some((t) => t.id === id), `${id} is a real topic now, not coming soon`);
+for (const id of ['textile', 'food', 'computer', 'biomedical', 'industrial', 'ethics']) ok(HALL_TOPICS.some((t) => t.id === id) && !HALL_SOON.some((t) => t.id === id), `${id} is a real topic now, not coming soon`);
+for (const id of ['sunnati-life', 'sahaba-iman', 'namazi-life', 'ilm', 'iman', 'dawat', 'akhlaq', 'halal-rizq', 'huquq', 'zikr-dua']) ok(HALL_TOPICS.some((t) => t.id === id), `${id} is a written Islamic topic`);
+for (const id of ['sabr-shukr', 'tawbah', 'quran-life', 'akhirat', 'sadaqah-zakat']) ok(HALL_TOPICS.some((t) => t.id === id), `${id} is a written Islamic topic`);
+ok(HALL_TOPICS.length === 70, 'the hall has 70 written topics');
+const allIds = [...HALL_TOPICS, ...HALL_SOON].map((t) => t.id);
+ok(new Set(allIds).size === allIds.length, 'every hall topic id is unique (written and coming soon)');
 ok(isStartPhrase('good morning everyone') && isStartPhrase('okay start') && !isStartPhrase('banana tree'), 'start phrases');
 ok(isStartPhrase('assalam alaikum'), 'salam starts');
 ok(pageMark(0.2) === 0 && pageMark(0.8) === 0.8, 'page mark: noise earns nothing');

@@ -9,7 +9,7 @@ const smoothstep = (a: number, b: number, x: number): number => {
 };
 
 export interface InfraPlacement {
-  id: 'swtp' | 'stp' | 'thermal' | 'grid' | 'mech' | 'dam' | 'chem' | 'auto' | 'renew' | 'vehicle' | 'tech' | 'aircraft' | 'textile' | 'pump' | 'mineload' | 'nuclear';
+  id: 'swtp' | 'stp' | 'thermal' | 'grid' | 'mech' | 'dam' | 'chem' | 'auto' | 'renew' | 'vehicle' | 'tech' | 'aircraft' | 'textile' | 'pump' | 'mineload' | 'nuclear' | 'geotech';
   nameBn: string;
   /** site origin (the local (0,0) of the plant) and yaw: local +x maps to world (cos yaw, -sin yaw) */
   x: number;
@@ -77,6 +77,9 @@ export const INFRA_PLACEMENTS: InfraPlacement[] = [
   // Nuclear power plant (PWR): inside the engineering area 'eng-nuclear' (x 2950..3550, z 2200..2700). The area is a hillside (about 14 m of relief under a 300 x 210 m pad), so the pad is cut and filled
   // and the grading skirt is long (55 m), like the dam. No public road crosses the area; the gate faces south (local +z) and the reactor will stand in the middle, away from the gate.
   { id: 'nuclear', nameBn: 'Nuclear Power Plant (PWR)', x: 3280, z: 2510, yaw: 0, rect: { x0: -150, x1: 150, z0: -105, z1: 105 }, riverSide: 'none', color: '#84cc16', mark: 'N', deep: 3, blend: 55, riverBlend: 55, lift: 0 },
+  // Geotechnical site: inside the engineering area 'eng-geotech' (x -4400..-3800, z -1550..-1050), which is a STEEP hill (floor about 135 m, natural slope 0.3-0.5). Position chosen by a terrain scan
+  // (scripts/geotech-find-pad.ts): the least cut and fill for a 240 x 170 m pad (about 38 m from the median floor) with a 110 m grading skirt, which still fits inside the fence. Entrance faces east.
+  { id: 'geotech', nameBn: 'Geotechnical Engineering Site', x: -4160, z: -1350, yaw: 0, rect: { x0: -120, x1: 120, z0: -85, z1: 85 }, riverSide: 'none', color: '#a1887f', mark: 'B', deep: 1.5, blend: 110, riverBlend: 110, lift: 0 },
   { id: 'textile', nameBn: 'Textile & Garments Factory', x: 775, z: -2425, yaw: 0, rect: { x0: -155, x1: 155, z0: -105, z1: 105 }, riverSide: 'none', color: '#ec4899', mark: 'F', deep: 1.5, blend: 26, riverBlend: 26, lift: 0 },
 ];
 
