@@ -2,7 +2,7 @@
 
 Notun chat-e evcity zip (full repo) attach kore "Part A" paste koro. Tarpor ek chat-e ek step, "Part C" theke.
 
-**Ekhon porjonto: Step C5 done (27 Nov, code likha + tsc + vite build + `npm run test:mall-shops` PASS + headless raycast pick test; `npm run test:mall`-er 8 ta fail C5-er age-o chhilo, browser NOT RUN). NEXT: Step C6 (atrium + ground floor decor) ba Step H1 (rooftop hotel + cafe, age open proshno: Part C dekho).**
+**Ekhon porjonto: Step C8b done (29 Nov): upper floor-e lift theke bereno fix (Rapier controller stall retry). `test:mall` 3 FAIL baki (pad cliff, tree on plot, stair rail floor 3 = ager thekei). Browser NOT RUN. NEXT: browser-e dekha, tarpor H1 (rooftop restaurant + garden + aquarium) ba C6.**
 Note: C1 sandbox-e network chhilo na, tai `npm run test:mall` ar game-e chalano hoy ni. Sudhu tsc-er syntax check ar geometry-r hisab kora hoyeche. Age tumi `npm run test:mall` chalao, fail hole ami thik korbo.
 
 ---
@@ -328,8 +328,16 @@ Step C7: draw call / triangle ginti, floor visibility (inside: +-1 floor, outsid
 **Test (sotti):** tsc + vite build clean; `test:mall-shops`, `test:mall-bands`, `test:mall-cull` PASS; `test:mall`: 4 FAIL: (1) pad cliff, (2) tree on plot = ager thekei (site, mall-er bairer), (3) "the rail stops a walker at the stair well on floor 3" = ager thekei FAIL (walker 1.5 m niche pore), (4) **"the walker steps out on floor 5" (z 44.7, feet 34.96): lift theke floor 5-er bridge-e bereno test-e FAIL** (carried walker cabin-er majhe atke jay; ground floor entry + ride + carry PASS). Eta game-e kemon behave kore: NOT RUN. Browser NOT RUN.
 **Jante hobe / unverified:** (a) upper-floor-e lift theke bridge-e bereno, (b) bridge + ring gap dekhte kemon (visual), (c) roof-e dome floor ceiling hoye atrium-er sky-light gelo, (d) stair-er notun flight 3.5 m, (e) roof-e stair er rail, (f) `TriMeshFlags.FIX_INTERNAL_EDGES` / ground lift try korechhi, kono fark pai ni, revert.
 
+### Step C8b (29 Nov): lift theke bereno fix + "atke atke" asol karon
+**Karon (headless-e dhora poreche):** Rapier-er KinematicCharacterController capsule thik contact-offset (0.02 m) gap-e thakle (float32 rounding, ucchute beshi) sob sub-step floor-e toi=0 hit kore: 20 collision, **zero movement**. Ground-e ~4% position-e, floor 5-e (y = 35) ~20-40%. Player key dhore thakleo daariye thake = "atke atke". Lift cabin / bridge / deck-er kono bhul chhilo na (door collider thik, floor thik).
+**Fix:** `src/characters/ControllerStall.ts` (NOTUN): `moveWithStallRetry(cc, collider, desired)`: normal move-e horizontal 0 + 8+ collision hole 3 mm / 3 cm / 8 cm upore diye abar try kore, kaj korle oi movement, na hole ager result (asol deyal-e atke thakle poriborton nai).
+- `src/characters/Player.ts`: ek jaygay (`computeColliderMovement` + `computedMovement` -> `moveWithStallRetry`). **Eta shob game-e lage (mall-er baire-o).** Revert korte: oi ek line + import.
+- `scripts/mall-test.ts`: `walk()` ekhon ek-i helper (game-er moto).
+**Test:** `test:mall`: "the walker steps out on floor 5" PASS (z 47.9, feet 35.02); 3 FAIL baki (pad cliff, tree on plot, stair well rail floor 3 = ager thekei). `test:mall-shops` / `bands` / `cull` PASS. tsc + vite build clean. Browser NOT RUN.
+**Janar jinis:** retry shudhu stall-e chole (normal movement-e kichu bodle na). Cabin floor ager moto 6 cm niche. Jodi browser-e ekhono atke, bolo kon jayga.
+
 ## BAKI KAJ (agamir prompt)
-1. **C8 fix:** upper floor-e lift theke bridge-e bereno (test FAIL): `scripts/mall-test.ts` "the walker steps out on floor 5". Cabin floor 6 cm niche + deck flush + carried walker feet = car.y + 0.03, ei teen-er majhe controller stall korche. Browser-e dekhe, dorkar hole carried-player offset ba deck level ThiK korte hobe. Tarpor `test:mall`-er baki 3 ta (pad cliff, tree on plot, stair rail) alada dekho.
+1. ~~C8 fix: upper floor-e lift theke bridge-e bereno~~ DONE (C8b). Baki: `test:mall`-er 3 ta (pad cliff, tree on plot, stair rail floor 3). Agekar note: (test FAIL): `scripts/mall-test.ts` "the walker steps out on floor 5". Cabin floor 6 cm niche + deck flush + carried walker feet = car.y + 0.03, ei teen-er majhe controller stall korche. Browser-e dekhe, dorkar hole carried-player offset ba deck level ThiK korte hobe. Tarpor `test:mall`-er baki 3 ta (pad cliff, tree on plot, stair rail) alada dekho.
 2. **"Mall-er bhetore atke atke jai":** ekhono pura solve na. Ja holo: frustum culling (C5b), floor build ek frame-e 1 ta, lift cabin coplanar fix. Ja baki: browser-e FPS + kon jayga-y atke seta jana (floor / shop / stair / lift), trimesh ground-er 27 ta boro triangle ar terrain collider coplanar kina dekha (`GROUND_LIFT` experiment).
 3. **H1 rooftop restaurant + garden + aquarium (ekhono shuru hoy ni):** level 10 (y = 70 m) ekhon ready: atrium-er upor disc floor + glass dome (r = 50), dome-r bairer roof ring (r 55..170) + parapet, stair roof ring-e uthe, lift dome-er bhitor-e khole. Baki:
    - dome-e door (roof ring theke dome-e dhukar), restaurant (table, chair, counter, kitchen, menu, light), dome floor-e (round) design;

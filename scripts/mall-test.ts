@@ -1,6 +1,7 @@
 // Headless City Mall test (STEP R1: ONE 10-floor glass building over the WHOLE outline (~109,500 m2 per floor), 100 m round atrium in the middle with a glass dome, 2 entrances on the road sides
 // (east, north, west, south), 8 shops per floor in two rings (C3), one stair + one lift on each of two sides (west, east) of the atrium, a 12 m column grid on every floor with per-floor colliders, shops furnished with fixtures (C4), no products yet (C5)).
 // Needs the packages installed (three, @dimforge/rapier3d-compat): npm run test:mall   (= npx tsx scripts/mall-test.ts)
+import { moveWithStallRetry } from '../src/characters/ControllerStall';
 import * as THREE from 'three';
 import { Config } from '../src/core/Config';
 import { TerrainGenerator } from '../src/terrain/TerrainGenerator';
@@ -175,8 +176,7 @@ const walk = (tx: number, tz: number, steps = 4000, speed = 0.07) => {
     const dx = tx - pos.x, dz = tz - pos.z, d = Math.hypot(dx, dz);
     if (d < 0.1) break;
     const k = Math.min(speed, d) / d;
-    cc.computeColliderMovement(col, { x: dx * k, y: -0.01, z: dz * k }); // a small downward bias like the game's gravity per frame (-0.1 makes Rapier's controller stall on the 6 cm stair-top step)
-    const mv = cc.computedMovement();
+    const mv = moveWithStallRetry(cc, col, { x: dx * k, y: -0.01, z: dz * k }); // a small downward bias like the game's gravity per frame; same stall retry as Player.ts
     pos.x += mv.x; pos.y += mv.y; pos.z += mv.z;
     walker.setNextKinematicTranslation(pos); W.step();
   }

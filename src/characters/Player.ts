@@ -9,6 +9,7 @@ import type { FloatingOrigin } from '../world/FloatingOrigin';
 import { clamp } from '../utils/math';
 import { waveHeight, waveScale } from '../water/WaterWaves';
 import { PlayerModel, type PlayerState } from './PlayerModel';
+import { moveWithStallRetry } from './ControllerStall';
 
 export interface PlayerDeps {
   physics: PhysicsWorld;
@@ -315,8 +316,7 @@ export class Player {
 
     // --- Rapier character controller: collisions, slopes, steps ---
     const desired = { x: this.vel.x * dt, y: this.vel.y * dt, z: this.vel.z * dt };
-    this.controller.computeColliderMovement(this.collider, desired);
-    const m = this.controller.computedMovement();
+    const m = moveWithStallRetry(this.controller, this.collider, desired); // one-shot retry when Rapier stalls (20 collisions, zero movement)
     this.grounded = this.controller.computedGrounded();
 
     let nx = t.x + m.x;

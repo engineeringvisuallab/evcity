@@ -280,3 +280,5 @@ See HANDOFF_JUNCTION_300FT.md section 26. Switch: Config.roads.junctionJ300.enab
 - 2026-11-25 (round 2): ROCK-REAL 2 (new `applyRockTexture`, no cartoon cracks) + PLANT-REAL (seaweed ribbons, staghorn + brain coral with procedural skins, SeabedDecor.ts). See CHANGES_FISH_ROCKS_BN.md "ROUND 2". `npm run build` passes; shaders compile in glslang; not seen in the game yet.
 
 - 2026-11-25 (round 3): FISH-MORE / FISH-COLOR (more schools, ~30 bright species, shallow-water fish) + SEA GRASS meadows, underwater FLOWERS, LILY PADS + LOTUS on fresh water (SeabedDecor.ts kinds 4-7). See CHANGES_FISH_ROCKS_BN.md "ROUND 3". Build passes; not seen in the game yet.
+
+- 29 Nov (City Mall C8b): `src/characters/ControllerStall.ts` + `Player.ts` use `moveWithStallRetry` (Rapier character controller stall: zero movement at exact contact offset). See HANDOFF_CITYMALL_10FLOOR_BN.md Step C8b.
