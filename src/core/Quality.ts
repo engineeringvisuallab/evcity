@@ -95,6 +95,8 @@ export interface QualitySettings {
   /** Power lines (towers + cables): how far (m) they are drawn, and the length (m) of one cable piece (shorter = smoother sag, more triangles). */
   powerDist: number;
   powerCableStep: number;
+  /** Power lines, 11 kV pole line (STEP P4c): the poles are small, so they are drawn only within this distance (m). */
+  polePowerDist: number;
   /** Junction road mirrors: how many nearby mirrors show the real scene at once (0 = only the painted picture). */
   mirrorLive: number;
   /** Junction road mirrors: a mirror shows the real scene only within this distance (m) of the camera. */
@@ -130,6 +132,7 @@ export const PRESETS: Readonly<Record<QualityTier, QualitySettings>> = {
     mallProducts: 50,
     powerDist: 700,
     powerCableStep: 24,
+    polePowerDist: 450,
     mirrorLive: 0, mirrorLiveDist: 30, mirrorTex: 256, // low: no extra scene render for the road mirrors (the painted picture stays)
     marineSchools: 12, marineFishHi: 40, marineFishMid: 90, marineFishFar: 180, marineFishNear: 14, marineFishMidDist: 38, marineFishFarDist: 75,
   },
@@ -145,6 +148,7 @@ export const PRESETS: Readonly<Record<QualityTier, QualitySettings>> = {
     mallProducts: 100,
     powerDist: 1100,
     powerCableStep: 16,
+    polePowerDist: 700,
     mirrorLive: 1, mirrorLiveDist: 40, mirrorTex: 384,
     marineSchools: 22, marineFishHi: 90, marineFishMid: 180, marineFishFar: 330, marineFishNear: 20, marineFishMidDist: 55, marineFishFarDist: 100,
   },
@@ -160,6 +164,7 @@ export const PRESETS: Readonly<Record<QualityTier, QualitySettings>> = {
     mallProducts: 160,
     powerDist: 1500,
     powerCableStep: 12,
+    polePowerDist: 1000,
     mirrorLive: 2, mirrorLiveDist: 50, mirrorTex: 512,
     marineSchools: 36, marineFishHi: 200, marineFishMid: 360, marineFishFar: 864, marineFishNear: 30, marineFishMidDist: 80, marineFishFarDist: 150,
   },

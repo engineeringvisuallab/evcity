@@ -6,7 +6,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { LAYOUT, baseHalf, type Vec } from './PowerCables';
 import type { Kv } from './PowerNetwork';
 
-const STEEL = new THREE.Color(0x8e99a4), INSUL = new THREE.Color(0xc9d8cc);
+const STEEL = new THREE.Color(0x8e99a4), INSUL = new THREE.Color(0xc9d8cc), CONC = new THREE.Color(0x9c978c); // CONC: the concrete / wood pole of the 11 kV line
 const UP = new THREE.Vector3(0, 1, 0), tq = new THREE.Quaternion(), td = new THREE.Vector3();
 
 function paint(g: THREE.BufferGeometry, col: THREE.Color): THREE.BufferGeometry {
@@ -29,6 +29,12 @@ function strut(ax: number, ay: number, az: number, bx: number, by: number, bz: n
 function hardware(parts: THREE.BufferGeometry[], kv: Kv, h: number): void {
   const L = LAYOUT[kv];
   for (const c of L.cond) {
+    if (kv === 11) { // pin insulators: the arm is BELOW the conductor, the insulator stands on it (the top conductor sits on the pole top: no arm)
+      const armY = h + c.dy - L.ins;
+      if (Math.abs(c.ax) > 0.01) parts.push(strut(0, armY, 0, c.ax, armY, 0, 0.12, STEEL), strut(c.ax * 0.2, armY - 0.9, 0, c.ax * 0.95, armY - 0.05, 0, 0.07, STEEL));
+      parts.push(strut(c.ax, armY, 0, c.ax, armY + L.ins, 0, 0.1, INSUL));
+      continue;
+    }
     const armY = h + c.dy + L.ins;
     parts.push(strut(0, armY, 0, c.ax, armY, 0, 0.3, STEEL), strut(c.ax * 0.15, armY - 2.2, 0, c.ax, armY - 0.1, 0, 0.16, STEEL), strut(c.ax, armY, 0, c.ax, armY - L.ins, 0, 0.22, INSUL));
   }
@@ -64,14 +70,21 @@ export function latticeGeometry(kv: Kv, type: string, h: number): THREE.BufferGe
   return finish(parts);
 }
 
-/** A single tapered steel pole (132 kV, straight runs). */
-export function poleGeometry(kv: Kv, h: number): THREE.BufferGeometry {
-  const T = h + LAYOUT[kv].top, cyl = new THREE.CylinderGeometry(0.24, 0.52, T, 10, 1, false);
-  cyl.translate(0, T / 2, 0);
-  const parts: THREE.BufferGeometry[] = [paint(cyl, STEEL)];
+/** A single tapered steel pole (132 / 33 kV, straight runs), or a slim concrete pole (11 kV; `twin` = a twin pole). */
+export function poleGeometry(kv: Kv, h: number, twin = false): THREE.BufferGeometry {
+  const T = h + LAYOUT[kv].top, thin = kv === 11, col = thin ? CONC : STEEL, parts: THREE.BufferGeometry[] = [];
+  // an 11 kV bend / end / river pole is a TWIN pole: two poles TWIN_GAP m apart ALONG the line, tied by two cross-bars; the cross-arm hardware sits between them
+  for (const z of twin ? [-TWIN_GAP / 2, TWIN_GAP / 2] : [0]) {
+    const cyl = new THREE.CylinderGeometry(thin ? 0.12 : 0.24, thin ? 0.2 : 0.52, T, 10, 1, false);
+    cyl.translate(0, T / 2, z);
+    parts.push(paint(cyl, col));
+  }
+  if (twin) for (const y of [T - 0.6, T - 3.2]) parts.push(strut(0, y, -TWIN_GAP / 2, 0, y, TWIN_GAP / 2, 0.1, STEEL));
   hardware(parts, kv, h);
   return finish(parts);
 }
+/** distance (m) between the two poles of a twin pole (11 kV), centre to centre */
+export const TWIN_GAP = 1.4;
 
 /** Many cables (each a list of points, world metres) as flat cross-ribbons, vertices relative to (ox, oz) so the mesh can sit at that point. */
 export function cableGeometry(cables: Vec[][], ox: number, oz: number, w = 0.05): THREE.BufferGeometry {

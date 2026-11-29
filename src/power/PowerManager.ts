@@ -7,9 +7,10 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import type { PhysicsWorld } from '../physics/PhysicsWorld';
 import type { FloatingOrigin } from '../world/FloatingOrigin';
 import { Q } from '../core/Quality';
-import { POWER_LINES } from './PowerRoutesData';
+import { POWER_LINES, type TowerRow } from './PowerRoutesData';
+import { POLE_LINES } from './PoleLinesData';
 import { attach, baseHalf, catenary, distToSegment, isStrain, roundH, shapeOf, type Shape } from './PowerCables';
-import { cableGeometry, latticeGeometry, poleGeometry } from './PowerMesh';
+import { cableGeometry, latticeGeometry, poleGeometry, TWIN_GAP } from './PowerMesh';
 import type { Kv } from './PowerNetwork';
 
 export interface PowerDeps {
@@ -25,6 +26,8 @@ interface SpanRec { a: TowerRec; b: TowerRec; kv: Kv; mesh: THREE.Mesh | null }
 interface Group { list: TowerRec[]; mesh: THREE.InstancedMesh | null; kv: Kv; shape: Shape; type: string; h: number }
 
 const COLLIDER_R = 350, HYST = 100;
+/** every line the game draws: the transmission lines first (a tee-off refers to its index), then the 11 kV pole lines (STEP P4c) */
+const ALL_LINES: { id: string; kv: Kv; tee: { line: string; tower: number } | null; towers: TowerRow[] }[] = [...POWER_LINES, ...POLE_LINES.map((l) => ({ id: l.id, kv: l.kv as Kv, tee: null, towers: l.poles }))];
 
 export class PowerManager {
   readonly group = new THREE.Group();
@@ -40,7 +43,7 @@ export class PowerManager {
   constructor(private d: PowerDeps) {
     this.group.name = 'PowerLines';
     const byLine: TowerRec[][] = [];
-    for (const L of POWER_LINES) {
+    for (const L of ALL_LINES) {
       const recs: TowerRec[] = [];
       L.towers.forEach(([x, z, y, h, type, yaw], i) => {
         if (i === 0 && L.tee) { recs.push(byLine[POWER_LINES.findIndex((q) => q.id === L.tee!.line)][L.tee.tower]); return; } // a tee-off starts at a tower of another line: the same tower
@@ -67,16 +70,17 @@ export class PowerManager {
   }
 
   private refresh(px: number, pz: number): void {
-    const R = Q.powerDist;
+    const R = Q.powerDist, RP = Q.polePowerDist;
     // towers: the instance list of every kind = the towers within R (+ HYST for the ones already drawn)
     for (const g of this.groups.values()) {
       let n = 0;
+      const Rg = g.kv === 11 ? RP : R; // the small 11 kV poles are drawn only near
       for (const t of g.list) {
         const dd = Math.hypot(t.x - px, t.z - pz);
-        t.on = dd < (t.on ? R + HYST : R);
+        t.on = dd < (t.on ? Rg + HYST : Rg);
         if (!t.on) continue;
         if (!g.mesh) {
-          const geo = g.shape === 'pole' ? poleGeometry(g.kv, g.h) : latticeGeometry(g.kv, g.type, g.h);
+          const geo = g.shape === 'pole' ? poleGeometry(g.kv, g.h, g.kv === 11 && isStrain(g.type)) : latticeGeometry(g.kv, g.type, g.h);
           g.mesh = new THREE.InstancedMesh(geo, this.towerMat, g.list.length);
           g.mesh.frustumCulled = false; // the instance list changes: no stale bounding sphere
           this.group.add(g.mesh);
@@ -89,8 +93,8 @@ export class PowerManager {
     // cables: built when a span comes near, disposed when it is far
     const step = Q.powerCableStep;
     for (const s of this.spans) {
-      const dd = distToSegment(px, pz, s.a.x, s.a.z, s.b.x, s.b.z);
-      if (dd < (s.mesh ? R + HYST : R)) {
+      const dd = distToSegment(px, pz, s.a.x, s.a.z, s.b.x, s.b.z), Rs = s.kv === 11 ? RP : R;
+      if (dd < (s.mesh ? Rs + HYST : Rs)) {
         if (!s.mesh) {
           const A = attach(s.kv, s.a), B = attach(s.kv, s.b), cables = A.map((a, k) => catenary(a, B[k], step));
           s.mesh = new THREE.Mesh(cableGeometry(cables, s.a.x, s.a.z), this.cableMat);
@@ -110,7 +114,8 @@ export class PowerManager {
   private makeBody(t: TowerRec): RAPIER.RigidBody {
     const R = this.d.physics.RAPIER, W = this.d.physics.world, o = this.d.origin.origin, th = Math.PI / 2 - t.yaw;
     const body = W.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(t.x - o.x, t.y, t.z - o.z).setRotation({ x: 0, y: Math.sin(th / 2), z: 0, w: Math.cos(th / 2) }));
-    if (t.shape === 'pole') W.createCollider(R.ColliderDesc.cuboid(0.55, 6, 0.55).setTranslation(0, 6, 0), body);
+    if (t.kv === 11) { for (const z of isStrain(t.type) ? [-TWIN_GAP / 2, TWIN_GAP / 2] : [0]) W.createCollider(R.ColliderDesc.cuboid(0.22, t.h / 2 + 0.5, 0.22).setTranslation(0, t.h / 2 + 0.5, z), body); } // slim 11 kV pole(s)
+    else if (t.shape === 'pole') W.createCollider(R.ColliderDesc.cuboid(0.55, 6, 0.55).setTranslation(0, 6, 0), body);
     else { const w = baseHalf(t.kv, t.type, t.h); for (const sx of [1, -1]) for (const sz of [1, -1]) W.createCollider(R.ColliderDesc.cuboid(0.3, 4, 0.3).setTranslation(sx * (w - 0.2), 4, sz * (w - 0.2)), body); } // the 4 legs
     return body;
   }

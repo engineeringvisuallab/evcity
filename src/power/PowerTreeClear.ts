@@ -2,8 +2,9 @@
 // (real right-of-way: 230 kV about 40-45 m wide, 132 kV about 27-32 m, 33 kV about 20-24 m). Pure maths, NO three.js (the chunk worker uses it, see TreePlacement.ts). The data is the generated PowerRoutesData.ts.
 // To change the width: change TREE_BUFFER_M below (m, each side), nothing else.
 import { POWER_LINES } from './PowerRoutesData';
+import { POLE_LINES } from './PoleLinesData';
 
-export const TREE_BUFFER_M: Record<230 | 132 | 33, number> = { 230: 22, 132: 16, 33: 12 };
+export const TREE_BUFFER_M: Record<230 | 132 | 33 | 11, number> = { 230: 22, 132: 16, 33: 12, 11: 4 }; // 11 kV (P4c): 4 m each side (the pole line stands beside a road: only the branches over the conductors go)
 
 interface Seg { ax: number; az: number; bx: number; bz: number; r: number }
 const CELL = 100;
@@ -12,7 +13,7 @@ const key = (ix: number, iz: number): number => (ix + 500) * 1000 + (iz + 500);
 
 function build(): Map<number, Seg[]> {
   const g = new Map<number, Seg[]>();
-  for (const L of POWER_LINES) {
+  for (const L of [...POWER_LINES, ...POLE_LINES.map((l) => ({ kv: l.kv, towers: l.poles }))]) { // the 11 kV pole line (P4c) too
     const r = TREE_BUFFER_M[L.kv];
     for (let k = 0; k + 1 < L.towers.length; k++) {
       const a = L.towers[k], b = L.towers[k + 1], s: Seg = { ax: a[0], az: a[1], bx: b[0], bz: b[1], r };

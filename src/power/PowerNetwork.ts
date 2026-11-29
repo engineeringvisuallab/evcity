@@ -18,8 +18,18 @@ export const HV = { kv: 230 as const, span: 350, spanMax: 420, height: 42 };
 export const SUB = { kv: 132 as const, span: 300, spanMax: 360, height: 34 };
 /** STEP P4b2: the city 33 kV lines (city main substation -> the 3 distribution substations): single steel poles on straight runs, a small lattice tower at bends / ends. ASSUMED real-world-like: span ~160 m. */
 export const MV = { kv: 33 as const, span: 160, spanMax: 220, height: 18 };
-export type Kv = 230 | 132 | 33;
-export const classOf = (kv: Kv) => (kv === 230 ? HV : kv === 132 ? SUB : MV);
+/** STEP P4c: the 11 kV distribution pole line (city feeder): single poles beside the road, span ~45 m, 3 conductors (2 on a cross-arm + 1 on the pole top, pin insulators), no earth wire.
+ *  `height` = the height of the lowest conductor + 3 m (the same convention as the other classes), so the lowest conductor hangs 6.1 m above the pole foot; the pole top is 9.2 m. ASSUMED real-world-like (an 11 m pole, 1.8 m in the ground).
+ *  `crossMax` = the longest span over a river (m): both poles are twin poles, `crossHeight` tall (conductor 9.1 m up). ASSUMED real-world-like river-crossing poles. */
+export const PL = { kv: 11 as const, span: 45, spanMax: 60, crossMax: 110, height: 9.1, crossHeight: 12.1 };
+/** 11 kV: a conductor must stay this far above the ground (m): target 5.8 (the usual road-crossing minimum), hard minimum 5.5. */
+export const POLE_CLEAR_MIN = 5.8, POLE_CLEAR_HARD = 5.5;
+/** 11 kV: a pole stands this far (m) beyond the outer edge of the road shoulder (pavement + shoulder), in the verge. ASSUMED (the building plots of the city start about 5 m beyond the shoulder). */
+export const POLE_OFF = 1.5;
+/** The 11 kV pole feeders: one per distribution substation. P4c: only the E substation (user, 29 Nov: "ekta age test-er jonno"). */
+export const POLE_FEEDERS: readonly { id: string; from: CitySubId }[] = [{ id: 'city-e-11kv', from: 'city-e' }];
+export type Kv = 230 | 132 | 33 | 11;
+export const classOf = (kv: Kv) => (kv === 230 ? HV : kv === 132 ? SUB : kv === 33 ? MV : PL);
 
 /** The lowest cable point must stay this far (m) above the ground. */
 export const CLEAR_MIN = 8; // target (ASSUMED; real 230 kV lines: ~7 m over open ground, ~8.6 m over roads)
