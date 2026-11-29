@@ -142,3 +142,13 @@ Step P5: map / minimap-e line, draw call / triangle ginti, low / medium / high, 
 - Kothay: `PowerTreeClear.ts` (notun, three.js chhara, chunk worker-e cholbe), `TreePlacement.ts`-er shesh "final filter"-e ek line. Tai shob source (jongol, rastar gach, plot, park, lata-pata) ek-sathe bad jay. Route abar toiri hole (PowerRoutesData.ts) strip nijei sathe sathe cholbe.
 - Check `npm run test:power-tree` (real tree placer, 76 chunk): filter chhara 101546 gach strip-er bhetore, filter shoho 0, strip-er baire 164091 gach thake. ALL OK. `power-mesh-check` ALL OK.
 - NOT RUN: typecheck / build, game-e dekha. Gach koma-te grass / pathor-er opor kono porivartan kora hoy ni.
+
+### Step P4a (29 Nov): shohor-er substation-er jayga (SHUDHU PLAN, game-e kichu dekha jay na)
+- Real-world chain: grid substation (132 kV) -> 1 main city substation (132/33 kV) -> 3 distribution substation (33/11 kV) -> road-er pashe 11 kV single pole -> transformer.
+- Shohor-er bhetore jayga bhorti (plot, road, rail, nodi) ar uttor / uttor-poshchim pahari (slope), tai shob substation shohor-er KINARAY (centre theke ~1.0-1.3 km): data `src/power/PowerCitySubs.ts`, pad 70 x 50 m.
+  - city-main (432, 1231) uttor-dike grid-er kache, gate -> rasta
+  - city-se (789, 654), city-e (1160, 60), city-sw (-869, 831)
+- Check `npm run test:power-city` ALL OK (pad + 10 m margin faka: jol / rail / building / farm / site / rasta / shohor area / HV line strip noy; mati 3 m-er bhetore soman; rasta kache 45-63 m; ek-ar theke >= 500 m).
+- NOT RUN: typecheck / build, game. Ekhono kono mesh / cable nai.
+- Shimabodhota: uttor / uttor-poshchim / poshchim dike free somoton jayga nai (pahari), tai oi dik P4c-te 33 kV / 11 kV line diye E / SW substation theke jabe.
+- NEXT P4b: grid -> city-main 132 kV line (router-e notun consumer) + city-main -> 3 sub 33 kV line; P4c: 11 kV pole line; P4d: substation mesh. Prottek ek step, OK-r por.

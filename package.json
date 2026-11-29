@@ -104,6 +104,7 @@
     "test:power-route": "tsx scripts/power-route-check.ts",
     "test:power-mesh": "tsx scripts/power-mesh-check.ts",
     "test:power-tree": "tsx scripts/power-tree-check.ts",
+    "test:power-city": "tsx scripts/power-city-check.ts",
     "test:library": "tsx scripts/library-test.ts",
     "test:army": "tsx scripts/army-site-test.ts",
     "test:taxi": "tsx scripts/taxi-test.ts",
