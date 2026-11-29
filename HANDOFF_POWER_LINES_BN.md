@@ -175,3 +175,11 @@ Step P5: map / minimap-e line, draw call / triangle ginti, low / medium / high, 
 - NOT RUN: `npm run typecheck` (sandbox-e vite install hoy ni), game chalie dekha. Tomar PC-te: `npm install`, `npm run typecheck`, `npm run dev`.
 - Dekhar jayga: nodir uttor par-e twin pole (1160, -158), dokkhin par-e (1160, -243); line tarpor R2-19 road-er pashe pochchim dike (x 1117 .. 612, z ~ -298 .. -42).
 - Shimabodhota: shudhu city-e feeder; pole-er collider slim cuboid; pole-er opor light / transformer nai.
+
+### Step P4c2 (29 Nov): baki 3 substation (city-se, city-sw, city-main) -- TRY KORA HOYECHE, ekhono PASS NOY, game-e shudhu city-e ache
+- `POLE_FEEDERS`-e 3 ta joga diye `test:power-pole` chalano hoyechilo. city-e ALL OK thake, baki 3 ta-te planner-er shomossha (tai game data-te dhukai ni, `POLE_FEEDERS` abar shudhu city-e):
+  - city-se: R2-43 road-er 152 m-er por chain thame (shohor-er kinara theke 924 m dure, road-er shesh), `walk()` onno road-e jete pare na. Upore 33 kV (city-main-se) line-er niche diye jay, gap 3.1 m.
+  - city-sw: nodi 134 m span (limit 110 m), ekta pole plot / pad-er bhetore, 2 pole 12 m dure, 33 kV (city-main-sw) cable-er upor diye jay (gap -1.4 m: 11 kV 33 kV-er niche thakte hobe).
+  - city-main: highway R6-5 junction-e `no valid corner pole` warning, pole road-er bhetore (-21 m) ar 2 pole 0 m dure; line 929 m dure e thame.
+- Kaj baki: `PolePlanner.walk()` junction / road-shesh-e onno road-e jaoa, fallback pole invalid jayga-e na boshano, 33 kV crossing-e pole-er height / jayga. Ek ek substation ek ek chat-e (prothome city-se).
+- `power-pole-check.ts`: crossing check ekhon pole-er asol height diye (age sob-cheye uchu pole dhore hoto), ar 33 kV-er niche kom-pokkhe 2.5 m, boro line-er niche 5 m.
