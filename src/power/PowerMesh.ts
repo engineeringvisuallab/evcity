@@ -75,11 +75,11 @@ export function poleGeometry(kv: Kv, h: number, twin = false): THREE.BufferGeome
   const T = h + LAYOUT[kv].top, thin = kv === 11, col = thin ? CONC : STEEL, parts: THREE.BufferGeometry[] = [];
   // an 11 kV bend / end / river pole is a TWIN pole: two poles TWIN_GAP m apart ALONG the line, tied by two cross-bars; the cross-arm hardware sits between them
   for (const z of twin ? [-TWIN_GAP / 2, TWIN_GAP / 2] : [0]) {
-    const cyl = new THREE.CylinderGeometry(thin ? 0.12 : 0.24, thin ? 0.2 : 0.52, T, 10, 1, false);
+    const cyl = new THREE.CylinderGeometry(thin ? 0.13 : 0.24, thin ? 0.22 : 0.52, T, 10, 1, false);
     cyl.translate(0, T / 2, z);
     parts.push(paint(cyl, col));
   }
-  if (twin) for (const y of [T - 0.6, T - 3.2]) parts.push(strut(0, y, -TWIN_GAP / 2, 0, y, TWIN_GAP / 2, 0.1, STEEL));
+  if (twin) for (const y of [T - 0.5, h + LAYOUT[kv].cond[0].dy - LAYOUT[kv].ins]) parts.push(strut(0, y, -TWIN_GAP / 2, 0, y, TWIN_GAP / 2, 0.1, STEEL));
   hardware(parts, kv, h);
   return finish(parts);
 }

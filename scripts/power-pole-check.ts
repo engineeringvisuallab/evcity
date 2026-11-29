@@ -57,13 +57,13 @@ for (const L of lines) {
     for (const p of L.poles.filter((q) => q.part === 'road')) { n++; let best = 1e9, edge = 0; for (const r of W.roads) { if (!L.roads.includes(r.name)) continue; for (let i = 0; i + 1 < r.xs.length; i++) { const d = dSeg(p.x, p.z, { x: r.xs[i], z: r.zs[i] }, { x: r.xs[i + 1], z: r.zs[i + 1] }); if (d < best) { best = d; edge = r.edge; } } } const off = best - (edge - SHOULDER_MARGIN); dmax = Math.max(dmax, off); if (off < ROAD_GAP_MIN - 0.01 || off > POLE_OFF + 14) bad++; }
     ok(bad === 0, `${L.id}: every road pole stands ${ROAD_GAP_MIN}..${POLE_OFF + 14} m beyond the outer edge of the road shoulder (nominal ${POLE_OFF} m) (${bad} of ${n} outside; furthest ${dmax.toFixed(1)} m)`); }
   { let near = 0; for (const p of mid) for (const s of avoid) if (dSeg(p.x, p.z, { x: s.ax, z: s.az }, { x: s.bx, z: s.bz }) < s.r - 0.01) near++; ok(near === 0, `${L.id}: no pole within 10 / 8 / 6 m (230 / 132 / 33 kV) of a transmission cable and 15 / 12 / 8 m of a tower (${near})`); }
-  { // a span may cross a transmission cable (plan view) only with >= 5 m between the transmission conductor and the TOP of the pole line conductors (the pole top conductor is at h + 0.5)
+  { // a span may cross a transmission cable (plan view) only with >= 5 m between the transmission conductor and the TOP of the pole line conductors (the pole top conductor is at h - 0.6; the worst case, a river pole, is taken)
     let cross = 0, tight = 0;
     for (const s of L.spans) { const a = L.poles[s.a], b = L.poles[s.b]; for (const q of hv) { const o = (p: { x: number; z: number }, r: { x: number; z: number }, t: { x: number; z: number }): number => (r.x - p.x) * (t.z - p.z) - (r.z - p.z) * (t.x - p.x); const c = { x: q.ax, z: q.az }, d = { x: q.bx, z: q.bz };
       if (!(o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0)) continue;
       cross++;
       const ex = b.x - a.x, ez = b.z - a.z, fx = q.bx - q.ax, fz = q.bz - q.az, den = ex * fz - ez * fx, u = ((q.ax - a.x) * fz - (q.az - a.z) * fx) / den, v = ((q.ax - a.x) * ez - (q.az - a.z) * ex) / den; // u along our span, v along the HV span
-      const yHv = q.ya + (q.yb - q.ya) * v - 4 * q.sag * v * (1 - v), gx = a.x + ex * u, gz = a.z + ez * u, yOurs = W.ground(gx, gz).h + 9.6, gap = yHv - yOurs;
+      const yHv = q.ya + (q.yb - q.ya) * v - 4 * q.sag * v * (1 - v), gx = a.x + ex * u, gz = a.z + ez * u, yOurs = W.ground(gx, gz).h + PL.crossHeight + LAYOUT[11].cond[2].dy, gap = yHv - yOurs;
       console.log(`  crossing: ${L.id} span ${s.a}-${s.b} under ${q.line}: transmission conductor ${gap.toFixed(1)} m above our top conductor`); if (gap < 5) tight++; } }
     ok(tight === 0, `${L.id}: ${cross} crossing(s) under a transmission line, each with >= 5 m clearance to the transmission conductor (${tight} too tight)`); }
   { const a = L.poles[0], pad = placementOf(L.from), tp = terminalPoint(L.from, L.entry!.x, L.entry!.z); ok(Math.hypot(a.x - tp.x, a.z - tp.z) < 9, `${L.id}: starts at the ${L.from} terminal pole, ~20 m outside the pad (${Math.hypot(a.x - pad.x, a.z - pad.z).toFixed(0)} m from the pad centre)`); }

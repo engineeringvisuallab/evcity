@@ -19,10 +19,10 @@ export const SUB = { kv: 132 as const, span: 300, spanMax: 360, height: 34 };
 /** STEP P4b2: the city 33 kV lines (city main substation -> the 3 distribution substations): single steel poles on straight runs, a small lattice tower at bends / ends. ASSUMED real-world-like: span ~160 m. */
 export const MV = { kv: 33 as const, span: 160, spanMax: 220, height: 18 };
 /** STEP P4c: the 11 kV distribution pole line (city feeder): single poles beside the road, span ~45 m, 3 conductors (2 on a cross-arm + 1 on the pole top, pin insulators), no earth wire.
- *  `height` = the height of the lowest conductor + 3 m (the same convention as the other classes), so the lowest conductor hangs 6.1 m above the pole foot; the pole top is 9.2 m. ASSUMED real-world-like (an 11 m pole, 1.8 m in the ground).
- *  `crossMax` = the longest span over a river (m): both poles are twin poles, `crossHeight` tall (conductor 9.1 m up). ASSUMED real-world-like river-crossing poles. */
-export const PL = { kv: 11 as const, span: 45, spanMax: 60, crossMax: 110, height: 9.1, crossHeight: 12.1 };
-/** 11 kV: a conductor must stay this far above the ground (m): target 5.8 (the usual road-crossing minimum), hard minimum 5.5. */
+ *  `height` = the height of the lowest conductor + 3 m (the same convention as the other classes), so the lowest conductor hangs 9.0 m above the pole foot, the top conductor 11.4 m, the pole top is 11.0 m above the ground (a 13.5 m pole, about 2.5 m in the ground; user 29 Nov: the first 9.2 m pole + 6.1 m conductor looked too low). ASSUMED real-world-like.
+ *  `crossMax` = the longest span over a river (m): both poles are twin poles, `crossHeight` tall (lowest conductor 12 m up, pole top 14 m). ASSUMED real-world-like river-crossing poles. */
+export const PL = { kv: 11 as const, span: 45, spanMax: 60, crossMax: 110, height: 12, crossHeight: 15 };
+/** 11 kV: a conductor must stay this far above the ground (m): target 5.8 (the usual road-crossing minimum), hard minimum 5.5 (the normal pole keeps the lowest conductor 9 m up, so this only matters in a valley). */
 export const POLE_CLEAR_MIN = 5.8, POLE_CLEAR_HARD = 5.5;
 /** 11 kV: a pole stands this far (m) beyond the outer edge of the road shoulder (pavement + shoulder), in the verge. ASSUMED (the building plots of the city start about 5 m beyond the shoulder). */
 export const POLE_OFF = 1.5;

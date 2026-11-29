@@ -114,7 +114,7 @@ export class PowerManager {
   private makeBody(t: TowerRec): RAPIER.RigidBody {
     const R = this.d.physics.RAPIER, W = this.d.physics.world, o = this.d.origin.origin, th = Math.PI / 2 - t.yaw;
     const body = W.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(t.x - o.x, t.y, t.z - o.z).setRotation({ x: 0, y: Math.sin(th / 2), z: 0, w: Math.cos(th / 2) }));
-    if (t.kv === 11) { for (const z of isStrain(t.type) ? [-TWIN_GAP / 2, TWIN_GAP / 2] : [0]) W.createCollider(R.ColliderDesc.cuboid(0.22, t.h / 2 + 0.5, 0.22).setTranslation(0, t.h / 2 + 0.5, z), body); } // slim 11 kV pole(s)
+    if (t.kv === 11) { for (const z of isStrain(t.type) ? [-TWIN_GAP / 2, TWIN_GAP / 2] : [0]) W.createCollider(R.ColliderDesc.cuboid(0.24, (t.h - 1) / 2, 0.24).setTranslation(0, (t.h - 1) / 2, z), body); } // slim 11 kV pole(s)
     else if (t.shape === 'pole') W.createCollider(R.ColliderDesc.cuboid(0.55, 6, 0.55).setTranslation(0, 6, 0), body);
     else { const w = baseHalf(t.kv, t.type, t.h); for (const sx of [1, -1]) for (const sz of [1, -1]) W.createCollider(R.ColliderDesc.cuboid(0.3, 4, 0.3).setTranslation(sx * (w - 0.2), 4, sz * (w - 0.2)), body); } // the 4 legs
     return body;

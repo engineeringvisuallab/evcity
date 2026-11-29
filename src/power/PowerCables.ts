@@ -15,7 +15,7 @@ export const LAYOUT: Record<Kv, Layout> = {
   230: { cond: [{ ax: -9, dy: -3 }, { ax: 9, dy: -3 }, { ax: -7.5, dy: 3 }, { ax: 7.5, dy: 3 }, { ax: -6, dy: 9 }, { ax: 6, dy: 9 }], earth: [{ ax: 0, dy: 15 }], ins: 2.2, top: 16 },
   132: { cond: [{ ax: -4.5, dy: -3 }, { ax: 4.5, dy: 1.5 }, { ax: -4.5, dy: 6 }], earth: [{ ax: 0, dy: 10 }], ins: 1.6, top: 11 },
   33: { cond: [{ ax: -2.2, dy: -3 }, { ax: 2.2, dy: -3 }, { ax: 0.4, dy: 0.6 }], earth: [], ins: 0.9, top: 3 }, // 33 kV: 3 conductors in a delta (2 on a cross-arm, 1 on top), no earth wire
-  11: { cond: [{ ax: -1.05, dy: -3 }, { ax: 1.05, dy: -3 }, { ax: 0, dy: 0.5 }], earth: [], ins: 0.45, top: 0.1 }, // 11 kV (P4c): 2 pin insulators on a 2.4 m cross-arm + 1 on the pole top; ins = height of a pin insulator, the arm is `ins` BELOW the conductor
+  11: { cond: [{ ax: -1.05, dy: -3 }, { ax: 1.05, dy: -3 }, { ax: 0, dy: -0.6 }], earth: [], ins: 0.45, top: -1.0 }, // 11 kV (P4c): 2 pin insulators on a 2.4 m cross-arm (lowest conductors h - 3) + 1 on the pole top (conductor h - 0.6, pole top h - 1.0: the top pin is 2.4 m above the arm); ins = height of a pin insulator, the arm is `ins` BELOW the conductor
 };
 
 /** 11 kV: always a pole. 230 kV: always a 4-leg lattice tower. 132 kV: a single steel pole on a straight run, a 4-leg lattice tower where the line bends, ends or is tapped. */
