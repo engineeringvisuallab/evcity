@@ -10,6 +10,7 @@ import type { CityPlan } from '../city/CityPlan';
 import { getWorldZoneAt } from '../city/WorldZones';
 import type { RoadKind } from '../roads/RoadTypes';
 import { canUTurn } from '../roads/UTurns';
+import { unitVehicleOk } from './UTurnGap';
 import { SPECS, canUse, canUseRoad, canUsePlace, groundY, type Vehicle, type VehicleManager, type VehicleSpec } from '../vehicles';
 import { ENERGY } from '../vehicles/Energy';
 import type { BusStops } from './BusStops';
@@ -300,6 +301,7 @@ export class TrafficManager {
       roadOk: (k) => canUseRoad(spec.use, k) && !(k === 'highway' && isSlow(spec)),
       placeOk: (x, z) => canUsePlace(spec.use, getWorldZoneAt(x, z).kind, this.d.plan.areaAt(x, z)?.kind ?? null),
       uturnOk: (section) => canUTurn(spec, section),
+      unitOk: () => unitVehicleOk(spec), // STEP 4c: cars / pickups only (kinds in Config.roads.uturnUnit.ai), and the body must fit the unit
       highwayMax: spec.id === 'tanker' ? H.tankerKmh / 3.6 : spec.look.kind === 'truck' ? H.truckKmh / 3.6 : undefined,
       // sports cars cruise much faster than the normal 130 km/h freeway limit (so they overtake the others)
       highwayLimit: spec.id === 'hypercar' || spec.id === 'evhypar' ? H.sportKmh / 3.6 : undefined,

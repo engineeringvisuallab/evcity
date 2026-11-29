@@ -2,7 +2,8 @@ import { Config } from '../core/Config';
 import type { RoadKind } from '../roads/RoadTypes';
 import type { SectionId } from '../roads/RoadSection';
 import type { UTurnOpening } from '../roads/UTurns';
-import { RoadGraph, type RoadPoint } from './RoadGraph';
+import { RoadGraph, type GraphUnit, type RoadPoint } from './RoadGraph';
+import { UT, UT_XC } from '../roads/UTurnUnits';
 import type { VisitState } from './StationStops';
 import { J1_ROAD_START, type J1Link, type J1Move } from './J1Link';
 import type { RteMove } from './RteLink';
@@ -16,6 +17,8 @@ export interface RouteRule {
   placeOk(x: number, z: number): boolean;
   /** ROADS STEP 4: may this vehicle turn round in a median opening of this road section? (Not given = never.) */
   uturnOk?(section: SectionId): boolean;
+  /** STEP 4c: may this vehicle turn round in a U-turn UNIT of an R4 arterial (UTurnUnits.ts)? Cars and pickups only, never a bus or truck. (Not given = never.) */
+  unitOk?(): boolean;
   /** Big highways: the most this vehicle cruises at there (m/s) - cargo trucks and tankers are far slower than cars. Not given = the freeway limit of Config.traffic.highway. */
   highwayMax?: number;
   /** Big highways: the freeway limit (m/s) for THIS vehicle instead of Config.traffic.highway.limitKmh (sports cars, race cars). */
@@ -92,6 +95,9 @@ export class RouteBuilder {
   private skipPad = -1;
   /** ROADS STEP 4: the last U-turn opening the driver has already decided about (never twice). */
   private skipOp = -1;
+  /** STEP 4c: the last U-turn unit the driver has decided about (never twice), and the unit he has decided to turn in (he moves into the inner lane and turns when the route gets to its start). */
+  private unitSeen = '';
+  private utUnit: GraphUnit | null = null;
   private tmp: RoadPoint = { x: 0, z: 0, y: 0, hx: 0, hz: 0 };
   private tmp2: RoadPoint = { x: 0, z: 0, y: 0, hx: 0, hz: 0 };
   private tmp3: RoadPoint = { x: 0, z: 0, y: 0, hx: 0, hz: 0 };
@@ -261,6 +267,7 @@ export class RouteBuilder {
         return;
       }
     }
+    if (this.unitAhead()) return;
     if (this.uturnAhead()) return;
     const next = this.s + this.dir * STEP;
     if (next < 0 || next > r.length) {
@@ -273,12 +280,12 @@ export class RouteBuilder {
     }
     this.s = next;
     // the lane offset moves towards the wanted lane by at most 0.45 m per point (5 m): a change of lane (towards the kerb lane of a station) is a gentle drift
-    const want = this.laneOff(this.roadId);
+    const want = this.utUnit && this.utUnit.roadId === this.roadId ? this.g.laneOffset(this.roadId, 1) : this.laneOff(this.roadId); // STEP 4c: a driver who is going to turn round in a unit moves into the inner lane
     if (this.laneCur === null || this.laneRoad !== this.roadId || this.laneDirOf !== this.dir) this.laneCur = want;
     else this.laneCur += Math.max(-0.45, Math.min(0.45, want - this.laneCur));
     this.laneRoad = this.roadId;
     this.laneDirOf = this.dir;
-    const p = this.g.at(this.roadId, this.s, this.dir, this.laneCur, this.tmp);
+    const p = this.g.at(this.roadId, this.s, this.dir, this.laneCur + this.g.unitShift(this.roadId, this.s), this.tmp); // STEP 4c: through a U-turn unit the lanes lie further out (0 elsewhere)
     this.lastHx = p.hx;
     this.lastHz = p.hz;
     if (this.rule && !this.rule.placeOk(p.x, p.z)) {
@@ -318,6 +325,53 @@ export class RouteBuilder {
       return true;
     }
     return false;
+  }
+
+  /**
+   * STEP 4c: a U-turn UNIT (UTurnUnits.ts) of an R4 arterial is coming up. The driver decides ONCE per unit when its U-turn start (in his travel direction) is Config.roads.uturnUnit.ai.decideDist m ahead:
+   * only a car / pickup (rule.unitOk), only if at least minDist m are left (room for the lane change), with a chance between chanceMin and chanceMax. He then moves into the inner lane (lane drift in step())
+   * and, at the start, drives the half circle of the unit (centre radius UT.rc = 6.4 m, the path of UnitGeometry.turns): coming from the left he takes the left U-turn, coming from the right the right one.
+   * He ends in the inner lane of the other carriageway and goes on the other way; the lane drift brings him back to the kerb lane. Never for tour cars (plan / target) or fast cars.
+   */
+  private unitAhead(): boolean {
+    const A = Config.roads.uturnUnit.ai;
+    if (!A.enabled || this.fast || this.plan || this.target || !this.rule?.unitOk) return false;
+    const units = this.g.unitsOf(this.roadId);
+    if (units.length === 0) return false;
+    for (const u of units) {
+      const sT = u.s - this.dir * UT_XC; // arc position where the U-turn of THIS travel direction starts (x = -UT_XC for +s, +UT_XC for -s)
+      const ahead = (sT - this.s) * this.dir;
+      if (u.id !== this.unitSeen) {
+        if (ahead > 0 && ahead <= A.decideDist) {
+          this.unitSeen = u.id;
+          if (ahead >= A.minDist && this.rule.unitOk() && this.rnd() < A.chanceMin + this.rnd() * (A.chanceMax - A.chanceMin)) this.utUnit = u;
+        }
+        continue;
+      }
+      if (this.utUnit === u && ahead <= STEP && ahead > 0) {
+        this.unitTurn(u, sT);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private unitTurn(u: GraphUnit, sT: number): void {
+    const vTurn = Math.min(Config.city.uturn.turnSpeed, this.cruise());
+    const path = this.dir > 0 ? u.turns[0] : u.turns[1];
+    this.s = sT;
+    // the start of the half circle (the driver waits here for a gap, AIDriver) and the half circle itself; ur = its radius for the gap check
+    this.push(path[0].x, path[0].z, path[0].y, vTurn, true, 1, UT.rc);
+    for (let i = 1; i < path.length; i++) this.push(path[i].x, path[i].z, path[i].y, vTurn, true, 2);
+    // from here on we drive the other way, in the inner lane of the other carriageway (the lane drift takes us back to the kerb lane)
+    this.dir = (this.dir > 0 ? -1 : 1) as 1 | -1;
+    this.utUnit = null;
+    this.laneCur = this.g.laneOffset(this.roadId, 1);
+    this.laneRoad = this.roadId;
+    this.laneDirOf = this.dir;
+    const h = this.g.at(this.roadId, sT, this.dir, this.laneCur, this.tmp);
+    this.lastHx = h.hx;
+    this.lastHz = h.hz;
   }
 
   private uturn(op: UTurnOpening, R: number, sStart: number): void {

@@ -4,6 +4,10 @@ import { TerrainGenerator } from '../src/terrain/TerrainGenerator';
 import { RoadGraph } from '../src/traffic/RoadGraph';
 import { planRoute } from '../src/traffic/RoutePlanner';
 import { RouteBuilder } from '../src/traffic/Route';
+import { UT, UT_XC, UT_FULL, utFrame } from '../src/roads/UTurnUnits';
+import { unitVehicleOk } from '../src/traffic/UTurnGap';
+import { turnOuterRadius } from '../src/roads/UTurns';
+import { SPECS } from '../src/vehicles/VehicleSpec';
 // AUTO CONNECT AT GRADE, A-6 step 1 + 2 (headless): RoadGraph knows the auto pads (autoStations / autoArms); step 2: the auto T pads are junctions for the route planner (pad number = net.pads.length + k) behind Config.roads.autoJunction.traffic; roundabouts not yet.
 // Run: node --experimental-transform-types --import ./scripts/reg.mjs scripts/junction-auto-graph-check.ts docs  -> docs/A6_GRAPH_OUTPUT.txt
 const out = process.argv[2] ?? 'docs';
@@ -157,6 +161,97 @@ for (let k = 0; k < ap.count; k++) {
 T('cars pass the pad on every approach', appNoThrough === 0 && nApp >= 20, `${nApp} approaches x 40 runs = ${nRuns} routes, every route passes within 16 m of the pad centre (${runsThrough} of ${nRuns}); approaches with a miss: ${appNoThrough}`);
 T('routes are smooth', maxJump <= 8 && maxDy <= 1.5, `biggest point-to-point jump ${maxJump.toFixed(2)} m (limit 8), biggest height step ${maxDy.toFixed(2)} m (limit 1.5)`);
 T('cars leave onto a road of the pad', runsOnPadRoad > 0, `${runsOnPadRoad} of ${nRuns} routes end on one of the pad's own roads (the rest drive on along the through road beyond the 400 m window, which may be another road)`);
+
+// ---- STEP 4c: AI cars turn round in the U-turn units
+P('--- STEP 4c: AI U-turn in the units');
+{
+  const A = Config.roads.uturnUnit.ai;
+  const saved = { min: A.chanceMin, max: A.chanceMax, en: A.enabled };
+  const ruleU = { roadOk: () => true, placeOk: () => true, unitOk: () => true };
+  const lat = (u: { roadId: number; s: number }, x: number, z: number, along: number): number => { const f = utFrame(G1.roads[u.roadId], along); return (x - f.x) * f.nx + (z - f.z) * f.nz; };
+  let diverted = 0, nUnits = 0, nRuns2 = 0, okStart = 0, okPath = 0, okEnd = 0, okOut = 0, okLane = 0, jump = 0, dy = 0, bad = 0;
+  const units: Array<{ id: string; roadId: number; s: number; turns: any }> = [];
+  for (let i = 0; i < G1.roads.length; i++) for (const u of G1.unitsOf(i)) units.push(u as never);
+  nUnits = units.length;
+  T('the traffic graph knows every unit', nUnits === net.uturnUnits.length && nUnits > 0, `${nUnits} units in the graph, ${net.uturnUnits.length} built`);
+  // forced: every driver turns (chance 1), start 260 m before the U-turn start
+  A.chanceMin = 1; A.chanceMax = 1; A.enabled = true;
+  for (const u of units) for (const dir of [1, -1] as const) {
+    const r = G1.roads[u.roadId];
+    const sT = u.s - dir * UT_XC, sStart = sT - dir * 260;
+    if (sStart < 5 || sStart > r.length - 5) continue;
+    nRuns2++;
+    const rb = new RouteBuilder(G1, rnd, u.roadId, sStart, dir, 0.9, ruleU);
+    rb.start(); rb.fill(0, 700);
+    const pts = rb.pts;
+    const i1 = pts.findIndex((q) => q.ut === 1);
+    const n2 = pts.filter((q) => q.ut === 2).length;
+    if (i1 < 0 && !pts.some((q) => q.rid === u.roadId && ((q.rs ?? 0) - sT) * dir >= 0)) { diverted++; continue; } // the driver took a junction before the unit (random choice of the route): he never reached it
+    if (i1 < 0) { bad++; P(`  !! ${u.id} dir ${dir} on ${r.name}: no U-turn in the route (${pts.length} points, terminal ${rb.terminal}, roads ${[...new Set(pts.map((q) => q.rid))].join(',')}, s ${sStart.toFixed(0)} -> ${(pts[pts.length - 1].rs ?? 0).toFixed(0)}, unit at ${u.s.toFixed(0)})`); continue; }
+    okStart++;
+    const path = dir > 0 ? u.turns[0] : u.turns[1];
+    let same = n2 === 24 && Math.abs(pts[i1].x - path[0].x) < 1e-6 && Math.abs(pts[i1].z - path[0].z) < 1e-6;
+    for (let k = 1; k <= 24 && same; k++) if (Math.abs(pts[i1 + k].x - path[k].x) > 1e-6 || Math.abs(pts[i1 + k].z - path[k].z) > 1e-6 || pts[i1 + k].ut !== 2) same = false;
+    if (same) okPath++; else P(`  !! ${u.id} dir ${dir}: the half circle is not the unit path (${n2} circle points)`);
+    // lane: before the start the car is in the inner lane (6.4 m from the centreline, side of its travel), after the circle in the inner lane of the other side
+    const before = pts[i1 - 1], endp = pts[i1 + 24];
+    const offB = lat(u, before.x, before.z, before.rs ?? u.s) * dir, offE = lat(u, endp.x, endp.z, sT) * dir;
+    if (Math.abs(offB - UT.rc) < 0.2) okLane++; else P(`  !! ${u.id} dir ${dir}: lane before the U-turn ${offB.toFixed(2)} m (want ${UT.rc})`);
+    if (Math.abs(offE + UT.rc) < 0.05) okEnd++; else P(`  !! ${u.id} dir ${dir}: end of the half circle ${offE.toFixed(2)} m (want ${-UT.rc})`);
+    // afterwards: same road, driving the other way (arc position falls for dir +1, grows for dir -1), heading opposite
+    const after = pts.slice(i1 + 25, i1 + 25 + 16); // the first 80 m after the circle (a junction further on may take the car to another road)
+    let out = after.length >= 8 && after.every((q) => q.rid === u.roadId);
+    for (let k = 1; k < after.length && out; k++) if ((after[k].rs! - after[k - 1].rs!) * dir > 0.01) out = false;
+    if (out) okOut++; else P(`  !! ${u.id} dir ${dir}: the route does not drive on the other way after the circle (${after.length} points)`);
+    for (let k = 1; k < pts.length; k++) { jump = Math.max(jump, Math.hypot(pts[k].x - pts[k - 1].x, pts[k].z - pts[k - 1].z)); dy = Math.max(dy, Math.abs(pts[k].y - pts[k - 1].y)); }
+  }
+  nRuns2 -= diverted;
+  P(`  ${nRuns2} forced runs (unit x direction; ${diverted} more left the road at a junction before the unit and are not counted): ${okStart} turn, ${okPath} on the unit path, ${okLane} in the inner lane before, ${okEnd} end in the opposite inner lane, ${okOut} drive on the other way`);
+  T('every forced driver finds the unit and turns', nRuns2 >= 20 && okStart === nRuns2 && bad === 0, `${okStart} of ${nRuns2} runs have a U-turn`);
+  T('the half circle IS the unit path (25 points, centre radius 6.4 m)', okPath === nRuns2, `${okPath} of ${nRuns2}`);
+  T('before: inner lane; after: inner lane of the other carriageway', okLane === nRuns2 && okEnd === nRuns2, `lane before ${okLane}, end of circle ${okEnd} of ${nRuns2} (limit 0.2 / 0.05 m)`);
+  T('after the circle the car drives on the other way on the same road', okOut === nRuns2, `${okOut} of ${nRuns2}`);
+  T('U-turn routes are smooth (jump <= 8 m, height step <= 1.5 m)', jump <= 8 && dy <= 1.5, `biggest jump ${jump.toFixed(2)} m, biggest height step ${dy.toFixed(2)} m over ${nRuns2} routes`);
+  // closer than minDist: no decision
+  let close = 0, closeTurn = 0;
+  for (const u of units) for (const dir of [1, -1] as const) {
+    const r = G1.roads[u.roadId]; const sStart = u.s - dir * UT_XC - dir * 60;
+    if (sStart < 5 || sStart > r.length - 5) continue;
+    close++;
+    const rb = new RouteBuilder(G1, rnd, u.roadId, sStart, dir, 0.9, ruleU); rb.start(); rb.fill(0, 300);
+    if (rb.pts.some((q) => q.ut)) closeTurn++;
+  }
+  T('no U-turn when the start is closer than 100 m (no room for the lane change)', close > 0 && closeTurn === 0, `${closeTurn} of ${close} runs started 60 m before the unit turned`);
+  // chance 3..6 %
+  A.chanceMin = saved.min; A.chanceMax = saved.max;
+  let n = 0, nt = 0;
+  for (const u of units) for (const dir of [1, -1] as const) {
+    const r = G1.roads[u.roadId]; const sStart = u.s - dir * UT_XC - dir * 220;
+    if (sStart < 5 || sStart > r.length - 5) continue;
+    for (let rep = 0; rep < 300; rep++) { const rb = new RouteBuilder(G1, rnd, u.roadId, sStart, dir, 0.9, ruleU); rb.start(); rb.fill(0, 260); n++; if (rb.pts.some((q) => q.ut === 1)) nt++; }
+  }
+  T('chance of a U-turn is 3 to 6 %', n > 1000 && nt / n > 0.03 && nt / n < 0.06, `${nt} of ${n} drivers turned (${((100 * nt) / n).toFixed(1)} %), the draw is uniform 3..6 % per driver (average 4.5 %)`);
+  // only cars: bus, truck never; the real vehicle specs
+  const okIds: string[] = [], noIds: string[] = [];
+  for (const [id, sp] of Object.entries(SPECS)) (unitVehicleOk(sp as never) ? okIds : noIds).push(`${id} (${turnOuterRadius(sp as never).toFixed(1)} m)`);
+  P(`  may turn: ${okIds.join(', ')}`); P(`  never: ${noIds.join(', ')}`);
+  const bad2 = ['bus', 'truck', 'tanker', 'tractor', 'combine', 'tank'].filter((id) => unitVehicleOk((SPECS as never)[id]));
+  T('only cars and pickups turn in a unit (never bus / truck)', okIds.length >= 2 && okIds.some((q) => q.startsWith('sedan')) && bad2.length === 0, `allowed ${okIds.length}, bus / truck / tanker / tractor / combine / tank allowed: ${bad2.length}`);
+  // no AI U-turn when the flag is off, and a driver without unitOk never turns; both still drive on the shifted lanes
+  A.enabled = false; A.chanceMin = 1; A.chanceMax = 1;
+  let offTurn = 0, shiftBad = 0, shiftN = 0;
+  for (const u of units) for (const dir of [1, -1] as const) {
+    const r = G1.roads[u.roadId]; const sStart = u.s - dir * 200;
+    if (sStart < 5 || sStart > r.length - 5) continue;
+    const rb = new RouteBuilder(G1, rnd, u.roadId, sStart, dir, 0.9, ruleU); rb.start(); rb.fill(0, 420);
+    if (rb.pts.some((q) => q.ut)) offTurn++;
+    // through the middle of the unit the kerb lane lies 2.15 m further out: 7.75 + 2.15 = 9.9 m; the asphalt of the unit reaches 13.65 m
+    for (const q of rb.pts) { const x = (q.rs ?? 0) - u.s; if (Math.abs(x) > UT_FULL - 1 || q.rid !== u.roadId) continue; shiftN++; const o = Math.abs(lat(u, q.x, q.z, q.rs ?? u.s)); if (Math.abs(o - 9.9) > 0.3) shiftBad++; }
+  }
+  T('flag OFF: no AI U-turn', offTurn === 0, `${offTurn} routes turned with Config.roads.uturnUnit.ai.enabled = false`);
+  T('cars that do not turn follow the shifted kerb lane through the unit', shiftN > 50 && shiftBad === 0, `${shiftN} route points inside the full-width part of the units: ${shiftBad} off 9.9 m by more than 0.3 m`);
+  A.enabled = saved.en; A.chanceMin = saved.min; A.chanceMax = saved.max;
+}
 
 P(fails === 0 ? 'RESULT ALL PASS' : `RESULT ${fails} FAIL`);
 fs.writeFileSync(`${out}/A6_GRAPH_OUTPUT.txt`, lines.join('\n') + '\n');

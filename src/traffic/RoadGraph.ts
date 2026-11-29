@@ -3,6 +3,7 @@ import type { RoadNetwork } from '../roads';
 import type { RoadSpec } from '../roads';
 import { isDivided, isDual, laneCentre, lanesPerDir, passShift } from '../roads/RoadSection';
 import { planMedians } from '../roads/MedianPlan';
+import { utShift, unitTurnPoints } from '../roads/UTurnUnits';
 import type { UTurnOpening } from '../roads/UTurns';
 import { J1Link } from './J1Link';
 import { RteLink } from './RteLink';
@@ -20,6 +21,9 @@ export interface RoadPoint {
 }
 
 const NO_UTURNS: readonly UTurnOpening[] = [];
+/** STEP 4c: one built U-turn unit as the traffic sees it. turns[0] = the left U-turn (cars coming from -s), turns[1] = the right one (cars coming from +s): the car-centre path with road height, `along` = arc position. */
+export interface GraphUnit { id: string; roadId: number; s: number; turns: [Array<{ x: number; y: number; z: number; along: number }>, Array<{ x: number; y: number; z: number; along: number }>] }
+const NO_UNITS: readonly GraphUnit[] = [];
 
 export interface Station {
   /** Distance along the road (m) of the junction pad centre. */
@@ -59,6 +63,8 @@ export class RoadGraph {
   private cumLen: number[] = [];
   /** ROADS STEP 4: the U-turn openings of each divided road, sorted by s. */
   private uturnsByRoad: Map<number, UTurnOpening[]>;
+  /** STEP 4c: the built U-turn units of each road (UTurnUnits.ts), sorted by s: the lane shift through the unit and the car-centre paths of its two U-turns. */
+  private unitsByRoad = new Map<number, GraphUnit[]>();
   totalLength = 0;
   /** STEP J1-AI: the AI paths through the open star of the ground-level J1 (null = no J1 / no arm roads). */
   readonly j1: J1Link | null;
@@ -188,6 +194,17 @@ export class RoadGraph {
       for (const st of this.autoStationsByRoad) st.sort((a, b) => a.s - b.s);
     }
     for (const st of this.stationsByRoad) st.sort((a, b) => a.s - b.s);
+    // STEP 4c: the U-turn units that were built as auto pads (same flags as the pads: no pad = no unit here)
+    if (ap && Config.roads.uturnUnit.enabled) {
+      for (const u of net.uturnUnits) {
+        const r = this.roads[u.roadId];
+        if (!r) continue;
+        const gu: GraphUnit = { id: u.id, roadId: u.roadId, s: u.s, turns: [unitTurnPoints(r, u, 0), unitTurnPoints(r, u, 1)] };
+        const l = this.unitsByRoad.get(u.roadId);
+        if (l) l.push(gu); else this.unitsByRoad.set(u.roadId, [gu]);
+      }
+      for (const l of this.unitsByRoad.values()) l.sort((a, b) => a.s - b.s);
+    }
     this.buildEndLinks();
     this.buildCrossLinks();
     let acc = 0;
@@ -330,6 +347,23 @@ export class RoadGraph {
 
   stations(roadId: number): Station[] {
     return this.stationsByRoad[roadId];
+  }
+
+  /** STEP 4c: the built U-turn units of a road, sorted by s (empty list: none). */
+  unitsOf(roadId: number): readonly GraphUnit[] {
+    return this.unitsByRoad.get(roadId) ?? NO_UNITS;
+  }
+
+  /**
+   * STEP 4c: how far (m) the lanes of road `roadId` are moved away from the centreline at arc position s because of a U-turn unit (0 outside a unit, up to 2.15 m in its middle, tapered over 35 m).
+   * Add it to the lateral offset (to the left of the travel direction, left-hand traffic: always away from the median) so a car drives on the asphalt of the unit.
+   */
+  unitShift(roadId: number, s: number): number {
+    const l = this.unitsByRoad.get(roadId);
+    if (!l) return 0;
+    let sh = 0;
+    for (const u of l) { if (s > u.s - 80 && s < u.s + 80) sh = Math.max(sh, utShift(s - u.s)); }
+    return sh;
   }
 
   /** ROADS STEP 4: the U-turn openings of a road (empty list for undivided roads). */

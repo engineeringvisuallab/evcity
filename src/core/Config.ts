@@ -80,7 +80,19 @@ export const Config = {
      * (src/roads/JunctionAuto*.ts). OFF = the game is exactly as before (no pad, no carve, no mesh). ON: only the listed ids, and only those whose checks all PASS are built.
      */
     /** STEP 4b-2: the U-turn units of the R4 divided arterial (2 U-turns with a wide median between, UTurnUnits.ts) drawn as auto pads. Needs autoJunction.enabled. false = no unit. */
-    uturnUnit: { enabled: true as boolean },
+    uturnUnit: {
+      enabled: true as boolean,
+      /** STEP 4c: AI cars turn round in the units. enabled = false: cars drive through (on the shifted lanes) and never turn. */
+      ai: {
+        enabled: true as boolean,
+        /** chance of a driver (drawn per driver between min and max) to turn round at the next unit ahead; destination behind the car is NOT used (the AI traffic has no destination) */
+        chanceMin: 0.03, chanceMax: 0.06,
+        /** the driver decides when the start of the U-turn is this far ahead (m) and moves into the inner lane from there; closer than minDist: no decision (no room for the lane change) */
+        decideDist: 130, minDist: 100,
+        /** vehicle ids (spec.id) that may turn: cars and pickups (there is no van); buses, trucks, tankers, ambulances never. The vehicle must also fit the unit: outer body radius <= maxOuterR (m). */
+        kinds: ['sedan', 'jeep', 'pickup'] as string[], maxOuterR: 7.6,
+      },
+    },
     autoJunction: { enabled: true as boolean, /** A-5c: with the flag ON, cut the old road ribbon inside the pads (segments with both points inside a pad outline get no ribbon). false = keep the ribbon under the pad (A-5b look). */ trimRibbon: true as boolean, /** A-6 step 2: the AI traffic / route planner treats the auto T pads as junctions (cars turn there; pad numbers = net.pads.length + auto pad index). Roundabouts are NOT included yet (A-6 step 3). Only works when enabled is true. false = cars ignore the auto pads as before. */ traffic: true as boolean, /** STEP 1 (2026-11-27): true = build EVERY registry T / roundabout whose checks all PASS (the hand-picked ids below went stale when the road numbering changed: only 2 of 15 still built). false = only the ids list. */ all: true as boolean, /** STEP 2b/2c (2026-11-27): junctions the geometry checks pass but the mesh check (scripts/junction-auto-mesh-check.ts) or the traffic check (junction-auto-graph-check.ts) FAILs. Key = the leg road names sorted, joined by '|'. 2c: the banking problem is fixed in JunctionAutoTerrain.level, so 8 of the first 13 left this list; JN020 stays (mesh over 20000 triangles), 6 stay for the AI traffic step (route jump about 10 m over the wide divided road). */ deny: ['R2-75|R6-15|R6-15', 'SH-1+2|SH-1+2|SH-3', 'CRR-WNW-b|CRR-WNW-b|SH-4', 'R2-28|R4-20|R4-20', 'CRR-E1-a|R2-28|R2-28', 'R2-30|R4-20|R4-20', 'R2-18|R4-12|R4-12'] as string[], ids: ['JN163', 'JN033', 'JN028', 'JN037', 'JN043', 'JN056', 'JN059', 'JN060', 'JN064', 'JN073', 'JN076', 'JN083', 'JN124', 'JN147', 'JN165'] as string[] },
     /** RT-E ramp bridges M3 / M4 + arm viaduct widening (RE-9). ON (RE-9): set false to hide it. */
     junctionRte: { enabled: true as boolean },

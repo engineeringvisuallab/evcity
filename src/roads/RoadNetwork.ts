@@ -9,7 +9,7 @@ import { buildJunctionPads } from './Junctions';
 import { J1Terrain } from './junction/GroundJ1Terrain';
 import { buildAutoJunction, type PadResult } from './JunctionAuto';
 import { AutoPadTerrain } from './JunctionAutoTerrain';
-import { siteUnits, unitPad } from './UTurnUnits';
+import { siteUnits, unitPad, type UTurnUnit } from './UTurnUnits';
 import { hash2D, mulberry32 } from '../world/Seed';
 import { planLocalStreets } from './LocalRoads';
 import { CityPlan } from '../city/CityPlan';
@@ -163,6 +163,8 @@ export class RoadNetwork {
   readonly autoInfo: { id: string; built: boolean; why: string }[] = [];
   /** A-5c: ribbon segments removed because an auto pad covers them (0 with the flag OFF). */
   autoTrimmed = 0;
+  /** STEP 4c: the U-turn units that were built as auto pads (the traffic RoadGraph reads them for the AI U-turn). Empty with the flags OFF. */
+  readonly uturnUnits: UTurnUnit[] = [];
   private autoOut = { w: 0, y: 0, inside: false, emb: 10 };
   private autoCells = new Set<number>();
   private j1Out = { w: 0, y: 0 };
@@ -1545,6 +1547,7 @@ export class RoadNetwork {
    * Reads the roads, moves nothing. A listed id that is not a T / roundabout, not in the registry, or FAILs is skipped and noted in autoInfo (the game then keeps its old junction there).
    */
   private makeAutoPads(): AutoPadTerrain | null {
+    this.uturnUnits.length = 0; // makeAutoPads can run more than once on one network: the list is rebuilt, never added to
     this.autoInfo.length = 0;
     // a FRESH registry, not the cached one: the cache is keyed by the road COUNT, but reprofileResidential changes road heights without changing the count
     const reg = buildJunctionRegistry(this.roads);
@@ -1572,7 +1575,7 @@ export class RoadNetwork {
     // STEP 4b-2: U-turn units on the R4 divided arterial (user's sketch, UTurnUnits.ts): pads of type 'uturn' in the same terrain / mesh system, no traffic station
     if (Config.roads.uturnUnit.enabled) {
       const sited = siteUnits({ roads: this.roads, seed: Config.world.seed, nodes: reg.nodes.map((n) => ({ x: n.x, z: n.z })), ground: (x, z) => ground(x, z).h, hash2D: (s, a) => hash2D(s, a, 0), rng: mulberry32 });
-      for (const u of sited.units) { const r = this.roads[u.roadId]; if (!r) continue; pads.push(unitPad(r, u, (x, z) => ground(x, z).h)); this.autoInfo.push({ id: u.id, built: true, why: `U-turn unit on ${u.road}` }); }
+      for (const u of sited.units) { const r = this.roads[u.roadId]; if (!r) continue; pads.push(unitPad(r, u, (x, z) => ground(x, z).h)); this.uturnUnits.push(u); this.autoInfo.push({ id: u.id, built: true, why: `U-turn unit on ${u.road}` }); }
     }
     return pads.length ? new AutoPadTerrain(pads) : null;
   }

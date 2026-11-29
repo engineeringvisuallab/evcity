@@ -130,6 +130,23 @@ export function unitGeometry(r: RoadSpec, u: UTurnUnit): UnitGeometry {
   return { footprint, thin, island, hatch, turns, ends: [at(-UT_FOOT, 0), at(UT_FOOT, 0)] };
 }
 
+/**
+ * STEP 4c: the path of the CAR CENTRE of one U-turn of a unit (half circle, 25 points, centre radius UT.rc) with the road height, for the AI route.
+ * k = 0: the LEFT U-turn (traffic coming from -s, turns at x = -UT_XC, ends going -s); k = 1: the RIGHT one (traffic coming from +s). The x / z are the same as UnitGeometry.turns[k].path.
+ * `along` = arc position (m) of the point on the road.
+ */
+export function unitTurnPoints(r: RoadSpec, u: UTurnUnit, k: 0 | 1): Array<{ x: number; y: number; z: number; along: number }> {
+  const out: Array<{ x: number; y: number; z: number; along: number }> = [];
+  for (let i = 0; i <= 24; i++) {
+    const t = (Math.PI * i) / 24;
+    const a = k === 0 ? -UT_XC + UT.rc * Math.sin(t) : UT_XC - UT.rc * Math.sin(t);
+    const off = k === 0 ? UT.rc * Math.cos(t) : -UT.rc * Math.cos(t);
+    const f = utFrame(r, u.s + a);
+    out.push({ x: f.x + f.nx * off, y: f.y, z: f.z + f.nz * off, along: u.s + a });
+  }
+  return out;
+}
+
 /** Straight strips along an offset line of the unit: from x0 to x1 (m from the middle), offset(x) in m from the centreline (+ = left), dashes [on, off] or solid, skip(x) = no line there */
 function lineMarks(at: (x: number, off: number) => V2, x0: number, x1: number, offset: (x: number) => number, width: number, color: 'white' | 'yellow', dash: [number, number] | null, skip?: (x: number) => boolean): Marking[] {
   const out: Marking[] = [];

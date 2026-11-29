@@ -1,5 +1,12 @@
 // ROADS STEP 4: the gap rule of a driver who waits at the start of a U-turn. Pure maths, so scripts/uturn-test.ts can test it without the physics.
 import { Config } from '../core/Config';
+import { turnOuterRadius, type TurnSpec } from '../roads/UTurns';
+
+/** STEP 4c: may this vehicle turn round in a U-turn unit? Only the vehicle ids of Config.roads.uturnUnit.ai (cars, pickups: never a bus, truck, tanker or ambulance) whose outer body radius on the tightest circle fits the unit (UT.rOuter 7.3 m + margin). */
+export function unitVehicleOk(spec: TurnSpec & { id: string }): boolean {
+  const A = Config.roads.uturnUnit.ai;
+  return A.kinds.includes(spec.id) && turnOuterRadius(spec) <= A.maxOuterR;
+}
 
 export interface GapObstacle { x: number; z: number; vx: number; vz: number; kind: 'vehicle' | 'person'; ref: unknown }
 export interface TurnStart { x: number; z: number; ur?: number }

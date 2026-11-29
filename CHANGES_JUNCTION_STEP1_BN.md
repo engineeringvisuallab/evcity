@@ -106,3 +106,15 @@ Switch: Config.roads.autoJunction.{enabled, all, deny}, Config.roads.uturnUnit.e
 ## MERGE (2026-11-29): evcity.zip e boshano holo
 - Shob 15 file evcity.zip er upor boshano. Boshanor age compare: game er 5 ta file (Config, RoadGraph, PadIndex, RoadNetwork, reg.mjs) ar baki 3 ta src file e shudhu junction chat er nijer line bodlecche, onno kono change harano hoy nai.
 - Check: tsc --noEmit 0 error (full), vite build OK, mesh-check ALL PASS, graph-check ALL PASS, uturn-design ALL PASS. Game browser e dekha NOT RUN.
+
+## STEP 4c (2026-11-29): AI gari U-turn unit e ghore
+- Config.roads.uturnUnit.ai: enabled, chanceMin 0.03 / chanceMax 0.06 (driver-per-driver uniform), decideDist 130 m, minDist 100 m, kinds ['sedan','jeep','pickup'] (spec.id), maxOuterR 7.6 m. enabled = false: gari ghore na (kintu unit er bhetor shifted lane e jay).
+- src/roads/UTurnUnits.ts: notun unitTurnPoints(r, u, k): car-centre half circle (25 point, R 6.4 m) road height soho, x/z UnitGeometry.turns[k].path er shoman.
+- src/roads/RoadNetwork.ts: uturnUnits[] (built unit gula), makeAutoPads er shuru te clear (ekadhik bar challe duplicate hoy na).
+- src/traffic/RoadGraph.ts: unitsOf(roadId), unitShift(roadId, s) (unit er bhetor lane 2.15 m bahire, 35 m taper). 'uturn' pad ekhono junction na (station / arm nai); unit alada list e.
+- src/traffic/Route.ts: unitAhead() / unitTurn(). Unit er turn-start (travel dik onujayi: +s e x=-21.37, -s e x=+21.37) 130 m shamne ashle driver EKBAR decide kore (100 m er kom hole na), chance 3-6 %, tarpor inner lane e jay (lane drift 0.45 m / 5 m), start e ut=1 (ur = 6.4, AIDriver gap check er jonno gari opekha kore), half circle ut=2, shesh e dik ulta, inner lane theke kerb lane e drift. Shob gari (jara ghore na-o) unit er bhetor lane + unitShift diye jay (9.9 m kerb lane, island / median e uthe na). Tour car (plan / target) ar fast car kokhono ghore na.
+- src/traffic/UTurnGap.ts: unitVehicleOk(spec): sedan, jeep, pickup + body radius <= 7.6 m. Bus, truck, tanker, ambulance, tractor, combine, hypercar kokhono na.
+- src/traffic/TrafficManager.ts: RouteRule.unitOk.
+- scripts/junction-auto-graph-check.ts: notun section 'STEP 4c': 15 unit x 2 dik, forced driver (chance 1, 260 m age theke): shobai ghore (25 of 25), half circle = unit path, ager lane inner (6.4 m), shesh opposite inner lane (error < 0.05 m), ulta dike jay, route smooth (jump 7.33 m <= 8, height step 0.35 m <= 1.5), 100 m er kom hole ghore na, chance 4.4 % (8100 driver), vehicle filter, flag OFF e ghore na, na ghorle shifted kerb lane (9.9 m).
+- RESULT: graph-check ALL PASS, mesh-check ALL PASS, uturn-design ALL PASS (15 unit), tsc 0 error, vite build OK. Road point / height bodlay ni.
+- NOT RUN: browser e asol game, Rapier gari er physics e half circle (gari body ghora, 25 point er R 6.4 m e asol gari pare kina: sedan 6.2 / pickup 7.0 m outer radius theke ASSUMED), unit er bhetor overtaking (passing lane shift os) island er shathe, 'route er destination ulta dike' (AI traffic er destination nai, tai shudhu random 3-6 %). 2 ta unit-direction e route junction e agei onno road e chole jay (random), seta test e ghonay ni.
