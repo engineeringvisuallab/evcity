@@ -9,6 +9,13 @@ const pt = { x: 0, z: 0 };
 let bad = 0;
 const fail = (m: string): void => { bad++; console.log('FAIL', m); };
 for (const s of g.infra) {
+  if (s.id === 'offshore') { // open-sea site: no pad, the sea bed must be untouched and deep
+    let deep = 0, n = 0; const R0 = s.rect;
+    for (let lx = R0.x0; lx <= R0.x1; lx += 25) for (let lz = R0.z0; lz <= R0.z1; lz += 25) { s.toWorld(lx, lz, pt); g.sample(pt.x, pt.z, o); n++; if (o.h < -20) deep++; }
+    console.log(`\n== offshore: open sea, ${deep}/${n} samples deeper than 20 m, floorY=${s.floorY}`);
+    if (deep !== n || s.floorY !== 0 || s.near(s.x, s.z)) fail('offshore: must be open deep water with no grading');
+    continue;
+  }
   console.log(`\n== ${s.id}: origin (${s.x}, ${s.z}) floorY=${s.floorY.toFixed(2)} deep=${s.deep}`);
   const R = s.rect;
   // 1) under the pad: dug out, never water

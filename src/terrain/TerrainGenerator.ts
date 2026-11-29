@@ -190,7 +190,7 @@ export class TerrainGenerator {
         }
       }
       fh.sort((a, b) => a - b);
-      site.floorY = fh[fh.length >> 1] + site.lift;
+      site.floorY = site.floorFixed ?? fh[fh.length >> 1] + site.lift; // open-sea site: fixed floor (sea level), no median of the sea bed
     }
     // the airport floor = the MEDIAN natural ground over its pad (rolling land: the pad is cut and filled to this level)
     {

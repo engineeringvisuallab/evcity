@@ -9,7 +9,7 @@ const smoothstep = (a: number, b: number, x: number): number => {
 };
 
 export interface InfraPlacement {
-  id: 'swtp' | 'stp' | 'thermal' | 'grid' | 'mech' | 'dam' | 'chem' | 'auto' | 'renew' | 'vehicle' | 'tech' | 'aircraft' | 'textile' | 'pump' | 'mineload' | 'nuclear' | 'geotech' | 'gas';
+  id: 'swtp' | 'stp' | 'thermal' | 'grid' | 'mech' | 'dam' | 'chem' | 'auto' | 'renew' | 'vehicle' | 'tech' | 'aircraft' | 'textile' | 'pump' | 'mineload' | 'nuclear' | 'geotech' | 'gas' | 'offshore';
   nameBn: string;
   /** site origin (the local (0,0) of the plant) and yaw: local +x maps to world (cos yaw, -sin yaw) */
   x: number;
@@ -31,6 +31,11 @@ export interface InfraPlacement {
   lift: number;
   /** the floor takes the height of another level pad (the site stands INSIDE it): 'airport' = the old airport's pad */
   floorFrom?: 'airport';
+  /**
+   * OPEN-SEA SITE: the floor is this fixed height (0 = sea level) and the terrain is NOT graded (no pad, no skirt, no dug-out ground):
+   * the sea bed stays as it is and the structure stands on it (jacket legs, monopiles).
+   */
+  floorFixed?: number;
 }
 
 const d2r = Math.PI / 180;
@@ -84,6 +89,9 @@ export const INFRA_PLACEMENTS: InfraPlacement[] = [
   // South-West Farm) and the ground rises to the east (up to 46 m in the north-east corner): the pad (300 x 330 m, centre (-3462, 2425)) sits on the flat west part, so the
   // cut is only on its east edge (max ~14 m, ~186,000 m3) and the fill is under 500 m3. lift -3.573: the median NATURAL ground under the pad is 27.89 m, but the South-West Farm part of it is already levelled to 24.32 m (farmPads), so the floor is set to the farm level (24.32 m). Entrance on the south side (local +z) towards the south gate and the collector road R2-8.1.
   { id: 'gas', nameBn: 'Natural Gas Field', x: -3462, z: 2425, yaw: 0, rect: { x0: -150, x1: 150, z0: -165, z1: 165 }, riverSide: 'none', color: '#6d4c41', mark: 'N', deep: 1.5, blend: 30, riverBlend: 30, lift: -3.573 },
+  // Offshore oil, gas and wind site: inside the open-sea engineering area 'eng-offshore' (x 1500..2100, z 3600..4200), about 45 m of water over an almost flat sea bed (measured, 41..51 m).
+  // NO pad: floorFixed 0 = the site's origin is the sea surface and the terrain is left alone. rect = the whole area (so the HUD / keep-out cover it). Gate (for boats) on the north edge.
+  { id: 'offshore', nameBn: 'Offshore Oil, Gas & Wind Platform', x: 1800, z: 3900, yaw: 0, rect: { x0: -295, x1: 295, z0: -295, z1: 295 }, riverSide: 'none', color: '#ff7043', mark: 'O', deep: 0, blend: 0, riverBlend: 0, lift: 0, floorFixed: 0 },
   { id: 'textile', nameBn: 'Textile & Garments Factory', x: 775, z: -2425, yaw: 0, rect: { x0: -155, x1: 155, z0: -105, z1: 105 }, riverSide: 'none', color: '#ec4899', mark: 'F', deep: 1.5, blend: 26, riverBlend: 26, lift: 0 },
 ];
 
@@ -103,6 +111,7 @@ export class InfraSite {
   readonly deep: number;
   readonly lift: number;
   readonly floorFrom: InfraPlacement['floorFrom'];
+  readonly floorFixed: number | undefined;
   readonly riverSide: InfraPlacement['riverSide'];
   readonly color: string;
   readonly mark: string;
@@ -124,6 +133,8 @@ export class InfraSite {
     this.deep = p.deep;
     this.lift = p.lift;
     this.floorFrom = p.floorFrom;
+    this.floorFixed = p.floorFixed;
+    if (p.floorFixed !== undefined) this.floorY = p.floorFixed;
     this.riverSide = p.riverSide;
     this.color = p.color;
     this.mark = p.mark;
@@ -176,12 +187,14 @@ export class InfraSite {
 
   /** Cheap pre-check: is (x, z) on the pad or its grading skirt? */
   near(x: number, z: number): boolean {
+    if (this.floorFixed !== undefined) return false; // open-sea site: the terrain is never graded here
     const { s, river } = this.dist(x, z);
     return s < this.skirt(river);
   }
 
   /** The new ground height for natural ground height `h` at (x, z). `k` (0..1) weakens the grading skirt where a road is. */
   height(x: number, z: number, h: number, k = 1): number {
+    if (this.floorFixed !== undefined) return h; // open-sea site: the sea bed is left as it is
     const { s, river } = this.dist(x, z);
     const top = this.floorY - INFRA_PAD_SINK;
     if (s <= 0) return top - this.deep * smoothstep(0, EDGE_DROP, Math.max(0, -s - INSET)); // under the pad: dug out, the plate covers it

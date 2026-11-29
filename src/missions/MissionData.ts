@@ -3,6 +3,7 @@ import { ENGINEERING_BY_ID } from '../city/EngineeringZones';
 import { EVLAB_PAD_SINK, localToWorld } from '../evlab/EVLabSite';
 import { HALL, PRESENTER } from '../evlab/EVLabLayout';
 import { INFRA_PLACEMENTS } from '../engineering/InfraSites';
+import { PL as OFF_PL } from '../engineering/offshore/layout';
 
 /** The presenter's place behind the lectern in WORLD metres (the EVLab frame is turned by the J1 yaw since Step R0d). */
 const PRESENTER_WORLD = localToWorld(PRESENTER.x, PRESENTER.z);
@@ -51,6 +52,19 @@ const RAD = { A0: 800, half: 5, t: 15 };
 const RAD_LEFT = RAD.A0 * Math.pow(0.5, RAD.t / RAD.half);
 const DOSE = { D1: 400, r1: 1, r2: 4 };
 const DOSE_FAR = DOSE.D1 * (DOSE.r1 * DOSE.r1) / (DOSE.r2 * DOSE.r2);
+
+// --- 7. offshore platform: unit conversion, wind energy, sea pressure, air gap, helicopter flight
+const OFF_PLACEMENT = INFRA_PLACEMENTS.find((p) => p.id === 'offshore');
+if (!OFF_PLACEMENT) throw new Error('mission place: offshore placement missing');
+/** the deck of the platform near the top of the stair (platform frame x 0, z 12; the site is not turned). Arrival counts the horizontal distance only. */
+const OFF_DECK = { x: OFF_PLACEMENT.x + OFF_PL.x, z: OFF_PLACEMENT.z + OFF_PL.z + 12 };
+const OFFS = { bblDay: 12000, bbl: 0.159, rating: 5, cf: 0.45, turbines: 3, depth: 45, rho: 1025, g: 9.81, crest: 11, deckUnder: 16.8, dist: 90, speed: 225 };
+const OFF_M3 = OFFS.bblDay * OFFS.bbl; // m3 per day
+const OFF_AVG = OFFS.rating * OFFS.cf; // MW per turbine
+const OFF_YEAR = OFFS.turbines * OFF_AVG * 8760; // MWh per year
+const OFF_P = (OFFS.rho * OFFS.g * OFFS.depth) / 1000; // kPa (gauge)
+const OFF_GAP = OFFS.deckUnder - OFFS.crest; // m
+const OFF_FLIGHT = (OFFS.dist / OFFS.speed) * 60; // minutes
 
 export const MISSIONS: readonly Mission[] = [
   {
@@ -360,6 +374,114 @@ export const MISSIONS: readonly Mission[] = [
     pass: 0.6,
     badge: 'Radiation Safety Officer',
     workDone: 'The safety officer signs the work permit. The maintenance crew enters the controlled area.',
+  },
+  {
+    id: 'offshore-field',
+    kind: 'field',
+    title: 'Offshore Production Report',
+    place: { ...OFF_DECK, radius: 16, label: 'Offshore Platform (main deck)' },
+    brief: 'The offshore platform must send its daily production and wind energy report ashore. Go to the Offshore Platform, climb the stair to the main deck, read the data and answer the questions.',
+    arrival: 'You are on the main deck. Read the platform data.',
+    data: [
+      { label: 'Oil production', value: `${OFFS.bblDay.toLocaleString('en-US')} barrels per day` },
+      { label: 'One barrel', value: `${OFFS.bbl} cubic metres` },
+      { label: 'Wind turbines', value: `${OFFS.turbines} turbines, ${OFFS.rating} MW each, capacity factor ${OFFS.cf * 100} %` },
+      { label: 'Water depth at the platform', value: `${OFFS.depth} m, sea water density ${OFFS.rho} kg per cubic metre` },
+    ],
+    questions: [
+      {
+        q: 'How much oil does the platform produce per day, in cubic metres?',
+        kind: 'number', answer: OFF_M3, tol: 0.05, unit: 'm³/day',
+        hint: 'Multiply the barrels by the volume of one barrel.',
+        formula: 'V = barrels × 0.159',
+        explain: `V = ${OFFS.bblDay} × ${OFFS.bbl} = ${OFF_M3.toFixed(0)} m³ per day.`,
+      },
+      {
+        q: 'What is the average electric power of ONE wind turbine, in megawatts?',
+        kind: 'number', answer: OFF_AVG, tol: 0.05, unit: 'MW',
+        hint: 'The capacity factor is the share of the rated power that the turbine gives on average.',
+        formula: 'P_avg = P_rated × capacity factor',
+        explain: `P = ${OFFS.rating} × ${OFFS.cf} = ${OFF_AVG.toFixed(2)} MW.`,
+      },
+      {
+        q: 'How much energy do the three turbines give in one year (8760 hours), in megawatt-hours?',
+        kind: 'number', answer: OFF_YEAR, tol: 0.05, unit: 'MWh',
+        hint: 'Average power of all turbines times the hours of a year.',
+        formula: 'E = n × P_avg × 8760',
+        explain: `E = ${OFFS.turbines} × ${OFF_AVG.toFixed(2)} × 8760 = ${OFF_YEAR.toFixed(0)} MWh.`,
+      },
+      {
+        q: 'What is the water pressure (above atmospheric) on the sea bed under the platform, in kilopascals?',
+        kind: 'number', answer: OFF_P, tol: 0.05, unit: 'kPa',
+        hint: 'Pressure grows with depth: density times gravity times depth. Divide by 1000 for kilopascals.',
+        formula: 'p = ρ · g · h',
+        explain: `p = ${OFFS.rho} × ${OFFS.g} × ${OFFS.depth} = ${(OFF_P * 1000).toFixed(0)} Pa = ${OFF_P.toFixed(0)} kPa, about 4.5 bar.`,
+      },
+      {
+        q: 'Why are blocks of metal, called anodes, fixed to the legs under the water?',
+        kind: 'text', groups: [['corrosion', 'corrode', 'corrodes', 'rust', 'protect', 'protection', 'sacrificial', 'cathodic']], need: 1,
+        hint: 'They dissolve instead of the steel.',
+        explain: 'Sacrificial anodes corrode instead of the steel legs. This is cathodic protection against corrosion.',
+      },
+    ],
+    pass: 0.8,
+    badge: 'Offshore Engineer',
+    workDone: 'The platform manager signs the daily report and sends it ashore by radio.',
+  },
+  {
+    id: 'offshore-safety',
+    kind: 'meeting',
+    title: 'Offshore Safety Briefing',
+    place: { ...OFF_DECK, radius: 16, label: 'Offshore Platform (main deck)' },
+    brief: 'The offshore installation manager gives a safety briefing to new crew on the main deck of the platform. Climb the stair and answer her questions.',
+    arrival: 'The installation manager is waiting. The briefing begins.',
+    data: [
+      { label: 'Highest wave crest expected', value: `${OFFS.crest} m above the still sea` },
+      { label: 'Underside of the deck', value: `${OFFS.deckUnder} m above the still sea` },
+      { label: 'Distance to the shore base', value: `${OFFS.dist} km, helicopter speed ${OFFS.speed} km/h` },
+    ],
+    questions: [
+      {
+        by: 'Installation Manager',
+        q: 'How much clearance, called the air gap, is left between the highest wave crest and the underside of the deck, in metres?',
+        kind: 'number', answer: OFF_GAP, tol: 0.05, unit: 'm',
+        hint: 'Subtract the wave crest height from the deck underside height.',
+        formula: 'air gap = deck underside − wave crest',
+        explain: `${OFFS.deckUnder} − ${OFFS.crest} = ${OFF_GAP.toFixed(1)} m.`,
+      },
+      {
+        by: 'Installation Manager',
+        q: 'How long does the helicopter flight to the shore base take, in minutes?',
+        kind: 'number', answer: OFF_FLIGHT, tol: 0.05, unit: 'min',
+        hint: 'Time is distance divided by speed. Multiply hours by sixty.',
+        formula: 't = d / v × 60',
+        explain: `t = ${OFFS.dist} / ${OFFS.speed} × 60 = ${OFF_FLIGHT.toFixed(0)} min.`,
+      },
+      {
+        by: 'Installation Manager',
+        q: 'Name two ways to leave the platform in an emergency.',
+        kind: 'text', groups: [['lifeboat', 'lifeboats', 'boat'], ['helicopter', 'helideck', 'air'], ['life raft', 'raft', 'rafts', 'vessel', 'ship']], need: 2,
+        hint: 'Think of the orange boats on the east side, the helideck, and the supply vessel.',
+        explain: 'People can leave by lifeboat, by helicopter, or be picked up by a vessel or life raft.',
+      },
+      {
+        by: 'Installation Manager',
+        q: 'Why is the flare boom so long and why is the gas burned there?',
+        kind: 'text', groups: [['far', 'away', 'distance', 'heat'], ['safe', 'safety', 'pressure', 'relief', 'burn', 'burned']], need: 1,
+        hint: 'Think of heat and of pressure relief.',
+        explain: 'Excess gas from the pressure relief valves is burned safely, far from the people, because the flame is very hot.',
+      },
+      {
+        by: 'Installation Manager',
+        q: 'What heavy fluid in the well, together with a set of valves on top of it, stops a blowout?',
+        kind: 'text', groups: [['mud', 'drilling mud', 'blowout preventer', 'bop', 'preventer']], need: 1,
+        hint: 'The derrick pumps it down the drill pipe.',
+        explain: 'Heavy drilling mud holds back the pressure of the reservoir, and the blowout preventer, a stack of valves, can seal the well.',
+      },
+    ],
+    pass: 0.6,
+    badge: 'Offshore Safety Officer',
+    workDone: 'The installation manager signs your safety card. You may work on the platform.',
   },
 ];
 

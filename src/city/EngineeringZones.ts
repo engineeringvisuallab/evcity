@@ -111,6 +111,8 @@ export const ENGINEERING_GATES: Readonly<Record<string, { side: 'N' | 'S' | 'E' 
   'eng-geotech': { side: 'E', at: -1350, width: 30 },
   // natural gas field (GAS-1): south gate, in line with the pad centre (world x -3462); the collector road R2-8.1 runs ~90 m south of the area
   'eng-gasfield': { side: 'S', at: -3462, width: 30 },
+  // offshore oil, gas and wind site: open sea, so the gate is a wide channel on the north edge (towards the coast and the seaport) for boats
+  'eng-offshore': { side: 'N', at: 1800, width: 90 },
 };
 
 export const ENGINEERING_BY_ID: ReadonlyMap<string, EngineeringArea> = new Map(ENGINEERING_AREAS.map((a) => [a.id, a]));

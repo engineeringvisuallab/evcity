@@ -48,7 +48,7 @@ for (const m of MISSIONS) {
   }
   const a = ENGINEERING_AREAS.find((e) => m.place.x >= e.x0 && m.place.x <= e.x1 && m.place.z >= e.z0 && m.place.z <= e.z1);
   ok(!!a, `${m.id}: place is outside every engineering area`);
-  ok(!!a && a.ground !== 'lake' && a.ground !== 'sea', `${m.id}: place is on water`);
+  ok(!!a && a.ground !== 'lake' && (a.ground !== 'sea' || m.id.startsWith('offshore-')), `${m.id}: place is on water`); // offshore missions stand on the platform deck (solid, 18 m above the sea)
   ok(m.questions.length > 0 && m.pass > 0 && m.pass <= 1, `${m.id}: questions / pass`);
   for (const q of m.questions) {
     if (q.kind === 'number') ok(q.answer !== undefined || (q.min !== undefined && q.max !== undefined), `${m.id}: number question without answer`);
