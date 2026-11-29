@@ -19,6 +19,7 @@ import type { AIDriver } from '../traffic/AIDriver';
 import { groundY, SUPRIM_FLIGHT, wheelDefs, type VehicleSpec, type WheelDef } from './VehicleSpec';
 import type { TerrainSample } from '../terrain/Lakes';
 import { waveHeight, waveScale } from '../water/WaterWaves';
+import { buoyancyForce, guardWaterVelocity, waterDrag } from './CarWater';
 import type { VehicleFx } from './VehicleFx';
 import { RailLock, type RailPoint } from './RailLock';
 import type { RailNetwork } from '../rail/RailNetwork';
@@ -272,6 +273,8 @@ export class Vehicle implements OrbitTarget {
   private tmpV2 = new THREE.Vector3();
   /** Normal cars in water: how much water has got into the cabin (0 dry .. 1 flooded) and whether the engine has drowned. */
   private carWater = 0;
+  /** horizontal speed (m/s) after the last water step, -1 while the car is dry (CarWater.ts guard) */
+  private waterHs = -1;
   private carStalled = false;
   private carWaterMsg = 0;
 
@@ -979,7 +982,7 @@ export class Vehicle implements OrbitTarget {
    *  - the engine drowns when the water reaches the air intake (no throttle); it can restart once the car is out of the water
    * `d` = depth of the water above the tyre bottoms.
    */
-  private carWaterStep(dt: number, v: number, lv: { x: number; y: number; z: number }): void {
+  private carWaterStep(dt: number, _v: number, lv: { x: number; y: number; z: number }): void {
     const s = this.spec;
     const t = this.body.translation();
     const wx = t.x + this.d.origin.origin.x;
@@ -992,6 +995,7 @@ export class Vehicle implements OrbitTarget {
       // dry: a flooded car slowly drains, the engine may start again
       this.carWater = Math.max(0, this.carWater - dt / 30);
       if (this.carStalled && this.carWater < 0.5) this.carStalled = false;
+      this.waterHs = -1;
       return;
     }
     const m = s.mass;
@@ -1015,25 +1019,20 @@ export class Vehicle implements OrbitTarget {
     }
     this.carWaterMsg = Math.max(0, this.carWaterMsg - dt);
 
-    // ---- buoyancy: open underbody / wheels (12 %) + closed cabin (45 %), less and less air as the water gets in ----
-    const low = Math.min(dh, 0.3);
-    const high = Math.max(0, dh - 0.3);
-    const vol = L * W * (0.12 * low + 0.45 * high) * (1 - this.carWater);
-    const buoy = clamp(1000 * g * vol, 0, 3.0 * m * g);
-    this.body.addForce({ x: 0, y: buoy, z: 0 }, true);
+    // ---- last guard (CarWater.ts): in water the car neither gains horizontal speed nor shoots upwards ----
+    const safe = guardWaterVelocity(lv, this.waterHs);
+    if (safe.x !== lv.x || safe.y !== lv.y || safe.z !== lv.z) {
+      this.body.setLinvel(safe, true);
+      lv = safe;
+    }
 
-    // ---- water drag on the submerged area (v^2), per axis of the car ----
-    const rx = this.fwd.z;
-    const rz = -this.fwd.x;
-    const vs = lv.x * rx + lv.z * rz; // sideways speed
-    const aF = Math.min(18, (0.5 * 1000 * 1.0 * W * dh * v * Math.abs(v)) / m);
-    const aS = Math.min(18, (0.5 * 1000 * 1.2 * L * dh * vs * Math.abs(vs)) / m);
-    const aV = Math.min(15, (0.5 * 1000 * 1.1 * L * W * 0.2 * lv.y * Math.abs(lv.y)) / m);
-    this.body.addForce({
-      x: -m * (aF * this.fwd.x * Math.sign(v) + aS * rx * Math.sign(vs)),
-      y: -m * (aF * this.fwd.y * Math.sign(v) + aV * Math.sign(lv.y)),
-      z: -m * (aF * this.fwd.z * Math.sign(v) + aS * rz * Math.sign(vs)),
-    }, true);
+    // ---- buoyancy: open underbody / wheels (12 %) + closed cabin (45 %), less and less air as the water gets in; never more than 1.8 x the weight ----
+    this.body.addForce({ x: 0, y: buoyancyForce(m, g, L, W, dh, this.carWater), z: 0 }, true);
+
+    // ---- water drag (v^2) on the front, side and underbody: a velocity change that can only take speed away (stable at any speed) ----
+    const dv = waterDrag(lv, this.fwd.x, this.fwd.z, m, L, W, dh, dt);
+    this.body.setLinvel(dv, true);
+    this.waterHs = Math.hypot(dv.x, dv.z);
 
     // ---- a floating car does not tumble: righting torque + water damping on the rotation ----
     const sub = clamp(d / 0.5, 0, 1) * (1 - this.carWater);
