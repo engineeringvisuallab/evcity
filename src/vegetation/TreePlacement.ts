@@ -18,6 +18,7 @@ import { evlabHillTreesInChunk } from '../evlab/EVLabHill';
 import { TREE_KIND_COUNT, TREE_STRIDE, TREE_TRUNK, TreeKind, isGum, type TreeChunkData } from './TreeTypes';
 import { homesteadFactor } from './Homesteads';
 import { WORLD_REGIONS } from '../city/WorldRegions';
+import { nearPowerLine } from '../power/PowerTreeClear';
 
 /**
  * STAGE 7 (step 1): where do forest trees stand?  Pure function of (seed, chunk): runs in the chunk worker.
@@ -799,11 +800,13 @@ export class TreePlacer {
       return { h, slope, ok: !this.nearRoad(x, z) && this.cityFactor(x, z) >= 0.999 && !this.waterNear(x, z, 6) };
     })) lists[t.kind].push(t.x - ox, this.footY(t.h, t.slope, t.kind, t.scale), t.z - oz, t.scale, t.yaw, t.tint);
     // 2026-11-23: final filter: whatever the source (street, plot, park, homestead ...), nothing stands inside an agriculture area
+    // 2026-11-29 (power lines P2c): and nothing grows in the strip under a transmission line (PowerTreeClear.ts)
     for (let k = 0; k < TREE_KIND_COUNT; k++) {
       const l = lists[k];
       let w = 0;
       for (let i = 0; i < l.length; i += TREE_STRIDE) {
         if (farmAreaAt(ox + l[i], oz + l[i + 2], V.farmTreeClear)) continue;
+        if (nearPowerLine(ox + l[i], oz + l[i + 2])) continue;
         if (w !== i) for (let q = 0; q < TREE_STRIDE; q++) l[w + q] = l[i + q];
         w += TREE_STRIDE;
       }

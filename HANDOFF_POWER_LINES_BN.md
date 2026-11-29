@@ -136,3 +136,9 @@ Step P5: map / minimap-e line, draw call / triangle ginti, low / medium / high, 
 - Check (`power-route-check.ts`): notun check "kono tower onno line-er cable-er 30 m-er bhetore na". Ekhon 13 line ALL OK, 35.0 km, 194 tower (age 33.2 km, 188). Tee-r jayga kichu line-er bodle gese (jemon grid-swtp ekhon grid-stp#1 theke).
 - `power-mesh-check` ALL OK (16319 cable piece). `PowerRoutesData.ts` ar `docs/power_routes.json` abar toiri.
 - NOT RUN: typecheck / build, game-e dekha. Janar jinis: dam-grid-er ekta tower (1575, 2275) grid-mech-er cable theke 36 m (crossing-er kache), 30 m-er niyome pass.
+
+### Step P2c (29 Nov): cable-er niche gach hobe na (tree buffer)
+- Niyom: prottek cable span-er (tower theke tower) dui pashe gach-mukto strip: 230 kV = 22 m, 132 kV = 16 m (prottek dike). Bodlate hole shudhu `src/power/PowerTreeClear.ts`-er `TREE_BUFFER_M`.
+- Kothay: `PowerTreeClear.ts` (notun, three.js chhara, chunk worker-e cholbe), `TreePlacement.ts`-er shesh "final filter"-e ek line. Tai shob source (jongol, rastar gach, plot, park, lata-pata) ek-sathe bad jay. Route abar toiri hole (PowerRoutesData.ts) strip nijei sathe sathe cholbe.
+- Check `npm run test:power-tree` (real tree placer, 76 chunk): filter chhara 101546 gach strip-er bhetore, filter shoho 0, strip-er baire 164091 gach thake. ALL OK. `power-mesh-check` ALL OK.
+- NOT RUN: typecheck / build, game-e dekha. Gach koma-te grass / pathor-er opor kono porivartan kora hoy ni.
