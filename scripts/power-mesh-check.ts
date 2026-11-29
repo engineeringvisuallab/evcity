@@ -12,7 +12,7 @@ const ok = (c: boolean, m: string) => { console.log((c ? 'PASS ' : 'FAIL ') + m)
 const gen = new TerrainGenerator(Config.world.seed);
 const W = terrainPowerWorld(gen);
 
-ok(POWER_LINES.length === lineSpecs().length && POWER_LINES.length === GENERATORS.length + CONSUMERS.length, `${POWER_LINES.length} lines in PowerRoutesData.ts (3 plant lines + ${CONSUMERS.length} site lines)`);
+ok(POWER_LINES.length === lineSpecs().length && POWER_LINES.length === GENERATORS.length + CONSUMERS.length + 1, `${POWER_LINES.length} lines in PowerRoutesData.ts (3 plant lines + ${CONSUMERS.length} site lines + the city feed)`);
 // towers: one record per tower, a tee-off starts at a tower of another line
 type T = { x: number; z: number; y: number; h: number; type: string; yaw: number; kv: 230 | 132 };
 const rec: T[][] = [];

@@ -14,7 +14,7 @@ let fails = 0;
 const ok = (c: boolean, m: string) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
 const gen = new TerrainGenerator(Config.world.seed);
 const plan = new CityPlan(gen.sites);
-const W = terrainPowerWorld(gen);
+const W = terrainPowerWorld(gen, 5000, false); // false: the city substation pads themselves are not 'no-go' for this check
 const sc = gen.makeSample();
 ok(CITY_SUBS.length === 4 && CITY_SUBS.filter((s) => s.kind === 'main').length === 1, '4 city substations: 1 main (132/33 kV) + 3 distribution (33/11 kV)');
 for (const S of CITY_SUBS) {
@@ -32,7 +32,7 @@ for (const S of CITY_SUBS) {
     if (gen.mall.contains(px, pz, 15) || gen.evlab.contains(px, pz, 15) || gen.library.contains(px, pz, 15) || gen.protoBuilding.contains(px, pz, 15) || gen.agro.contains(px, pz, 15) || gen.airport.contains(px, pz, 15)) why.add('site plot');
     for (const i of gen.infra) if (i.contains(px, pz, 15)) why.add('engineering site');
     if (plan.areaAt(px, pz)) why.add('planned city area');
-    if (nearPowerLine(px, pz)) why.add('under a transmission line');
+    if (Math.abs(a) <= S.padW / 2 && Math.abs(b) <= S.padD / 2 && nearPowerLine(px, pz)) why.add('under a transmission line'); // the pad itself (the city feed ends 20 m outside the pad, its tree strip may touch the 10 m margin)
   }
   for (let a = 0; a < 360; a += 10) for (let d = 10; d <= 120; d += 5) rdMin = Math.min(rdMin, W.roadDist(S.x + Math.cos(a * Math.PI / 180) * d, S.z + Math.sin(a * Math.PI / 180) * d));
   ok(why.size === 0, `${S.id}: pad + 10 m margin is free (${[...why].join(', ') || 'nothing in the way'})`);

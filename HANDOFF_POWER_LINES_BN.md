@@ -152,3 +152,11 @@ Step P5: map / minimap-e line, draw call / triangle ginti, low / medium / high, 
 - NOT RUN: typecheck / build, game. Ekhono kono mesh / cable nai.
 - Shimabodhota: uttor / uttor-poshchim / poshchim dike free somoton jayga nai (pahari), tai oi dik P4c-te 33 kV / 11 kV line diye E / SW substation theke jabe.
 - NEXT P4b: grid -> city-main 132 kV line (router-e notun consumer) + city-main -> 3 sub 33 kV line; P4c: 11 kV pole line; P4d: substation mesh. Prottek ek step, OK-r por.
+
+### Step P4b (29 Nov): grid -> city-main 132 kV line (33 kV line P4b2-te)
+- Notun line `grid-city-main`: 862 m, 6 tower (terminal -> 2 suspension (pole) -> 2 strain -> terminal), grid substation theke SOJASUJI (`noTee`, onno line theke tee noy). Ager 13 line-er route ek-i thake (length ek).
+- Code: `PowerNetwork.ts` (`EndId` = engineering site ba city substation, `placementOf` city sub pad dey, `lineSpecs` shesh-e city line), `PowerRouter.ts` (`noTee`), `PowerWorldAdapter.ts` (city substation pad + 15 m no-go; `terrainPowerWorld(gen, half, citySubPads)`), `PowerCitySubs.ts` (`CitySubId`).
+- Check: `power-route-check` ALL OK (14 line, 35.8 km, 200 tower), `power-mesh-check` ALL OK (16627 cable piece), `power-tree-check` ALL OK (gach buffer notun line-eo), `power-city-check` ALL OK.
+- NOT RUN: typecheck / build, game-e dekha. City-main-e shudhu terminal tower thakbe (site-er moto, gantry / substation mesh P4d-te).
+- 33 kV (city-main -> 3 distribution sub) ekhono nai: notun 33 kV tower / cable class lagbe (LAYOUT, mesh), tai alada step P4b2.
+- Router change-er karone `PowerRoutesData.ts` / `docs/power_routes.json` abar toiri.

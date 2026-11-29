@@ -2,8 +2,11 @@
 // Network (user, 27 Nov): the power plants (thermal, dam hydropower, renewable park) feed the GRID SUBSTATION with 230 kV lines; the grid substation feeds every other engineering site
 // with 132 kV lines. Real-world: a new 132 kV line may start at the nearest tower of an existing 132 kV line (a tee-off) instead of always going back to the grid substation.
 import { INFRA_PLACEMENTS, type InfraPlacement } from '../engineering/InfraSites';
+import { CITY_SUBS, type CitySubId } from './PowerCitySubs';
 
 export type SiteId = InfraPlacement['id'];
+/** a line may end at an engineering site or at a city substation (STEP P4b) */
+export type EndId = SiteId | CitySubId;
 export const GENERATORS: readonly SiteId[] = ['thermal', 'dam', 'renew'];
 export const HUB: SiteId = 'grid';
 export const CONSUMERS: readonly SiteId[] = ['swtp', 'stp', 'mech', 'chem', 'auto', 'vehicle', 'tech', 'aircraft', 'textile', 'mineload'];
@@ -32,16 +35,20 @@ export const MAX_EXTRA = 60;
 /** How far outside the pad rectangle of a site its terminal tower (the line gantry) stands (m). */
 export const TERMINAL_OUT = 20;
 
-export interface LineSpec { id: string; from: SiteId; to: SiteId; kv: Kv }
+export interface LineSpec { id: string; from: EndId; to: EndId; kv: Kv; /** true = start at the `from` pad, never tee off another line (the city feed) */ noTee?: boolean }
 
-export const placementOf = (id: SiteId): InfraPlacement => {
+/** the pad of a line end: x, z, yaw (rad) and the pad rectangle in local metres (a city substation pad is 70 x 50 m, yaw = the gate direction) */
+export type Pad = Pick<InfraPlacement, 'x' | 'z' | 'yaw' | 'rect'>;
+export const placementOf = (id: EndId): Pad => {
   const p = INFRA_PLACEMENTS.find((q) => q.id === id);
-  if (!p) throw new Error(`unknown site ${id}`);
-  return p;
+  if (p) return p;
+  const c = CITY_SUBS.find((q) => q.id === id);
+  if (!c) throw new Error(`unknown site ${id}`);
+  return { x: c.x, z: c.z, yaw: (c.faceDeg * Math.PI) / 180, rect: { x0: -c.padW / 2, x1: c.padW / 2, z0: -c.padD / 2, z1: c.padD / 2 } };
 };
 
 /** The terminal tower point of a site: where the ray from the centre of the pad towards (tx, tz) leaves the pad rectangle grown by TERMINAL_OUT. World metres. */
-export function terminalPoint(id: SiteId, tx: number, tz: number): { x: number; z: number } {
+export function terminalPoint(id: EndId, tx: number, tz: number): { x: number; z: number } {
   const p = placementOf(id), c = Math.cos(p.yaw), s = Math.sin(p.yaw);
   const dx = tx - p.x, dz = tz - p.z;
   const ldx = dx * c - dz * s, ldz = dx * s + dz * c; // world -> local (InfraSite.toLocal)
@@ -57,5 +64,6 @@ export function lineSpecs(): LineSpec[] {
   const hub = placementOf(HUB), dist = (id: SiteId) => { const p = placementOf(id); return Math.hypot(p.x - hub.x, p.z - hub.z); };
   const out: LineSpec[] = GENERATORS.map((g) => ({ id: `${g}-${HUB}`, from: g, to: HUB, kv: 230 as Kv }));
   for (const c of [...CONSUMERS].sort((a, b) => dist(a) - dist(b))) out.push({ id: `${HUB}-${c}`, from: HUB, to: c, kv: 132 });
+  out.push({ id: `${HUB}-city-main`, from: HUB, to: 'city-main', kv: 132, noTee: true }); // STEP P4b: the city feed, straight from the grid substation (last: it goes round the lines before it)
   return out;
 }

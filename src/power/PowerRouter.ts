@@ -4,7 +4,7 @@
 // 2. The cell path is straightened (a shortcut is taken when its cost is not higher: so a line is straight over open land and bends round what is costly).
 // 3. Towers: a strain tower at every bend > 1 deg, suspension towers every `span` m between, each moved along the line to a valid spot (dry, off roads / rail, not in a no-go area, not too steep);
 //    a span must not exceed spanMax; towers get taller where the cable would come nearer than CLEAR_MIN to the ground.
-import { CLEAR_MIN, MAX_EXTRA, MAX_GRADE, ROAD_CLEAR, classOf, sagOf, terminalPoint, type Kv, type LineSpec, type SiteId } from './PowerNetwork';
+import { CLEAR_MIN, MAX_EXTRA, MAX_GRADE, ROAD_CLEAR, classOf, sagOf, terminalPoint, type Kv, type LineSpec, type EndId } from './PowerNetwork';
 
 export interface GroundInfo { h: number; wet: boolean }
 export interface PowerWorld {
@@ -20,7 +20,7 @@ export type TowerType = 'terminal' | 'strain' | 'suspension' | 'tee';
 export interface Tower { x: number; z: number; y: number; h: number; type: TowerType; yaw: number; line: string; tees?: string[] }
 export interface Span { a: number; b: number; len: number; sag: number; clear: number; wetLen: number; /** where the cable is nearest to the ground */ at: { x: number; z: number } }
 export interface PowerLine {
-  id: string; from: SiteId; to: SiteId; kv: Kv; towers: Tower[]; spans: Span[]; length: number; straight: number;
+  id: string; from: EndId; to: EndId; kv: Kv; towers: Tower[]; spans: Span[]; length: number; straight: number;
   teeOf?: { line: string; tower: number }; failed?: string; warnings: string[];
 }
 
@@ -300,7 +300,7 @@ export class PowerRouter {
     for (const s of specs) {
       const fromP = terminalPoint(s.from, ...(centreOf(s.to))), goal = terminalPoint(s.to, ...centreOf(s.from));
       const sources: (P & { g0: number; tee?: { line: string; tower: number } })[] = [{ x: fromP.x, z: fromP.z, g0: 0 }];
-      if (s.kv === 132) for (const L of lines) if (!L.failed && L.kv === 132) L.towers.forEach((t, i) => { if (t.type === 'suspension' || t.type === 'strain') sources.push({ x: t.x, z: t.z, g0: this.teePenalty, tee: { line: L.id, tower: i } }); });
+      if (s.kv === 132 && !s.noTee) for (const L of lines) if (!L.failed && L.kv === 132) L.towers.forEach((t, i) => { if (t.type === 'suspension' || t.type === 'strain') sources.push({ x: t.x, z: t.z, g0: this.teePenalty, tee: { line: L.id, tower: i } }); });
       const line = this.plan(s, sources, goal);
       if (!line.failed) for (const t of line.towers) this.taken.push({ x: t.x, z: t.z });
       if (!line.failed) this.markHalo(line);
@@ -314,4 +314,4 @@ export class PowerRouter {
 import { placementOf } from './PowerNetwork';
 /** STEP P2b: a new line keeps its distance from the lines planned before it. Towers of two lines >= TOWER_GAP m apart; the corridor round a line (HALO_R m each side) costs x HALO_MUL. */
 const TOWER_GAP = 40, HALO_R = 75, HALO_MUL = 6, SPAN_GAP = 45;
-function centreOf(id: SiteId): [number, number] { const p = placementOf(id); return [p.x, p.z]; }
+function centreOf(id: EndId): [number, number] { const p = placementOf(id); return [p.x, p.z]; }

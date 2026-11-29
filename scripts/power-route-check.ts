@@ -27,7 +27,7 @@ for (const L of lines) {
 console.log('');
 
 const byId = new Map(lines.map((l) => [l.id, l]));
-ok(lines.length === GENERATORS.length + CONSUMERS.length, `${lines.length} lines planned: ${GENERATORS.length} plant lines + ${CONSUMERS.length} site lines (${POLE_SITES.join(', ')} gets power from the pole network, step P4)`);
+ok(lines.length === GENERATORS.length + CONSUMERS.length + 1, `${lines.length} lines planned: ${GENERATORS.length} plant lines + ${CONSUMERS.length} site lines + 1 city feed grid-city-main (${POLE_SITES.join(', ')} gets power from the pole network, step P4)`);
 ok(lines.every((l) => !l.failed), `no line failed (${lines.filter((l) => l.failed).map((l) => l.id).join(', ') || 'none'})`);
 // every tower is on valid ground (water check first: wet = water > ground)
 let wetT = 0, roadT = 0, keepT = 0, steep = 0, steepInfo = 0, nT = 0;
@@ -61,7 +61,8 @@ for (const L of lines.filter((q) => !q.failed)) {
 // connectivity: every site is reachable from the grid substation
 const reach = new Set<string>([HUB]);
 for (let k = 0; k < 20; k++) for (const L of lines) { if (L.failed) continue; if (reach.has(L.from) || (L.teeOf && reach.has(byId.get(L.teeOf.line)!.to))) reach.add(L.to); if (L.kv === 230 && reach.has(L.to)) reach.add(L.from); }
-ok(GENERATORS.every((g) => reach.has(g)) && CONSUMERS.every((c) => reach.has(c)), `all ${GENERATORS.length + CONSUMERS.length} sites are connected to the grid substation (${[...reach].length + 0} reached)`);
+ok(GENERATORS.every((g) => reach.has(g)) && CONSUMERS.every((c) => reach.has(c)) && reach.has('city-main'), `all ${GENERATORS.length + CONSUMERS.length} sites and the city main substation are connected to the grid substation (${[...reach].length + 0} reached)`);
+{ const cl = byId.get('grid-city-main'); ok(!!cl && !cl.failed && !cl.teeOf, `grid-city-main goes straight from the grid substation (no tee-off): ${cl ? cl.length.toFixed(0) + ' m, ' + cl.towers.length + ' towers' : 'missing'}`); }
 // towers of different lines are not on top of each other (except a tee)
 let close = 0;
 for (let i = 0; i < lines.length; i++) for (let j = i + 1; j < lines.length; j++) for (const a of lines[i].towers) for (const b of lines[j].towers) if (Math.hypot(a.x - b.x, a.z - b.z) < 12 && !(a.type === 'tee' || b.type === 'tee') && !(a.type === 'terminal' && b.type === 'terminal')) { close++; console.log(`  close: ${lines[i].id} ${a.type} (${a.x.toFixed(0)}, ${a.z.toFixed(0)}) / ${lines[j].id} ${b.type} (${b.x.toFixed(0)}, ${b.z.toFixed(0)})`); }

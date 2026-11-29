@@ -4,8 +4,9 @@
 import type { TerrainGenerator } from '../terrain/TerrainGenerator';
 import { J1_SITE } from '../roads/junction/GroundJ1Geometry';
 import type { PowerWorld } from './PowerRouter';
+import { CITY_SUBS } from './PowerCitySubs';
 
-export function terrainPowerWorld(gen: TerrainGenerator, half = 5000): PowerWorld {
+export function terrainPowerWorld(gen: TerrainGenerator, half = 5000, citySubPads = true): PowerWorld {
   const sc = { h: 0, water: NaN, fx: 0, fz: 0 };
   // road + rail edge distance: points every <= 15 m along every road / rail, bucketed in 100 m cells
   const B = 100, bucket = new Map<number, { x: number; z: number; r: number }[]>();
@@ -30,6 +31,7 @@ export function terrainPowerWorld(gen: TerrainGenerator, half = 5000): PowerWorl
       for (let i = 0; i < gen.infra.length; i++) if (inRect(i, x, z, 10)) return true;
       if (gen.mall.contains(x, z, 30) || gen.evlab.contains(x, z, 30) || gen.airport.contains(x, z, 30) || gen.airportSea.contains(x, z, 30)) return true;
       for (const s of gen.sites) if (Math.hypot(x - s.x, z - s.z) < s.coreRadius) return true;
+      if (citySubPads) for (const c of CITY_SUBS) { const a = (c.faceDeg * Math.PI) / 180, dx = x - c.x, dz = z - c.z; if (Math.abs(dx * Math.cos(a) + dz * Math.sin(a)) < c.padW / 2 + 15 && Math.abs(-dx * Math.sin(a) + dz * Math.cos(a)) < c.padD / 2 + 15) return true; } // the city substation pads (+15 m)
       return Math.hypot(x - J1_SITE.x, z - J1_SITE.z) < 360;
     },
   };
