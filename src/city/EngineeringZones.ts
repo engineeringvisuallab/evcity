@@ -104,6 +104,8 @@ export const ENGINEERING_GATES: Readonly<Record<string, { side: 'N' | 'S' | 'E' 
   // textile & garments factory: its gate is at local x -110, i.e. world x 665
   'eng-textile': { side: 'S', at: 665, width: 30 },
   // mining area (Step 2): the fence was closed all round and the ground is hilly, so vehicles could not reach MINE_LOAD. East gate, in line with the mine load terminal (world z -550).
+  // nuclear power plant (N-1): gate on the south edge, in line with the plant's gate at local x 0, i.e. world x 3280
+  'eng-nuclear': { side: 'S', at: 3280, width: 30 },
   'eng-mining': { side: 'E', at: -550, width: 30 },
 };
 

@@ -9,7 +9,7 @@ const smoothstep = (a: number, b: number, x: number): number => {
 };
 
 export interface InfraPlacement {
-  id: 'swtp' | 'stp' | 'thermal' | 'grid' | 'mech' | 'dam' | 'chem' | 'auto' | 'renew' | 'vehicle' | 'tech' | 'aircraft' | 'textile' | 'pump' | 'mineload';
+  id: 'swtp' | 'stp' | 'thermal' | 'grid' | 'mech' | 'dam' | 'chem' | 'auto' | 'renew' | 'vehicle' | 'tech' | 'aircraft' | 'textile' | 'pump' | 'mineload' | 'nuclear';
   nameBn: string;
   /** site origin (the local (0,0) of the plant) and yaw: local +x maps to world (cos yaw, -sin yaw) */
   x: number;
@@ -74,6 +74,9 @@ export const INFRA_PLACEMENTS: InfraPlacement[] = [
   { id: 'pump', nameBn: 'Main Station Pump Station', x: 97, z: -63, yaw: -0.6435, rect: { x0: -25, x1: 25, z0: -18, z1: 18 }, riverSide: 'none', color: '#38bdf8', mark: 'P', deep: 4.2, blend: 5, riverBlend: 5, lift: 0 },
   // Step 2: the mine load terminal stands INSIDE the mining area (eng-mining, x -3600..-3000) near its east gate: a level pad on the hill (56 x 40 m)
   { id: 'mineload', nameBn: 'Mine Fuel Load Terminal', x: -3050, z: -550, yaw: 0, rect: { x0: -28, x1: 28, z0: -20, z1: 20 }, riverSide: 'none', color: '#a16207', mark: 'M', deep: 0.6, blend: 20, riverBlend: 20, lift: 0 },
+  // Nuclear power plant (PWR): inside the engineering area 'eng-nuclear' (x 2950..3550, z 2200..2700). The area is a hillside (about 14 m of relief under a 300 x 210 m pad), so the pad is cut and filled
+  // and the grading skirt is long (55 m), like the dam. No public road crosses the area; the gate faces south (local +z) and the reactor will stand in the middle, away from the gate.
+  { id: 'nuclear', nameBn: 'Nuclear Power Plant (PWR)', x: 3280, z: 2510, yaw: 0, rect: { x0: -150, x1: 150, z0: -105, z1: 105 }, riverSide: 'none', color: '#84cc16', mark: 'N', deep: 3, blend: 55, riverBlend: 55, lift: 0 },
   { id: 'textile', nameBn: 'Textile & Garments Factory', x: 775, z: -2425, yaw: 0, rect: { x0: -155, x1: 155, z0: -105, z1: 105 }, riverSide: 'none', color: '#ec4899', mark: 'F', deep: 1.5, blend: 26, riverBlend: 26, lift: 0 },
 ];
 
