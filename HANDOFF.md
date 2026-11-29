@@ -19,6 +19,15 @@ Stack: TypeScript, Vite, three.js 0.186, Rapier physics. Entry: `src/main.ts`, m
 ## City Mall C5 (27 Nov 2026)
 Products on the shelves: 10 per category (800 demo products), real shelf models, one InstancedMesh per shop, one clickable PickInfo per instance, example link via `SHOP_LINK`. Details + what to check in the browser: `HANDOFF_CITYMALL_10FLOOR_BN.md` (Step C5 done log), `CHANGES_CITYMALL_C5_BN.md`. Next: C6 or H1.
 
+## City Mall C8 (27 Nov 2026): lifts in the atrium, lifts + stairs to the rooftop
+Lifts now stand in the round atrium (x = +-12, z = 44.2, bridges to every floor), levels 0..10 (10 = rooftop y = 70), stairs have one more flight, roof has holes + a parapet + a floor disc under the dome. Details, what is NOT verified (lift exit on an upper floor fails in the test) and the full TODO list (rooftop restaurant, garden, aquariums...): `HANDOFF_CITYMALL_10FLOOR_BN.md` (Step C8 + BAKI KAJ), `CHANGES_CITYMALL_C8_BN.md`.
+
+## City Mall C7 (27 Nov 2026): floors 2 m taller, every shop object has a link
+`MALL_FH` 5 -> 7 (stairs: 21 treads per flight, same slope), fixtures (shelf / rack / counter) open the shop page. Rooftop restaurant + garden + aquariums NOT started (questions in `HANDOFF_CITYMALL_10FLOOR_BN.md`, Step C7). Details: `CHANGES_CITYMALL_C7_BN.md`.
+
+## City Mall C5b (27 Nov 2026): smoothness inside the mall
+Fixtures + products are cut into 24 / 48 m cells (frustum culling: ~112k instead of ~318k triangles in view), at most one floor is built per frame. Details, what is NOT verified (real collision cause not found): `HANDOFF_CITYMALL_10FLOOR_BN.md` (Step C5b), `CHANGES_CITYMALL_C5B_BN.md`, `npm run test:mall-cull`.
+
 ## Build fix (27 Nov 2026, GitHub Actions `npm run build` failed)
 Mall step C2 added `PickInfo.action?: PickAction` (lift button object). `AgroPick` (`src/agro/AgroRooms.ts`) extended `PickInfo` with its own string `action` ('ask'|'lift'|'info'), so tsc gave TS2352/TS2430. Fix: `AgroPick extends Omit<PickInfo, 'action'>`, and the two casts in `AgroManager.ts` / `AgroViewer.ts` go through `unknown`. No behaviour change. `npx tsc --noEmit` and `npx vite build` pass. Lesson: always run `npm run build` (tsc + vite), not only `tsc` on touched files, after changing a shared type like `PickInfo`.
 

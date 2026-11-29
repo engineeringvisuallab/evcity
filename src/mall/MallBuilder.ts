@@ -19,7 +19,7 @@ import { FLOORS, categoryUrl, productUrl, type Catalog, type Category, type Prod
 import { stdMat } from './ProductModels';
 import { MALL_FLOORS, MALL_FH, MALL_ATRIUM_R, MALL_SLAB, MALL_BUILDING_LOCAL, MALL_DOORS } from './MallSite';
 import { buildCores, type CoresBuild } from './MallCoreBuilder';
-import { coreHoles, type PickAction } from './MallCores';
+import { LIFTS, SIDES, coreHoles, liftHole, ringGaps, roofHoles, stairHole, type PickAction } from './MallCores';
 import { floorLayout, insidePoly, GRID } from './MallLayout';
 import { shopSlots, deptPoses } from './MallShops';
 import { FAMILY_OF, layoutProducts, layoutShop, type ShopLayout } from './MallFixtures';
@@ -144,14 +144,16 @@ export function buildMall(catalog: Catalog, opts: { fixtureCap?: number; product
     all.forEach(([x, z], i) => { v[i * 3] = x; v[i * 3 + 1] = y; v[i * 3 + 2] = z; });
     return { vertices: v, indices: Uint32Array.from(tris.flat()) };
   };
-  /** A CLOSED solid (top, bottom, sides) for a polygon between y0 and y1: the roof collider (nothing tunnels through a helicopter landing on it). */
-  const closedPrism = (poly: Pt[], y0: number, y1: number): MeshSolid => {
-    const n = poly.length, tris = THREE.ShapeUtils.triangulateShape(flip(poly), []);
-    const v = new Float32Array(n * 2 * 3);
-    poly.forEach(([x, z], i) => { v.set([x, y0, z], i * 3); v.set([x, y1, z], (n + i) * 3); });
+  /** STEP C8: a CLOSED solid with HOLES (top, bottom, outer sides, hole sides): the roof collider now has holes (the stair well + the lift shafts: the stairs and the lifts go up to the rooftop). */
+  const closedSlab = (outer: Pt[], holes: Pt[][], y0: number, y1: number): MeshSolid => {
+    const rings = [outer, ...holes], all = rings.flat(), N = all.length;
+    const tris = THREE.ShapeUtils.triangulateShape(flip(outer), holes.map(flip));
+    const v = new Float32Array(N * 2 * 3);
+    all.forEach(([x, z], i) => { v.set([x, y0, z], i * 3); v.set([x, y1, z], (N + i) * 3); });
     const idx: number[] = [];
-    for (const [a, b, c] of tris) { idx.push(n + a, n + b, n + c); idx.push(a, c, b); }
-    for (let i = 0; i < n; i++) { const j = (i + 1) % n; idx.push(i, j, n + j, i, n + j, n + i); }
+    for (const [a, b, c2] of tris) { idx.push(N + a, N + b, N + c2); idx.push(a, c2, b); }
+    let base = 0;
+    for (const ring of rings) { const n = ring.length; for (let i = 0; i < n; i++) { const j = (i + 1) % n; idx.push(base + i, base + j, N + base + j, base + i, N + base + j, N + base + i); } base += n; }
     return { vertices: v, indices: Uint32Array.from(idx) };
   };
   /** A flat polygon slab (top at y0 + thick) as a mesh in `parent`. */
@@ -185,8 +187,8 @@ export function buildMall(catalog: Catalog, opts: { fixtureCap?: number; product
 
   // ---- concrete base under the whole building; the ROOF (collider = the whole outline as a closed solid, so it is solid over the atrium too; the visible roof has the atrium hole, the dome closes it) ----
   prism(BP, -1.62, 1.6, stdMat(0x94a3b8, 0, 0.95), g);
-  blockers.push(slabHoles(BP, [atriumHole], H - slabT, slabT, roofM, roof, false));
-  meshSolids.push(closedPrism(BP, H - slabT, H));
+  blockers.push(slabHoles(BP, [atriumHole, ...SIDES.map(stairHole)], H - slabT, slabT, roofM, roof, false)); // C8: + the stair well to the rooftop
+  meshSolids.push(closedSlab(BP, roofHoles(), H - slabT, H));                                                   // C8: solid over the atrium too, holes only for the stair well + the 2 lift shafts
 
   // ---- the floor tiles: one tiled polygon for the whole ground floor (uv = metres, 6 m per texture = 3 m squares) + a flat collider ----
   const tileTex = canvasTex(128, 128, (c) => {
@@ -231,6 +233,7 @@ export function buildMall(catalog: Catalog, opts: { fixtureCap?: number; product
         quad(P[0], P[1], Q[0], Q[1], y0, y1);
         const m = at((a + b) / 2);
         obbs.push({ cx: m[0], cz: m[1], hx: len / 2, hz: 0.25, rot, y0, y1 });
+        if (y1 === H) { quad(P[0], P[1], Q[0], Q[1], H, H + 1.2); obbs.push({ cx: m[0], cz: m[1], hx: len / 2, hz: 0.25, rot, y0: H, y1: H + 1.3 }); } // STEP C8: a glass parapet round the rooftop (nobody walks off the edge)
       };
       const open: [number, number][] = [];
       let from = 0;
@@ -278,6 +281,8 @@ export function buildMall(catalog: Catalog, opts: { fixtureCap?: number; product
     bb.position.set(px, H + 3.4, pz); bb.rotation.y = yaw; roof.add(bb);
   }
 
+  // ---- STEP C8: the floor under the dome (the rooftop level inside the atrium circle): the lifts open onto it (a hole for each shaft) ----
+  blockers.push(slabHoles(atriumHole, LIFTS.map(liftHole), H - slabT, slabT, tileM, roof, false));
   // ---- THE GLASS DOME closing the atrium (the roof below it is solid, so no rain comes in): a shallow spherical cap (rise 10 m) + 32 steel ribs + 4 rings, ribs merged in ONE mesh ----
   {
     const rb = atriumR + 0.4, hc = 10; // base radius, rise
@@ -304,14 +309,16 @@ export function buildMall(catalog: Catalog, opts: { fixtureCap?: number; product
   // ---- STEP C2 (moved out to the atrium edge by R1): the stair cores + the glass lifts (numbers in MallCores.ts, drawing + colliders in MallCoreBuilder.ts) ----
   const holeRects = coreHoles(1).map((h) => [Math.min(...h.map((p) => p[0])), Math.max(...h.map((p) => p[0])), Math.min(...h.map((p) => p[1])), Math.max(...h.map((p) => p[1]))]);
   const inCoreHole = (x: number, z: number): boolean => holeRects.some(([a, b, c, d]) => x > a && x < b && z > c && z < d);
-  const cores = buildCores(g, floorGroups, { canvasTex, fitText, stdMat });
+  const roofLevel = new THREE.Group(); roofLevel.name = 'RooftopLevel'; roofLevel.position.y = H; roof.add(roofLevel); // C8: the lift plates / buttons / boards of level 10 (the roof group is always drawn)
+  const cores = buildCores(g, [...floorGroups, roofLevel], { canvasTex, fitText, stdMat });
   solids.push(...cores.solids); meshSolids.push(...cores.meshSolids); pickables.push(...cores.pickables);
 
   // ---- THE COLUMN GRID + CEILING LIGHTS of every storey (positions: MallLayout.ts; here the colliders; the meshes come with ensureFloor) ----
   const { cols: COLS, lights: LIGHTS } = floorLayout(MALL_BUILDING_LOCAL, atriumR, GRID);
   const floorSolids: Solid[][] = Array.from({ length: NF }, (_, f) => COLS.map(([x, z]) => ({ minX: x - 0.5, maxX: x + 0.5, minY: f * FH, maxY: f * FH + CEIL, minZ: z - 0.5, maxZ: z + 0.5 })));
   // STEP C3: the 8 shops of every floor (slot i <-> the i-th category of that floor). The "view all" post of each shop is a per-floor collider; ShopInfo lists them for the viewer / later steps.
-  const SLOTS = shopSlots();
+  const SLOTS = shopSlots(), CELL = 24, PCELL = 48; // CELL / PCELL: the side (m) of the squares the fixtures / the (much fewer, smaller) products of a shop are cut into for frustum culling
+
   const productsOf = new Map<string, Product[]>(); // STEP C5: the products of every category (the live catalog may hold any number per category)
   for (const pr of catalog.products) { const l = productsOf.get(pr.categoryId); if (l) l.push(pr); else productsOf.set(pr.categoryId, [pr]); }
   const catsByFloor: Category[][] = Array.from({ length: NF }, (_, f) => catalog.categories.filter((cat) => cat.floor === f).slice(0, SLOTS.length));
@@ -326,17 +333,24 @@ export function buildMall(catalog: Catalog, opts: { fixtureCap?: number; product
   }));
   const floorObbs: Obb[][] = Array.from({ length: NF }, () => []);
   const RAIL_R = atriumR + 0.3, RAIL_H = 1.1, RAIL_SEG = 64;
+  // STEP C8: the ring leaves a gap for the bridge of each lift (angles t, x = R cos t, z = R sin t): the arcs of the ring between the gaps
+  const GAPS = ringGaps(RAIL_R), ARCS: [number, number][] = [];
+  { let t0 = 0; for (const [a, b] of GAPS) { if (a > t0) ARCS.push([t0, a]); t0 = b; } if (t0 < Math.PI * 2) ARCS.push([t0, Math.PI * 2]); }
   for (let f = 1; f < NF; f++) {
     const y = f * FH;
-    for (let k = 0; k < RAIL_SEG; k++) {
-      const t = ((k + 0.5) / RAIL_SEG) * Math.PI * 2; // tangent of the ring there: (-sin t, cos t)
-      floorObbs[f].push({ cx: Math.cos(t) * RAIL_R, cz: Math.sin(t) * RAIL_R, hx: (Math.PI * RAIL_R) / RAIL_SEG + 0.05, hz: 0.1, rot: Math.atan2(-Math.cos(t), -Math.sin(t)), y0: y, y1: y + 1.3 });
+    for (const [t0, t1] of ARCS) {
+      const n = Math.max(1, Math.ceil(((t1 - t0) / (Math.PI * 2)) * RAIL_SEG)), dt = (t1 - t0) / n;
+      for (let k = 0; k < n; k++) {
+        const t = t0 + (k + 0.5) * dt; // tangent of the ring there: (-sin t, cos t)
+        floorObbs[f].push({ cx: Math.cos(t) * RAIL_R, cz: Math.sin(t) * RAIL_R, hx: (RAIL_R * dt) / 2 + 0.05, hz: 0.1, rot: Math.atan2(-Math.cos(t), -Math.sin(t)), y0: y, y1: y + 1.3 });
+      }
     }
   }
   // shared geometry + materials of the lazily built floors
   const colGeo = new THREE.BoxGeometry(1, CEIL, 1), colM = stdMat(0xcbd5e1, 0.1, 0.6);
   const lightGeo = new THREE.PlaneGeometry(6, 0.5); lightGeo.rotateX(Math.PI / 2); const lightM = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  const railGeo = new THREE.CylinderGeometry(RAIL_R, RAIL_R, RAIL_H, 96, 1, true), handGeo = new THREE.TorusGeometry(RAIL_R, 0.045, 6, 192);
+  const railGeos = ARCS.map(([t0, t1]) => new THREE.CylinderGeometry(RAIL_R, RAIL_R, RAIL_H, Math.max(4, Math.ceil(96 * (t1 - t0) / (Math.PI * 2))), 1, true, Math.PI / 2 - t1, t1 - t0));
+  const handGeos = ARCS.map(([t0, t1]) => { const g2 = new THREE.TorusGeometry(RAIL_R, 0.045, 6, Math.max(4, Math.ceil(192 * (t1 - t0) / (Math.PI * 2))), t1 - t0); g2.rotateZ(t0); return g2; }); // C8: arcs, not a full ring
   const railM = new THREE.MeshStandardMaterial({ color: 0xbfe6f5, transparent: true, opacity: 0.25, metalness: 0.6, roughness: 0.05, side: THREE.DoubleSide, depthWrite: false });
   const handM = stdMat(0xcbd5e1, 0.8, 0.3);
   const patchM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 }), postM = stdMat(0x334155, 0.5, 0.5), postGeo = new THREE.BoxGeometry(0.2, 2.4, 0.2);
@@ -363,8 +377,10 @@ export function buildMall(catalog: Catalog, opts: { fixtureCap?: number; product
     LIGHTS.forEach(([x, z], i) => { m4.makeTranslation(x, CEIL - 0.02, z); lm.setMatrixAt(i, m4); });
     put(lm, () => lm.dispose());
     if (f >= 1) { // the glass balustrade + handrail round the atrium hole
-      const gl = new THREE.Mesh(railGeo, railM); gl.position.y = RAIL_H / 2; put(gl);
-      const hand = new THREE.Mesh(handGeo, handM); hand.rotation.x = Math.PI / 2; hand.position.y = RAIL_H; put(hand);
+      railGeos.forEach((rg, k) => {
+        const gl = new THREE.Mesh(rg, railM); gl.position.y = RAIL_H / 2; put(gl);
+        const hand = new THREE.Mesh(handGeos[k], handM); hand.rotation.x = Math.PI / 2; hand.position.y = RAIL_H; put(hand);
+      });
     }
     // ---- STEP C3: the shops of this floor ----
     const cats = catsByFloor[f];
@@ -404,48 +420,59 @@ export function buildMall(catalog: Catalog, opts: { fixtureCap?: number; product
       d.geometry.dispose(); for (const q of parts) q.dispose();
       if (dg) { d.geometry = dg; d.name = `DeptSign${f}`; put(d, freeMesh(d)); } else freeMesh(d)();
     }
-    // STEP C4: the fixtures of every shop: ONE opaque + ONE glass InstancedMesh per shop (instance colour = the category colour / a fixed colour)
+    // STEP C4: the fixtures of every shop: an opaque + a glass InstancedMesh (instance colour = the category colour / a fixed colour).
+    // STEP C5b: split into square CELLS of CELL m, one InstancedMesh per cell, so the camera's frustum culling can skip the cells behind the player / behind the walls
+    // (one InstancedMesh per shop was always drawn whole: ~330k triangles on the ground floor even when only a few shelves were in view = the man walked in a slideshow).
     const o3 = new THREE.Object3D(), tint = new THREE.Color();
     cats.forEach((cat, i) => {
       const L = shopLayouts[f][i], c1 = new THREE.Color(cat.color), c2 = c1.clone().lerp(WHITE, 0.45), c3 = c1.clone().lerp(WHITE, 0.8);
       for (const mat of ['o', 'g'] as const) {
-        let n = 0;
-        for (const P of L.bays) for (const b of P.bay.boxes) if (b.m === mat) n++;
-        if (!n) continue;
-        const im = new THREE.InstancedMesh(unitGeo, mat === 'o' ? fixM : fixGlassM, n); im.name = `Fixtures${f}.${i}.${mat}`;
-        let k = 0;
-        for (const P of L.bays) {
-          const cy = Math.cos(P.yaw), sy = Math.sin(P.yaw);
-          for (const b of P.bay.boxes) {
-            if (b.m !== mat) continue;
+        const cells = new Map<number, { P: typeof L.bays[number]; b: typeof L.bays[number]['bay']['boxes'][number] }[]>();
+        for (const P of L.bays) for (const b of P.bay.boxes) {
+          if (b.m !== mat) continue;
+          const key = Math.floor(P.x / CELL) * 4096 + Math.floor(P.z / CELL);
+          const l = cells.get(key); if (l) l.push({ P, b }); else cells.set(key, [{ P, b }]);
+        }
+        for (const [key, list] of cells) {
+          const im = new THREE.InstancedMesh(unitGeo, mat === 'o' ? fixM : fixGlassM, list.length); im.name = `Fixtures${f}.${i}.${mat}.${key}`;
+          list.forEach(({ P, b }, k) => {
+            const cy = Math.cos(P.yaw), sy = Math.sin(P.yaw);
             o3.position.set(P.x + b.x * cy + b.z * sy, b.y, P.z - b.x * sy + b.z * cy); o3.rotation.set(0, P.yaw, 0); o3.scale.set(b.sx, b.sy, b.sz); o3.updateMatrix();
             im.setMatrixAt(k, o3.matrix);
             im.setColorAt(k, b.c === 'c1' ? c1 : b.c === 'c2' ? c2 : b.c === 'c3' ? c3 : tint.setHex(b.c));
-            k++;
-          }
+          });
+          im.computeBoundingSphere();
+          // STEP C7: EVERY object in a shop opens a link: a shelf / rack / counter opens the shop's page (the products on it open their own page, nearer hit wins)
+          im.userData.pick = { title: `${cat.bn} — সব পণ্য`, sub: 'ওয়েবসাইটে এই দোকান দেখুন', url: categoryUrl(cat) } satisfies PickInfo;
+          fixtureGroups[f].add(im); added[f].push(im); owned[f].push(() => im.dispose());
+          pickables.push(im); pickAdded[f].push(im);
         }
-        fixtureGroups[f].add(im); added[f].push(im); owned[f].push(() => im.dispose());
       }
     });
-    // STEP C5: the real products on the shelves: ONE InstancedMesh per shop (the shelf model of the category kind, shared geometry), instance = one product (userData.pickList[instance] = its PickInfo)
+    // STEP C5: the real products on the shelves: InstancedMeshes per shop cell (the shelf model of the category kind, shared geometry), instance = one product (userData.pickList[instance] = its PickInfo)
     cats.forEach((cat, i) => {
       const prods = productsOf.get(cat.id);
       if (!prods?.length) return;
       const places = layoutProducts(shopLayouts[f][i], prods.length, PCAP);
       if (!places.length) return;
-      const im = new THREE.InstancedMesh(shelfGeometry(cat.kind), shelfMaterial, places.length); im.name = `Products${f}.${i}`;
-      const list: PickInfo[] = [], pc = new THREE.Color();
       const info = prods.map((p) => ({ title: p.name, sub: `৳ ${Math.round(p.price).toLocaleString('en-US')}`, url: productUrl(p) }) satisfies PickInfo);
-      places.forEach((pl, k) => {
-        const p = prods[pl.product], sz = pl.size * (0.9 + 0.2 * ((pl.product * 7 + k) % 5) / 4); // a little size variety between the products
-        o3.position.set(pl.x, pl.y, pl.z); o3.rotation.set(0, pl.yaw, 0); o3.scale.setScalar(sz); o3.updateMatrix();
-        im.setMatrixAt(k, o3.matrix); im.setColorAt(k, pc.setHex(p.color));
-        list.push(info[pl.product]);
-      });
-      im.userData.pickList = list;
-      im.computeBoundingSphere();
-      fixtureGroups[f].add(im); added[f].push(im); owned[f].push(() => im.dispose());
-      pickables.push(im); pickAdded[f].push(im);
+      const cells = new Map<number, { pl: typeof places[number]; k: number }[]>(); // square cells (frustum culling), bigger than the fixture cells: a product mesh is small
+      places.forEach((pl, k) => { const key = Math.floor(pl.x / PCELL) * 4096 + Math.floor(pl.z / PCELL), l = cells.get(key); if (l) l.push({ pl, k }); else cells.set(key, [{ pl, k }]); });
+      const pc = new THREE.Color();
+      for (const [key, list] of cells) {
+        const im = new THREE.InstancedMesh(shelfGeometry(cat.kind), shelfMaterial, list.length); im.name = `Products${f}.${i}.${key}`;
+        const pickList: PickInfo[] = [];
+        list.forEach(({ pl, k }, n) => {
+          const p = prods[pl.product], sz = pl.size * (0.9 + 0.2 * ((pl.product * 7 + k) % 5) / 4); // a little size variety between the products
+          o3.position.set(pl.x, pl.y, pl.z); o3.rotation.set(0, pl.yaw, 0); o3.scale.setScalar(sz); o3.updateMatrix();
+          im.setMatrixAt(n, o3.matrix); im.setColorAt(n, pc.setHex(p.color));
+          pickList.push(info[pl.product]);
+        });
+        im.userData.pickList = pickList;
+        im.computeBoundingSphere();
+        fixtureGroups[f].add(im); added[f].push(im); owned[f].push(() => im.dispose());
+        pickables.push(im); pickAdded[f].push(im);
+      }
     });
   };
   const releaseFloor = (f: number): void => {

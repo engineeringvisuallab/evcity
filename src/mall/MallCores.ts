@@ -1,5 +1,5 @@
 // CITY MALL, STEP C2: the stair cores and lift cores (pure numbers + lists, NO three.js, so the headless test and the builder share ONE truth).
-// Local frame of the mall block: x along the corridor (west -, east +), z across, y up. Floor f = f * 5 m, slab of floor f = y (f*5 - 0.4) .. (f*5).
+// Local frame of the mall block: x along the corridor (west -, east +), z across, y up. Floor f = f * FH m (FH = 7 since C7, was 5), slab of floor f = y (f*FH - 0.4) .. (f*FH).
 // Decisions of the user (26 Nov): ONE stair + ONE lift on each of two sides (west, east) of the atrium; stair 2.4 m wide; lift 8 m/s.
 // STEP R1 (26 Nov): the atrium is now 100 m across, so the cores moved out with it: they stand just OUTSIDE the atrium edge (every x is measured from the atrium centre,
 // STAIR.x0 = atrium radius + 3 m, LIFT.xc = atrium radius + 6.5 m); the shapes and the z positions (aisle |z| < 8 free) are exactly as in C2.
@@ -7,7 +7,7 @@
 // EACH SIDE (side = -1 west, +1 east; the east one is described, the west one is its mirror in x):
 //   (numbers below are the C2 ones for an atrium of radius 10; add (atrium radius - 10) to every x for the R1 positions)
 //   STAIR (switchback, z 9.5 .. 14.5, south of the aisle): flight A (lane z 9.5..11.9, next to the aisle) climbs from floor f at x = 13 outwards to a mid landing
-//     (+2.5 m), flight B (lane z 12.1..14.5) comes back to floor f+1 at x = 13. 15 steps of 0.3 m per flight (rise 0.1667 m). Walking surface = a smooth ramp.
+//     (+2.5 m), flight B (lane z 12.1..14.5) comes back to floor f+1 at x = 13. 21 steps of 0.3 m per flight (riser 0.1667 m; 15 steps while FH was 5). Walking surface = a smooth ramp.
 //     Slab f+1 has a hole over flight B (x 13..17.7, z 12..14.6); flight A runs UNDER the slab (head room >= 2.06 m).
 //   LIFT (z -13.2 .. -10.4, north of the aisle): a glass shaft 2.8 x 2.8 m, the cabin door faces the aisle (+z). 10 stops (floor 0..9).
 // The aisle |z| < 8 stays free (the lift lobby is z -10.4 .. -8).
@@ -31,28 +31,30 @@ export interface Vis { k: 'c' | 'g' | 's'; cx: number; cy: number; cz: number; s
 
 export const FH = MALL_FH;
 export const NF = MALL_FLOORS;
+/** STEP C8: the levels the lifts and stairs serve: the 10 floors (0..9) + the ROOFTOP = level 10 (y = FH x 10, the top of the roof slab). */
+export const NL = MALL_FLOORS + 1;
 export const SLAB = MALL_SLAB;
 /** Underside of the floor-1 slab = ceiling of the ground concourse. */
 export const CEIL = FH - SLAB;
 /** Top of the shaft: the underside of the roof slab. */
-export const SHAFT_TOP = FH * NF - SLAB;
+export const SHAFT_TOP = FH * NF + 3.4; // C8: the shaft goes up through the roof (a cabin 2.5 m + 0.9 m clearance above the rooftop landing)
 
 // ---------------------------------------------------------------- STAIR numbers
 export const STAIR = {
   x0: MALL_ATRIUM_R + 3, // near end (the foot of flight A / the top of flight B), distance from the atrium centre (R1: 3 m outside the atrium rail)
-  run: 4.5,          // length of one flight (15 treads of 0.3 m)
+  run: 6.3,          // length of one flight (21 treads of 0.3 m; C7: FH 7 -> a flight climbs 3.5 m with the SAME comfortable slope as before: tread 0.3 m, riser 0.1667 m)
   landing: 2.6,      // depth of the mid landing (>= the 2.4 m width)
   zc: 12,            // centre line between the two lanes
   laneW: 2.4,        // USER: stair 2.4 m wide
   gap: 0.2,          // gap between the two lanes (the well)
   rise: FH / 2,      // one flight climbs half a storey
-  steps: 15,
+  steps: 21,
   bias: 0.04,        // the walking ramp lies 4 cm above the line through the tread noses
   rail: 1.1,         // railing height
-  holeEnd: 4.7,      // the slab hole over flight B ends here (x distance from x0)
+  holeEnd: 6.5,      // the slab hole over flight B ends here (x distance from x0) = run + 0.2
   skirtT: 0.1,
 } as const;
-export const STAIR_LEN = STAIR.run + STAIR.landing; // 7.1
+export const STAIR_LEN = STAIR.run + STAIR.landing; // 8.9 (C7; was 7.1): the core ends at r ~ 64, the shops start at promR 66
 const SLOPE = STAIR.rise / STAIR.run;
 /** z range of lane A (next to the aisle) and lane B (far lane). */
 export const LANE_A: Pt = [STAIR.zc - STAIR.gap / 2 - STAIR.laneW, STAIR.zc - STAIR.gap / 2];
@@ -66,8 +68,8 @@ export const stairX = (side: Side, u: number): number => side * (STAIR.x0 + u);
 
 // ---------------------------------------------------------------- LIFT numbers
 export const LIFT = {
-  xc: MALL_ATRIUM_R + 6.5, // shaft centre x (distance from the atrium centre)
-  zc: -11.8,         // cabin centre z
+  xc: 12,            // STEP C8 (27 Nov, user: "lift ta round hole a daw"): the two lifts stand INSIDE the round atrium hole, side by side at x = -12 / +12, near its south edge
+  zc: 44.2,          // cabin centre z: the door (+z) looks at the atrium edge 3.5 m away, a bridge joins the door to the slab of every floor
   innerX: 2.4, innerZ: 2.4, wall: 0.2,
   cabX: 2.0, cabZ: 2.2, cabH: 2.5, floorT: 0.2,
   doorW: 1.2, doorH: 2.2,
@@ -84,11 +86,11 @@ export interface LiftSpec { id: number; side: Side; xc: number }
 export const LIFTS: ReadonlyArray<LiftSpec> = SIDES.map((side, id) => ({ id, side, xc: side * LIFT.xc }));
 
 export const levelY = (l: number): number => l * FH;
-export const levelNear = (y: number): number => Math.max(0, Math.min(NF - 1, Math.round(y / FH)));
+export const levelNear = (y: number): number => Math.max(0, Math.min(NL - 1, Math.round(y / FH)));
 
 // ---------------------------------------------------------------- floor names (the department names come in C3)
-const BN_ORD = ['নিচতলা', '১ম তলা', '২য় তলা', '৩য় তলা', '৪র্থ তলা', '৫ম তলা', '৬ষ্ঠ তলা', '৭ম তলা', '৮ম তলা', '৯ম তলা'];
-const EN_ORD = ['Ground Floor', '1st Floor', '2nd Floor', '3rd Floor', '4th Floor', '5th Floor', '6th Floor', '7th Floor', '8th Floor', '9th Floor'];
+const BN_ORD = ['নিচতলা', '১ম তলা', '২য় তলা', '৩য় তলা', '৪র্থ তলা', '৫ম তলা', '৬ষ্ঠ তলা', '৭ম তলা', '৮ম তলা', '৯ম তলা', 'ছাদ'];
+const EN_ORD = ['Ground Floor', '1st Floor', '2nd Floor', '3rd Floor', '4th Floor', '5th Floor', '6th Floor', '7th Floor', '8th Floor', '9th Floor', 'Rooftop'];
 export const floorNameBn = (f: number): string => BN_ORD[f] ?? `${f} তলা`;
 export const floorNameEn = (f: number): string => EN_ORD[f] ?? `Floor ${f}`;
 
@@ -99,14 +101,35 @@ export function stairHole(side: Side): Pt[] {
   const a = stairX(side, 0), b = stairX(side, STAIR.holeEnd);
   return rect(Math.min(a, b), Math.max(a, b), LANE_B[0] - 0.1, LANE_B[1] + 0.1);
 }
-/** Hole for the lift shaft (the cabin passes through every slab). */
+/** The rectangle of a lift shaft (inner size). C8: the lifts stand in the atrium, so the floors need no hole for them; only the ROOF slab / the dome floor has one (the cabin goes up to the rooftop). */
 export function liftHole(l: LiftSpec): Pt[] {
   return rect(l.xc - LIFT.innerX / 2, l.xc + LIFT.innerX / 2, LZ_BACK_IN, LZ_FRONT_IN);
 }
-/** All stair + lift holes in the slab of floor f. */
+/** All stair holes in the slab of floor f (f >= 1). The lifts are in the atrium (no hole). */
 export function coreHoles(_f: number): Pt[][] {
+  return [...SIDES.map(stairHole)];
+}
+/** The holes of the ROOF (level 10): the stair well over flight B of the last flight + the lift shafts. */
+export function roofHoles(): Pt[][] {
   return [...SIDES.map(stairHole), ...LIFTS.map(liftHole)];
 }
+
+// ---------------------------------------------------------------- C8: the lift bridges (door -> atrium edge) and the balustrade gaps
+/** Half width of the bridge between a lift door and the slab edge; the glass balustrade ring leaves exactly this gap. */
+export const BRIDGE_HALF = 3.4;
+/** z where a bridge ends (a little over the slab edge). */
+export const BRIDGE_END_Z = Math.sqrt(MALL_ATRIUM_R * MALL_ATRIUM_R - (LIFT.xc + BRIDGE_HALF) ** 2) + 1.2;
+/** The bridge of a lift on floor f (1..9): a deck + two side rails (boxes, local space). */
+export function liftBridge(l: LiftSpec, f: number): { deck: Box; rails: Box[] } {
+  const y = levelY(f), x0 = l.xc - BRIDGE_HALF, x1 = l.xc + BRIDGE_HALF, z0 = LIFT_FRONT_Z - 0.05, z1 = BRIDGE_END_Z;
+  return { deck: mkBox(x0, x1, y - 0.4, y, z0, z1), rails: [mkBox(x0 - 0.05, x0 + 0.05, y, y + 1.2, z0, z1), mkBox(x1 - 0.05, x1 + 0.05, y, y + 1.2, z0, z1)] };
+}
+/** Angles t (x = R cos t, z = R sin t) the atrium balustrade ring of radius R must leave open: one gap per bridge, sorted. */
+export function ringGaps(R: number): [number, number][] {
+  const gaps: [number, number][] = LIFTS.map((l) => [Math.acos(Math.min(1, (l.xc + BRIDGE_HALF) / R)), Math.acos(Math.max(-1, (l.xc - BRIDGE_HALF) / R))] as [number, number]);
+  return gaps.sort((a, b) => a[0] - b[0]);
+}
+
 /** Rectangles [x0, x1, z0, z1] the cores occupy (+ the lift lobby): nothing else (lights, shops) may stand there. */
 export function coreFootprints(): [number, number, number, number][] {
   const out: [number, number, number, number][] = [];
@@ -114,7 +137,7 @@ export function coreFootprints(): [number, number, number, number][] {
     const a = stairX(s, -0.2), b = stairX(s, STAIR_LEN + 0.2);
     out.push([Math.min(a, b), Math.max(a, b), Z_N - 0.1, Z_S + 0.2]);
   }
-  for (const l of LIFTS) out.push([l.xc - LIFT.innerX / 2 - LIFT.wall, l.xc + LIFT.innerX / 2 + LIFT.wall, LZ_BACK_IN - LIFT.wall, LIFT_FRONT_Z + 2.4]);
+  // C8: the lifts are in the atrium now, they need no room in the shop area
   return out;
 }
 
@@ -170,7 +193,7 @@ export function stairModel(side: Side): StairModel {
     m.vis.push({ k: 's', cx: r.v.cx + r.v.nx * (rail / 2 + 0.03), cy: r.v.cy + r.v.ny * (rail / 2 + 0.03), cz: z, sx: r.v.len, sy: 0.06, sz: 0.07, rz: r.v.rz });
   };
 
-  for (let f = 0; f < NF - 1; f++) {
+  for (let f = 0; f < NL - 1; f++) { // C8: one flight pair more, up to the rooftop
     const y0 = f * FH;
     const aTop = { xa: X(0), ya: y0 + bias, xb: X(run), yb: y0 + rise + bias };           // flight A surface (rises with u)
     const bTop = { xa: X(run), ya: y0 + rise + bias, xb: X(0), yb: y0 + FH + bias };      // flight B surface (rises as u falls)
@@ -248,19 +271,19 @@ export function liftShaftSolids(l: LiftSpec): Box[] {
   out.push(mkBox(l.xc - hx, l.xc + hx, 0, SHAFT_TOP, LZ_BACK_IN - w, LZ_BACK_IN));
   out.push(mkBox(l.xc - hx - w, l.xc - dw, 0, SHAFT_TOP, LZ_FRONT_IN, LIFT_FRONT_Z)); // front wall, left of the door
   out.push(mkBox(l.xc + dw, l.xc + hx + w, 0, SHAFT_TOP, LZ_FRONT_IN, LIFT_FRONT_Z));  // right of the door
-  for (let f = 0; f < NF; f++) out.push(mkBox(l.xc - dw, l.xc + dw, levelY(f) + LIFT.doorH, f === NF - 1 ? SHAFT_TOP : levelY(f + 1), LZ_FRONT_IN, LIFT_FRONT_Z)); // lintel over every door
+  for (let f = 0; f < NL; f++) out.push(mkBox(l.xc - dw, l.xc + dw, levelY(f) + LIFT.doorH, f === NL - 1 ? SHAFT_TOP : levelY(f + 1), LZ_FRONT_IN, LIFT_FRONT_Z)); // lintel over every door
   return out;
 }
 /** The door blockers of one lift: [level, box]; enabled = the door at that floor is shut. */
 export function liftLanding(l: LiftSpec): { level: number; box: Box }[] {
   const dw = LIFT.doorW / 2;
-  return Array.from({ length: NF }, (_, f) => ({ level: f, box: mkBox(l.xc - dw, l.xc + dw, levelY(f), levelY(f) + LIFT.doorH, LZ_FRONT_IN, LIFT_FRONT_Z) }));
+  return Array.from({ length: NL }, (_, f) => ({ level: f, box: mkBox(l.xc - dw, l.xc + dw, levelY(f), levelY(f) + LIFT.doorH, LZ_FRONT_IN, LIFT_FRONT_Z) }));
 }
 /** The cabin colliders in the cabin's own frame (origin = centre of the cabin floor, y = floor top). `door` = the sliding door (enabled while shut). */
 export function cabinParts(): { box: Box; door?: boolean; friction?: number }[] {
   const hx = LIFT.cabX / 2, hz = LIFT.cabZ / 2, H = LIFT.cabH, t = 0.06, dw = LIFT.doorW / 2;
   return [
-    { box: mkBox(-hx - 0.05, hx + 0.05, -LIFT.floorT, 0, -hz - 0.06, hz + 0.1), friction: 1 }, // floor (a little proud of the walls)
+    { box: mkBox(-hx - 0.05, hx + 0.05, -LIFT.floorT - 0.06, -0.06, -hz - 0.06, hz + 0.1), friction: 1 }, // floor (a little proud of the walls). C8: its TOP is 6 cm BELOW the landing level (the player is carried 3 cm above it): two walkable surfaces within ~2 cm of each other (cabin floor + deck / ground) make Rapier's character controller bounce 20 times and return no movement
     { box: mkBox(-hx - t, -hx, 0, H, -hz - t, hz + t) },
     { box: mkBox(hx, hx + t, 0, H, -hz - t, hz + t) },
     { box: mkBox(-hx, hx, 0, H, -hz - t, -hz) },

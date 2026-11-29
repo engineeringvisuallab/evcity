@@ -284,3 +284,58 @@ Step C7: draw call / triangle ginti, floor visibility (inside: +-1 floor, outsid
 - Fridge-er bhitor product glass-er pechone (transparent glass-e dekha jay). Room set-e (sofa / bed / dining / office) 2 ta kore product kone-te.
 - Model gulo simple box-based; kichu kind (watch, headphone, bag) chhoto size-e ektu apashto dekhate pare.
 - Click kora jay shudhu product (shelf-er jinis) ar "সব পণ্য দেখুন" board; fixture-e na.
+
+### Step C5b (27 Nov): mall-er bhetore "atke atke" (slideshow) fix
+**Bug report:** mall-er bhetore player smoothly cholte pare na, atke atke jay.
+**Ki khuje peyechhi (sotti):**
+- Render: ground floor-e fixture + product milie ~318k triangle (high), kintu prottek shop-er fixture / product-er **ekta-i InstancedMesh** chhilo, tar bounding sphere pura shop, tai camera-r pichone / deyal-er opashe-r shelf-o sob GPU-te draw hoto (frustum culling kaj korto na). C5-e product jog hoye ~35% bere gechhilo. Eta-i sobcheye bhalo karon: C5-er por thekei complain.
+- Hitch: ekta floor build (ensureFloor) ~70 ms; mall-e dhukle floor 0 + floor 1 ek frame-e (~150 ms freeze).
+**Fix:**
+- `MallBuilder.ts`: fixture ar product **24 m / 48 m-er square cell**-e bhaga (`CELL`, `PCELL`): cell-per-InstancedMesh, `computeBoundingSphere()`, frustum culled. Headless sim (camera 8 shop-e x 12 dik): in view **avg 112k triangle (age 318k), worst 256k**; draw call avg 98 (age ~20). Click / pickList cell-wise thik ache (`userData.pickList` prottek mesh-er nijer).
+- `MallManager.ts`: **ek frame-e shudhu 1 ta floor build** (player-er floor age, tarpor protibeshi, ek-ek frame pore): `builtFloors`, `floorOrder`. Floor build hobar age oi floor dekha jay na (kichukkhon column nai, ekhon freeze nai).
+- `scripts/mall-cull-check.ts` (`npm run test:mall-cull`): culling-e < 50% triangle, draw call < 200, bounding sphere.
+- `scripts/mall-test.ts`: cell-wise mesh count.
+**Je-ta paini / unverified:**
+- Player-er collision-e asol atke-jaoa (invisible wall, trimesh seam) khuje pai ni. Headless Rapier sim (kinematic controller, ground trimesh / cuboid) gulo game-er moto na (plain cuboid floor-e-o ~40% block), tai kono conclusion nai. `TriMeshFlags.FIX_INTERNAL_EDGES` mall floor-e try korechhi, kono fark dekhini, tai revert (MallColliders.ts age-r moto). Floor-er 678 column + 54 fixture run-er majhe 0.75 m-er kom narrow gap NAI (check kora).
+- Browser / FPS: NOT RUN. Jodi ekhono atke, bolo: (a) kon jayga (kon floor / shop / stair / lift), (b) FPS (F3 / PerfOverlay) koto, (c) deyal / shelf-er sathe atke na ekdom khola jayga-e. Tahole collider side-e dekhbo.
+
+### Step C7 (27 Nov): floor 2 m ucchu + sob object-e link
+**Tomar bolechho:** prottek floor 2 m baron (5 -> 7 m), sob item / object-e example website link, rooftop restaurant + real garden + chhoto floor aquarium (real pani, real rang-er mach). Ei step-e prothom duto holo, rooftop (H1) pore.
+**Floor height:**
+- `MallSite.ts`: `MALL_FH = 7` (building 70 m). Baki sob (`MALL.FH`, `CEIL` = 6.6 m, column, ceiling light, slab, wall, band, dome, lift stop, shop viewPos) age-i `MALL_FH` theke chole, tai nijei bere gechhe.
+- `MallCores.ts` stair: ek flight ekhon 3.5 m uthe. **Ager moto comfortable dhal rakhte** (tread 0.3 m, riser 0.1667 m): `STAIR.steps` 15 -> 21, `run` 4.5 -> 6.3, `holeEnd` 4.7 -> 6.5, `STAIR_LEN` 7.1 -> 8.9. Stair core ekhon r ~ 64-e shesh, shop ring `promR` 66, tai jayga ache.
+- Hard-coded `5` shoriye `FH`: `MallManager.ts` (pick same-floor), `MallViewer.ts` (curFloor), `MallLiftControl.ts` (trapped check), comment.
+- `scripts/mall-test.ts`: 5 / 50 / 4.6 / 10 / 15 / 45 hard-coded gulo `MALL.FH`-er formula; stair walker-er waypoint `STAIR.run` / `STAIR_LEN` theke.
+- **Test:** `npm run test:mall`: 8 ta FAIL age-o chhilo, hubohu ek (pad cliff, tree on plot, stair x2, rail, lift x3) = FH bodlanor karone noy. `test:mall-shops`, `test:mall-bands`, `test:mall-cull` PASS. tsc + vite build clean.
+- **NOT RUN:** browser-e dekha (stair-er notun lombai / dhal, 6.6 m ceiling-e shop board / sign-er unupat, lift 63 m-e 17 s). Stair / lift test-ei agei FAIL kore (walker 6 cm kom uthe) - eta alada, pore dekhbo.
+**Sob object-e link:** shelf / rack / counter (fixture cell) ekhon clickable: shop-er page (`categoryUrl`) khole, tooltip "<category> — সব পণ্য". Product-er upor click korle product-er nijer page (nearer hit jite). Shop board ager moto. (`MallBuilder.ts`: fixture mesh-e `userData.pick`, pickables-e.)
+**H1 rooftop restaurant (ekhono kora hoy ni): koyta proshno** ->
+1. Chhader jaowar rasta: lift 10 stop theke 11 stop (roof = level 10, y = 70 m) + stair-er ekta flight, na shudhu lift?
+2. Atrium-er upor glass dome (r = 50 m) roof-er moddhikhane: garden + restaurant dome-er charidik-er ringe (r 55..170) hobe, dome-er bhitor-e na. Thik?
+3. Restaurant: kholo (open-air) terrace, na kach-er ghor (AC)? Aquarium gulo restaurant-er bhitor, na garden-er path-er dhare?
+
+### Step C8 (27 Nov): lift atrium-er round hole-e + lift / stair roof porjonto
+**Tomar bolechho:** "Lift ta round hole a daw, tahole valo dekha jabe" + "lift and stair roof a jawar jonno baraw". Ami "round hole" = 100 m-er gol **atrium** dhorechhi (jodi onno kichu bujhaye thako: gol glass shaft, bolo).
+**Ki holo:**
+- `MallCores.ts`: lift 2 ta atrium-er bhitor, dakkhin edge-er kachhe, x = -12 / +12, z = 44.2 (`LIFT.xc`, `LIFT.zc`), door +z edge-er dike (3.5 m dure). Notun `NL = NF + 1 = 11` level (0..9 + **level 10 = ছাদ, y = 70 m**). `SHAFT_TOP` = 73.4 (shaft roof-er upor diye jay). Shop area theke lift footprint shoriyechhi.
+- **Bridge:** floor 1..9-e prottek lift-er door theke atrium slab edge porjonto 6.8 m chowra concrete deck + duto glass rail (`liftBridge`, `BRIDGE_HALF`), collider + visual. Atrium glass balustrade ring-e bridge-er jaygay **gap** (`ringGaps`: ring ekhon 3 ta arc, collider ~64 piece).
+- **Roof:** lift shaft + stair well-er jonno roof slab-e hole: roof collider ekhon `closedSlab(BP, roofHoles())` (hole shoho closed solid); visual roof-e stair hole; notun **dome-er niche-r floor** (`slabHoles(atriumHole, lift holes)`: atrium-er upor 70 m-e floor disc, lift gulo ekhane khole). Fole atrium-er upor ekhon floor (ceiling), tar upor glass dome = future restaurant dome.
+- **Stair:** prottek side-e ekta extra flight (9 -> roof): `stairModel` NL-1 flight, ramps 40, rails 80. Roof-e stair roof ring-e (dome-er bairer) uthe.
+- **Roof edge:** glass parapet 1.2 m + collider (y H..H+1.3) puro building ghire (keu fele pore na).
+- **Lift UI:** panel 12 slot (0..10), directory board 11 row (level 10 = "ছাদ — রেস্তোরাঁ ও বাগান"), floor name "ছাদ / Rooftop", lift level count NL (`MallLift.ts`, `MallLiftControl.ts`), `MallManager.inside` roof porjonto (+6 m).
+- **Physics finding (Rapier controller):** dui walkable collider ek plane-e / 6 cm-er moddhe thakle (cabin floor + deck / ground) `KinematicCharacterController` 20 ta collision-e atke zero movement dey (**"atke atke" er ekta asol dhoron**). Fix: cabin floor collider-er top landing level-er **6 cm niche** (`MallCores.cabinParts`), bridge deck top slab-er sathe flush (visual 1 cm niche). Test-e lift enter + ride + carry PASS.
+- `scripts/mall-test.ts`: FH / NL formula, lift test notun position, ramps 40 / rails 80, balustrade gap, parapet obbs, lift 0 -> 10, walker bias -0.005 (game-er gravity-r moto choto; -0.1 hole controller nijei stall kore).
+**Test (sotti):** tsc + vite build clean; `test:mall-shops`, `test:mall-bands`, `test:mall-cull` PASS; `test:mall`: 4 FAIL: (1) pad cliff, (2) tree on plot = ager thekei (site, mall-er bairer), (3) "the rail stops a walker at the stair well on floor 3" = ager thekei FAIL (walker 1.5 m niche pore), (4) **"the walker steps out on floor 5" (z 44.7, feet 34.96): lift theke floor 5-er bridge-e bereno test-e FAIL** (carried walker cabin-er majhe atke jay; ground floor entry + ride + carry PASS). Eta game-e kemon behave kore: NOT RUN. Browser NOT RUN.
+**Jante hobe / unverified:** (a) upper-floor-e lift theke bridge-e bereno, (b) bridge + ring gap dekhte kemon (visual), (c) roof-e dome floor ceiling hoye atrium-er sky-light gelo, (d) stair-er notun flight 3.5 m, (e) roof-e stair er rail, (f) `TriMeshFlags.FIX_INTERNAL_EDGES` / ground lift try korechhi, kono fark pai ni, revert.
+
+## BAKI KAJ (agamir prompt)
+1. **C8 fix:** upper floor-e lift theke bridge-e bereno (test FAIL): `scripts/mall-test.ts` "the walker steps out on floor 5". Cabin floor 6 cm niche + deck flush + carried walker feet = car.y + 0.03, ei teen-er majhe controller stall korche. Browser-e dekhe, dorkar hole carried-player offset ba deck level ThiK korte hobe. Tarpor `test:mall`-er baki 3 ta (pad cliff, tree on plot, stair rail) alada dekho.
+2. **"Mall-er bhetore atke atke jai":** ekhono pura solve na. Ja holo: frustum culling (C5b), floor build ek frame-e 1 ta, lift cabin coplanar fix. Ja baki: browser-e FPS + kon jayga-y atke seta jana (floor / shop / stair / lift), trimesh ground-er 27 ta boro triangle ar terrain collider coplanar kina dekha (`GROUND_LIFT` experiment).
+3. **H1 rooftop restaurant + garden + aquarium (ekhono shuru hoy ni):** level 10 (y = 70 m) ekhon ready: atrium-er upor disc floor + glass dome (r = 50), dome-r bairer roof ring (r 55..170) + parapet, stair roof ring-e uthe, lift dome-er bhitor-e khole. Baki:
+   - dome-e door (roof ring theke dome-e dhukar), restaurant (table, chair, counter, kitchen, menu, light), dome floor-e (round) design;
+   - roof ring-e **real garden**: ghash, gach, phul, path, bench, pergola;
+   - **ase pase chhoto floor aquarium**: glass tank (floor-level, upor theke dekha jay), **real pani** (transparent animated surface, caustic / bubble), **real rong-er mach** (low-poly, boids moto shature), bali, gachh, rock, light;
+   - roof-e lift / stair-er jonno shelter, signage, "ছাদ" board, minimap / directory update;
+   - Quality tier: aquarium fish count, pani shader, garden instance.
+4. **Mall-er onno kaj:** C6 (atrium + ground floor decor), hero turntable (ghurano product), live API (`SHOP_LINK.apiUrl`), real product / category nam, Bangla nam, search UI.
+5. **Browser verify list:** FH 7 stair dhal, 6.6 m ceiling-e board / sign size, lift ride 77 m / 18 s, bridge + gap, dome floor, product placement overlap (rail / tvwall / plants / bookshelf), click link (shelf / product / board), FPS (PerfOverlay).

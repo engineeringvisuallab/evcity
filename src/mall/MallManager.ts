@@ -71,6 +71,9 @@ export class MallManager {
   private apron: THREE.Group;
   private lifts: MallLiftControl;
   private floorCols: FloorColliders;
+  private builtFloors = new Set<number>(); // floors whose ensureFloor has run (and not released): at most one more per frame, see update()
+  private floorOrder = Array.from({ length: MALL.floors }, (_, i) => i);
+  private lastPf = -1;
   private lastWant: readonly number[] | null = null;
 
   constructor(private d: MallDeps) {
@@ -118,7 +121,7 @@ export class MallManager {
       this.d.playerWorld(this.p);
       this.q.copy(hit.point);
       this.d.origin.toWorld(this.q, this.q);
-      return Math.hypot(this.q.x - this.p.x, this.q.z - this.p.z) <= 9 && Math.abs(this.q.y - this.p.y) <= 5; // same floor only
+      return Math.hypot(this.q.x - this.p.x, this.q.z - this.p.z) <= 9 && Math.abs(this.q.y - this.p.y) <= MALL.FH; // same floor only
     };
 
     // start-of-game hint (the mall is right there, in front of the spawn point)
@@ -199,7 +202,7 @@ export class MallManager {
     const dist = Math.hypot(this.p.x - site.x, this.p.z - site.z);
     const walking = this.d.onFoot();
     const was = this.inside;
-    this.inside = walking && site.inside(this.p.x, this.p.z, -0.2) && this.p.y > site.floorY - 2 && this.p.y < site.floorY + MALL.H;
+    this.inside = walking && site.inside(this.p.x, this.p.z, -0.2) && this.p.y > site.floorY - 2 && this.p.y < site.floorY + MALL.H + 6; // C8: + the rooftop (the lifts and stairs go up there)
 
     // the whole building is cheap to keep, but its animation only runs when it can be seen
     this.group.visible = this.plaza.visible = this.apron.visible = dist < 900;
@@ -209,14 +212,21 @@ export class MallManager {
     // A floor is built the first time it is shown (ensureFloor), its colliders exist only while the player is on it (FloorColliders)
     const feet = this.p.y - site.floorY;
     const pf = Math.max(0, Math.min(MALL.floors - 1, Math.floor(feet / MALL.FH)));
-    this.build.floors.forEach((fg, i) => {
-      fg.visible = this.inside ? Math.abs(i - pf) <= 1 : i === 0 && nearOutside;
-      if (fg.visible) this.build.ensureFloor(i);
-      this.build.fixtureGroups[i].visible = this.inside ? i === pf : nearOutside && i === 0; // the shop fixtures are drawn only on the floor the player stands on (seen through the glass: the ground floor)
-    });
+    // Building a floor (columns, lights, 8 shops with ~27k fixture boxes + ~1,300 products) takes ~70 ms: AT MOST ONE floor is built per frame, the nearest first (the floor the player
+    // stands on, then its neighbours one frame later each), so entering the mall / taking the stairs is not one long freeze of 150 ms and more ("the man stops, goes, stops").
+    let budget = 1;
+    if (pf !== this.lastPf) { this.lastPf = pf; this.floorOrder.sort((a, b) => Math.abs(a - pf) - Math.abs(b - pf) || a - b); }
+    for (const i of this.floorOrder) {
+      const fg = this.build.floors[i];
+      const show = this.inside ? Math.abs(i - pf) <= 1 : i === 0 && nearOutside;
+      if (show && !this.builtFloors.has(i) && budget > 0) { this.build.ensureFloor(i); this.builtFloors.add(i); budget--; }
+      const ready = show && this.builtFloors.has(i);
+      fg.visible = ready;
+      this.build.fixtureGroups[i].visible = ready && (this.inside ? i === pf : i === 0); // the shop fixtures are drawn only on the floor the player stands on (seen through the glass: the ground floor)
+    }
     for (let i = 0; i < MALL.floors; i++) { // a floor stays built within 2 floors of the player (less hiccup on the stairs); further away its meshes + canvas textures are thrown away
       const keep = this.inside ? Math.abs(i - pf) <= 2 : nearOutside && i === 0;
-      if (!keep) this.build.releaseFloor(i);
+      if (!keep && this.builtFloors.delete(i)) this.build.releaseFloor(i);
     }
     const want = floorsAround(feet, MALL.FH, MALL.floors, this.inside, nearOutside);
     if (want !== this.lastWant) { this.lastWant = want; this.floorCols.set(want); }

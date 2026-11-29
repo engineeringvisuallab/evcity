@@ -4,7 +4,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { loadCatalog, FLOORS } from './MallCatalog';
 import { buildMall } from './MallBuilder';
 import { MallInteraction } from './MallInteraction';
-import { MALL_ATRIUM_R, MALL_BUILDING_LOCAL, MALL_EXTENT } from './MallSite';
+import { MALL_ATRIUM_R, MALL_BUILDING_LOCAL, MALL_EXTENT, MALL_FH } from './MallSite';
 
 const CSS = `
 .mall-ui{position:fixed;inset:0;pointer-events:none;font-family:'Noto Sans Bengali',system-ui,sans-serif;color:#fff}
@@ -74,7 +74,7 @@ export async function startMallViewer(container: HTMLElement): Promise<void> {
     });
   });
   const mini = (ui.querySelector('#mini') as HTMLCanvasElement).getContext('2d')!;
-  const curFloor = () => Math.max(0, Math.min(mall.floors.length - 1, Math.floor((pos.y + 0.3) / 5)));
+  const curFloor = () => Math.max(0, Math.min(mall.floors.length - 1, Math.floor((pos.y + 0.3) / MALL_FH)));
   const MK = 170 / Math.max(MALL_EXTENT.x1 - MALL_EXTENT.x0, MALL_EXTENT.z1 - MALL_EXTENT.z0);
   const drawMini = () => {
     const X = (x: number) => 5 + (x - MALL_EXTENT.x0) * MK, Z = (z: number) => 5 + (z - MALL_EXTENT.z0) * MK;

@@ -1,8 +1,8 @@
 // CITY MALL, STEP C2: the two lift cars (pure logic, no three.js / no Rapier, so the headless test runs them too).
 // A car stands still with its doors open; when somebody asked for a floor it closes the doors, rides there with smooth acceleration (LIFT.speed = 8 m/s,
 // LIFT.accel m/s2, braking early enough), opens the doors. It never closes on somebody standing in the doorway.
-// Pattern of src/evlab/EVLabLifts.ts, but with the mall's numbers (10 stops, floor f = f * 5 m, one car per side).
-import { LIFT, LIFTS, NF, levelY } from './MallCores';
+// Pattern of src/evlab/EVLabLifts.ts, but with the mall's numbers (11 stops: 10 floors + the rooftop, floor f = f * FH m, one car per side).
+import { LIFT, LIFTS, NL, levelY } from './MallCores';
 
 export type LiftState = 'open' | 'closing' | 'moving' | 'opening';
 
@@ -36,7 +36,7 @@ export class LiftCar {
 
   /** Somebody asked for this floor (call button or the floor panel). */
   request(level: number): void {
-    const l = Math.max(0, Math.min(NF - 1, Math.round(level)));
+    const l = Math.max(0, Math.min(NL - 1, Math.round(level)));
     if (this.state === 'open' && l === this.level && this.queue.length === 0) { this.dwell = 0; return; }
     if (this.target === l || this.queue.includes(l)) return;
     if (this.state === 'closing' && l === this.level) { this.state = 'opening'; return; }
@@ -93,7 +93,7 @@ export class LiftCar {
     const key = open ? this.level : -2;
     if (force || key !== this.lastBlock) {
       if (this.lastBlock >= 0) this.host.landingBlock(this.id, this.lastBlock, true);
-      if (force) for (let n = 0; n < NF; n++) this.host.landingBlock(this.id, n, true);
+      if (force) for (let n = 0; n < NL; n++) this.host.landingBlock(this.id, n, true);
       if (open) this.host.landingBlock(this.id, this.level, false);
       this.host.cabinDoorBlock(this.id, !open);
       this.lastBlock = key;

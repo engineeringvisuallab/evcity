@@ -4,7 +4,7 @@
 // (they are hidden with their floor). No lights, no shadows, no per-frame allocation.
 import * as THREE from 'three';
 import {
-  CEIL, FH, LIFT, LIFTS, LIFT_FRONT_Z, NF, SHAFT_TOP, SIDES, STAIR, floorNameBn, floorNameEn, levelNear, liftShaftSolids, stairModel,
+  CEIL, FH, LIFT, LIFTS, LIFT_FRONT_Z, NL, SHAFT_TOP, SIDES, STAIR, floorNameBn, floorNameEn, levelNear, liftBridge, liftShaftSolids, stairModel,
   type Box, type MeshSpec, type PickAction, type RailSpec, type RampSpec, type Vis,
 } from './MallCores';
 import type { LiftCar } from './MallLift';
@@ -105,13 +105,13 @@ export function buildCores(parent: THREE.Group, floorGroups: THREE.Group[], h: C
     c.textBaseline = 'middle'; c.textAlign = 'center'; c.fillStyle = '#fff';
     c.font = `700 40px ${FONT}`; c.fillText('ফ্লোর তালিকা', 256, 48);
     c.fillStyle = '#94a3b8'; c.font = `500 24px ${FONT}`; c.fillText('Floor Directory', 256, 88);
-    for (let f = NF - 1; f >= 0; f--) {
-      const y = 124 + (NF - 1 - f) * 50;
-      c.fillStyle = f % 2 ? '#1e293b' : '#162033'; c.fillRect(20, y - 22, 472, 46);
-      c.fillStyle = ACCENT; c.textAlign = 'center'; c.font = `700 32px ${FONT}`; c.fillText(String(f), 54, y + 1);
+    for (let f = NL - 1; f >= 0; f--) {
+      const y = 122 + (NL - 1 - f) * 45, dept = FLOORS[f]?.dept ?? 'ছাদ — রেস্তোরাঁ ও বাগান', deptEn = FLOORS[f]?.deptEn ?? 'Rooftop Restaurant & Garden'; // C8: level 10 = the rooftop
+      c.fillStyle = f % 2 ? '#1e293b' : '#162033'; c.fillRect(20, y - 20, 472, 42);
+      c.fillStyle = ACCENT; c.textAlign = 'center'; c.font = `700 30px ${FONT}`; c.fillText(String(f), 54, y + 1);
       c.textAlign = 'left';
-      c.fillStyle = '#fff'; h.fitText(c, FLOORS[f].dept, 24, 700, 380); c.fillText(FLOORS[f].dept, 98, y - 6);
-      c.fillStyle = '#94a3b8'; h.fitText(c, FLOORS[f].deptEn, 16, 500, 380); c.fillText(FLOORS[f].deptEn, 98, y + 14);
+      c.fillStyle = '#fff'; h.fitText(c, dept, 22, 700, 380); c.fillText(dept, 98, y - 6);
+      c.fillStyle = '#94a3b8'; h.fitText(c, deptEn, 15, 500, 380); c.fillText(deptEn, 98, y + 13);
     }
   });
   const dirMat = new THREE.MeshBasicMaterial({ map: dirTex });
@@ -121,11 +121,11 @@ export function buildCores(parent: THREE.Group, floorGroups: THREE.Group[], h: C
   disposables.push(boardGeo, plateGeo, btnGeo, postGeo, baseGeo);
 
   const lifts: LiftView[] = [];
-  const allLeaves = new THREE.InstancedMesh(unit, leafM, LIFTS.length * NF * 2);
+  const allLeaves = new THREE.InstancedMesh(unit, leafM, LIFTS.length * NL * 2);
   allLeaves.name = 'LiftLandingDoors';
   allLeaves.frustumCulled = false;
   parent.add(allLeaves);
-  const bandCount = LIFTS.length * NF * 3;
+  const bandCount = LIFTS.length * NL * 3;
   const bands = new THREE.InstancedMesh(unit, bandM, bandCount);
   bands.name = 'LiftBands';
   parent.add(bands);
@@ -148,7 +148,7 @@ export function buildCores(parent: THREE.Group, floorGroups: THREE.Group[], h: C
     for (const [px, pz] of [[L.xc - hx - w / 2, zBack - w / 2], [L.xc + hx + w / 2, zBack - w / 2]] as const) {
       const post = new THREE.Mesh(new THREE.BoxGeometry(w, SHAFT_TOP, w), steelM); post.position.set(px, SHAFT_TOP / 2, pz); parent.add(post); disposables.push(post.geometry);
     }
-    for (let f = 0; f < NF; f++) {
+    for (let f = 0; f < NL - 1; f++) {
       const y = f * FH + FH - 0.2; // under the slab of floor f + 1 (the last one under the roof)
       const sides: [number, number, number, number][] = [[L.xc, zBack - w / 2, 2 * hx + 2 * w, 0.3], [L.xc - hx - w / 2, midZ, 0.3, depth], [L.xc + hx + w / 2, midZ, 0.3, depth]];
       for (const [x, z, sx, sz] of sides) { tmp.position.set(x, y, z); tmp.rotation.set(0, 0, 0); tmp.scale.set(sx, 0.3, sz); tmp.updateMatrix(); bands.setMatrixAt(bi++, tmp.matrix); }
@@ -161,12 +161,12 @@ export function buildCores(parent: THREE.Group, floorGroups: THREE.Group[], h: C
     const dw = LIFT.doorW / 2;
     pier(L.xc - hx - w, L.xc - dw); pier(L.xc + dw, L.xc + hx + w);
     const lintelGeo = new THREE.BoxGeometry(2 * dw, FH - LIFT.doorH, w); disposables.push(lintelGeo);
-    const lintels = new THREE.InstancedMesh(lintelGeo, concreteM, NF);
-    for (let f = 0; f < NF; f++) { tmp.position.set(L.xc, f * FH + LIFT.doorH + (FH - LIFT.doorH) / 2, zFrontIn + w / 2); tmp.rotation.set(0, 0, 0); tmp.scale.set(1, 1, 1); tmp.updateMatrix(); lintels.setMatrixAt(f, tmp.matrix); }
+    const lintels = new THREE.InstancedMesh(lintelGeo, concreteM, NL);
+    for (let f = 0; f < NL; f++) { tmp.position.set(L.xc, f * FH + LIFT.doorH + (FH - LIFT.doorH) / 2, zFrontIn + w / 2); tmp.rotation.set(0, 0, 0); tmp.scale.set(1, 1, 1); tmp.updateMatrix(); lintels.setMatrixAt(f, tmp.matrix); }
     parent.add(lintels);
 
     // landing door leaves (2 per floor, one InstancedMesh for both lifts); closed = covering the opening, open = hidden behind the piers
-    const leafBase = L.id * NF * 2;
+    const leafBase = L.id * NL * 2;
     const setLeaves = (level: number, door: number): void => {
       const off = 0.3 + 0.45 * door;
       for (let k = 0; k < 2; k++) {
@@ -174,11 +174,11 @@ export function buildCores(parent: THREE.Group, floorGroups: THREE.Group[], h: C
         allLeaves.setMatrixAt(leafBase + level * 2 + k, tmp.matrix);
       }
     };
-    for (let f = 0; f < NF; f++) setLeaves(f, 0);
+    for (let f = 0; f < NL; f++) setLeaves(f, 0);
     allLeaves.instanceMatrix.needsUpdate = true;
 
     // at every floor: floor plate over the door, call button on the right pier, directory board beside the lift
-    for (let f = 0; f < NF; f++) {
+    for (let f = 0; f < NL; f++) {
       const fg = floorGroups[f];
       const plate = new THREE.Mesh(plateGeo, plateOf(f)); plate.position.set(L.xc, 2.7, LIFT_FRONT_Z + 0.01); fg.add(plate);
       const btn = new THREE.Mesh(btnGeo, btnM); btn.position.set(L.xc + 1.0, 1.1, LIFT_FRONT_Z + 0.025);
@@ -192,6 +192,17 @@ export function buildCores(parent: THREE.Group, floorGroups: THREE.Group[], h: C
       solids.push({ minX: bx - 0.65, maxX: bx + 0.65, minY: f * FH, maxY: f * FH + 2.35, minZ: bz - 0.1, maxZ: bz + 0.1 });
     }
 
+    // C8: the bridge from the lift door to the slab edge on floors 1..9 (the lift stands in the atrium): a concrete deck + two glass side rails; colliders = the same boxes
+    for (let f = 1; f < NL - 1; f++) {
+      const br = liftBridge(L, f), fg = floorGroups[f];
+      solids.push(br.deck, ...br.rails);
+      const dk = new THREE.Mesh(unit, concreteM); dk.scale.set(br.deck.maxX - br.deck.minX, br.deck.maxY - br.deck.minY - 0.01, br.deck.maxZ - br.deck.minZ); // the visual top is 1 cm under the slab top (no z-fight), the collider top is flush
+      dk.position.set((br.deck.minX + br.deck.maxX) / 2, (br.deck.minY + br.deck.maxY - 0.01) / 2 - f * FH, (br.deck.minZ + br.deck.maxZ) / 2); fg.add(dk);
+      for (const r of br.rails) {
+        const gl = new THREE.Mesh(unit, glassM); gl.scale.set(0.04, r.maxY - r.minY, r.maxZ - r.minZ); gl.position.set((r.minX + r.maxX) / 2, (r.minY + r.maxY) / 2 - f * FH, (r.minZ + r.maxZ) / 2); fg.add(gl);
+        const hr = new THREE.Mesh(unit, steelM); hr.scale.set(0.08, 0.06, r.maxZ - r.minZ); hr.position.set((r.minX + r.maxX) / 2, r.maxY - f * FH, (r.minZ + r.maxZ) / 2); fg.add(hr);
+      }
+    }
     // the glass cabin (origin = centre of the cabin floor)
     const cab = new THREE.Group(); cab.name = `LiftCabin${L.id}`;
     cab.position.set(L.xc, 0, LIFT.zc);
@@ -214,9 +225,9 @@ export function buildCores(parent: THREE.Group, floorGroups: THREE.Group[], h: C
     const dispC = document.createElement('canvas'); dispC.width = 192; dispC.height = 96;
     const dispTex = new THREE.CanvasTexture(dispC); dispTex.colorSpace = THREE.SRGBColorSpace; disposables.push(dispTex);
     const disp = add(new THREE.PlaneGeometry(0.62, 0.31), new THREE.MeshBasicMaterial({ map: dispTex }), 0, 2.33, chz - 0.04, Math.PI); disposables.push(disp.material as THREE.Material);
-    const panC = document.createElement('canvas'); panC.width = 144; panC.height = 340;
+    const panC = document.createElement('canvas'); panC.width = 144; panC.height = 408;
     const panTex = new THREE.CanvasTexture(panC); panTex.colorSpace = THREE.SRGBColorSpace; disposables.push(panTex);
-    const panel = add(new THREE.PlaneGeometry(0.36, 0.85), new THREE.MeshBasicMaterial({ map: panTex }), chx - 0.03, 1.25, 0.55, -Math.PI / 2); disposables.push(panel.material as THREE.Material);
+    const panel = add(new THREE.PlaneGeometry(0.36, 1.02), new THREE.MeshBasicMaterial({ map: panTex }), chx - 0.03, 1.3, 0.55, -Math.PI / 2); disposables.push(panel.material as THREE.Material);
     panel.userData.pick = { title: 'লিফটের বাটন', sub: 'ফ্লোরের বাটনে ক্লিক করুন (বা G চাপুন)', url: '', action: { kind: 'panel', lift: L.id } satisfies PickAction };
     pickables.push(panel);
 
@@ -230,10 +241,10 @@ export function buildCores(parent: THREE.Group, floorGroups: THREE.Group[], h: C
     };
     const drawPanel = (lit: Set<number>): void => {
       const c = panC.getContext('2d')!;
-      c.fillStyle = '#0f172a'; c.fillRect(0, 0, 144, 340);
+      c.fillStyle = '#0f172a'; c.fillRect(0, 0, 144, 408);
       c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `700 36px ${FONT}`;
-      for (let r = 0; r < 5; r++) for (let k = 0; k < 2; k++) {
-        const f = 9 - 2 * r - k, on = lit.has(f);
+      for (let r = 0; r < 6; r++) for (let k = 0; k < 2; k++) {
+        const f = 11 - 2 * r - k, on = lit.has(f); if (f >= NL) continue; // 11 levels (0..10), the roof is level 10
         c.fillStyle = on ? '#f97316' : '#334155'; c.beginPath(); c.roundRect(8 + k * 68, 8 + r * 66, 60, 58, 12); c.fill();
         c.fillStyle = on ? '#0f172a' : '#e2e8f0'; c.fillText(String(f), 38 + k * 68, 38 + r * 66);
       }

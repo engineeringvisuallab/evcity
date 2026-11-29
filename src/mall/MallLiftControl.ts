@@ -7,7 +7,7 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import { Config } from '../core/Config';
 import { LiftUI, type LiftUIItem } from '../evlab/EVLabLiftUI';
 import type { FloatingOrigin } from '../world/FloatingOrigin';
-import { LIFT, LIFTS, LIFT_FRONT_Z, NF, floorNameBn, inCabin, inDoorway, inShaft, levelNear, levelY, lobbyLevel, type PickAction } from './MallCores';
+import { FH, LIFT, LIFTS, LIFT_FRONT_Z, NL, floorNameBn, inCabin, inDoorway, inShaft, levelNear, levelY, lobbyLevel, type PickAction } from './MallCores';
 import type { LiftView } from './MallCoreBuilder';
 import { LiftSystem } from './MallLift';
 import { createLiftBodies, liftHost, type LiftBodies, type LiftFrame } from './MallLiftPhysics';
@@ -53,7 +53,7 @@ export class MallLiftControl {
     this.system = new LiftSystem(liftHost(this.bodies, d.frame, o));
     if (typeof document !== 'undefined' && document.body) {
       const items: LiftUIItem[] = [];
-      for (let f = 0; f < NF; f++) items.push({ level: f, text: `${String(f).padStart(2, ' ')}   ${floorNameBn(f)}` });
+      for (let f = 0; f < NL; f++) items.push({ level: f, text: `${String(f).padStart(2, ' ')}   ${floorNameBn(f)}` });
       this.ui = new LiftUI(d.lockTarget, items, 'উপর / নিচ তীর + Enter, বা ক্লিক।  Esc বা G = বন্ধ');
     }
   }
@@ -108,7 +108,7 @@ export class MallLiftControl {
 
     // trapped in a shaft outside a cabin? back to the lobby
     let trapped = false;
-    if (ride < 0 && feet > -0.5 && feet < NF * 5) for (const L of LIFTS) if (inShaft(L, lx, lz)) trapped = true;
+    if (ride < 0 && feet > -0.5 && feet < (NL - 1) * FH + 4) for (const L of LIFTS) if (inShaft(L, lx, lz)) trapped = true;
     this.stuck = trapped ? this.stuck + dt : 0;
     if (this.stuck > 1.2) {
       this.stuck = 0;

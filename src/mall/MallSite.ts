@@ -6,9 +6,9 @@ const smoothstep = (a: number, b: number, x: number): number => {
   return t * t * (3 - 2 * t);
 };
 
-/** CITY MALL 10 FLOORS (Step C1, 26 Nov; Step R1, 26 Nov: the WHOLE outline is the building): 10 storeys of 5 m (50 m). Floor 0 = ground concourse, floors 1..9 above it. */
+/** CITY MALL 10 FLOORS (Step C1, 26 Nov; Step R1, 26 Nov: the WHOLE outline is the building): 10 storeys of FH m (C7: FH = 7, so 70 m; was 5 m / 50 m). Floor 0 = ground concourse, floors 1..9 above it. */
 export const MALL_FLOORS = 10;
-export const MALL_FH = 5;
+export const MALL_FH = 7; // STEP C7 (27 Nov, user): every storey +2 m (was 5 m)
 /** The round atrium in the middle of the building (STEP R1: diameter 100 m, centre = MALL_POS), open from the ground up to the glass roof (dome). */
 export const MALL_ATRIUM_R = 50;
 /** Thickness (m) of every floor slab / the roof. The slab of floor f occupies y = f * FH - MALL_SLAB .. f * FH (its top face is the floor you walk on). */

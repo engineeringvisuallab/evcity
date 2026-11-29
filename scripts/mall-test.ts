@@ -11,7 +11,7 @@ import { EventBus, type EngineEvents } from '../src/core/EventBus';
 import { PhysicsWorld } from '../src/physics/PhysicsWorld';
 import { LiftSystem } from '../src/mall/MallLift';
 import { createLiftBodies, liftHost } from '../src/mall/MallLiftPhysics';
-import { FH, LANE_A_C, LANE_B_C, LIFTS, coreFootprints, inCabin, inDoorway, levelY } from '../src/mall/MallCores';
+import { FH, LIFT, STAIR, STAIR_LEN, LANE_A_C, LANE_B_C, LIFTS, coreFootprints, inCabin, inDoorway, levelY } from '../src/mall/MallCores';
 import { createStaticColliders, FloorColliders, floorsAround } from '../src/mall/MallColliders';
 import { floorLayout } from '../src/mall/MallLayout';
 
@@ -19,7 +19,7 @@ import { floorLayout } from '../src/mall/MallLayout';
 const ctxStub: any = new Proxy({ canvas: { width: 1024, height: 256 } }, { get: (t: any, k) => (k in t ? t[k] : () => ({ width: 10 })), set: () => true });
 (globalThis as any).location = { href: 'http://localhost/' };
 (globalThis as any).document = { createElement: () => ({ width: 0, height: 0, getContext: () => ctxStub }) };
-const { buildMall } = await import('../src/mall/MallBuilder');
+const { buildMall, MALL } = await import('../src/mall/MallBuilder');
 const { loadCatalog } = await import('../src/mall/MallCatalog');
 
 let fails = 0;
@@ -120,31 +120,34 @@ const mall = buildMall(cat, { fixtureCap: 300, productCap: 160 });
 const LAY = floorLayout();
 ok(mall.floors.length === 10, '10 floors (floor groups 0..9)');
 ok(mall.shops.length === 80 && [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].every((f) => mall.shops.filter((z) => z.floor === f).length === 8), `10 floors x 8 shops = ${mall.shops.length} shops (viewPos on its own floor)`);
-ok(mall.shops.every((z) => Math.abs(z.viewPos.y - z.floor * 5) < 1e-6 && Math.hypot(z.viewPos.x, z.viewPos.z) > 66), 'every shop viewing spot stands on its own floor, outside the atrium promenade');
-ok(mall.items.length === 800 && cat.products.length === 800 && mall.items.every((i) => i.viewPos.y === i.category.floor * 5), `C5: ${mall.items.length} products (10 in each of the 80 categories) are in the viewer's search list, each with the viewing spot of its shop`);
-ok(mall.ramps.length === 36 && mall.rampRails.length === 72, `stairs: 2 sides x 9 flights x 2 lanes = 36 walking ramps, 72 sloped rails (${mall.ramps.length} / ${mall.rampRails.length})`);
-{ const FOOTS = coreFootprints(); const inCore = (q: { minX: number; maxX: number; minZ: number; maxZ: number }) => FOOTS.some(([a, b, c, d]) => q.maxX > a - 3 && q.minX < b + 3 && q.maxZ > c - 3 && q.minZ < d + 3);
+ok(mall.shops.every((z) => Math.abs(z.viewPos.y - z.floor * MALL.FH) < 1e-6 && Math.hypot(z.viewPos.x, z.viewPos.z) > 66), 'every shop viewing spot stands on its own floor, outside the atrium promenade');
+ok(mall.items.length === 800 && cat.products.length === 800 && mall.items.every((i) => i.viewPos.y === i.category.floor * MALL.FH), `C5: ${mall.items.length} products (10 in each of the 80 categories) are in the viewer's search list, each with the viewing spot of its shop`);
+ok(mall.ramps.length === 40 && mall.rampRails.length === 80, `stairs: 2 sides x 10 flights (C8: up to the rooftop) x 2 lanes = 40 walking ramps, 80 sloped rails (${mall.ramps.length} / ${mall.rampRails.length})`);
+{ const FOOTS = coreFootprints(); const inCore = (q: { minX: number; maxX: number; minZ: number; maxZ: number }) => FOOTS.some(([a, b, c, d]) => q.maxX > a - 3 && q.minX < b + 3 && q.maxZ > c - 3 && q.minZ < d + 3) || LIFTS.some((l) => q.maxX > l.xc - 8 && q.minX < l.xc + 8 && q.maxZ > 41 && q.minZ < 51); // C8: + the lifts in the atrium (shaft, bridges, boards)
   ok(mall.solids.every(inCore), `always-on solids (${mall.solids.length}) are only the stair / lift cores (no walls inside the building)`); }
 const runsOf = (f: number) => mall.shopLayouts[f].reduce((n, L) => n + L.runs.length, 0);
 ok(mall.floorSolids.every((l, f) => l.length === LAY.cols.length + 8 + runsOf(f)) && LAY.cols.length > 600, `every floor has ${LAY.cols.length} column colliders (12 m grid) + 8 shop board posts + ${runsOf(0)}..${runsOf(8)} fixture runs, listed per floor (floorSolids)`);
-ok(mall.floorSolids[0].filter((q) => q.maxY - q.minY > 4).every((q) => q.minY === 0 && Math.abs(q.maxY - 4.6) < 1e-6) && mall.floorSolids[7].filter((q) => q.maxY - q.minY > 4).every((q) => q.minY === 35 && Math.abs(q.maxY - 39.6) < 1e-6) && mall.floorSolids[7].filter((q) => q.maxY - q.minY < 4).length === 8 + runsOf(7), 'columns of floor f stand from the floor (f x 5 m) to the underside of the slab above (4.6 m high); the 8 shop board posts (2.4 m) and the fixture runs are lower');
+ok(mall.floorSolids[0].filter((q) => q.maxY - q.minY > 4).every((q) => q.minY === 0 && Math.abs(q.maxY - (MALL.FH - 0.4)) < 1e-6) && mall.floorSolids[7].filter((q) => q.maxY - q.minY > 4).every((q) => q.minY === 7 * MALL.FH && Math.abs(q.maxY - (8 * MALL.FH - 0.4)) < 1e-6) && mall.floorSolids[7].filter((q) => q.maxY - q.minY < 4).length === 8 + runsOf(7), 'columns of floor f stand from the floor (f x FH m) to the underside of the slab above (FH - 0.4 m high); the 8 shop board posts (2.4 m) and the fixture runs are lower');
 ok(mall.floorSolids[0].every((q) => Math.abs((q.minX + q.maxX) / 2) > 5.4 && Math.abs((q.minZ + q.maxZ) / 2) > 5.4), 'no column on the two entrance aisles (|x| < 5.4 north door, |z| < 5.4 east door)');
 ok(mall.floorSolids[0].every((q) => Math.hypot((q.minX + q.maxX) / 2, (q.minZ + q.maxZ) / 2) >= MALL_ATRIUM_R + 3), 'no column inside the atrium (+ 3 m walkway)');
 ok(mall.obbs.length >= MALL_BUILDING.length, `glass curtain wall: ${mall.obbs.length} wall pieces round ${MALL_BUILDING.length} corners`);
-ok(mall.obbs.filter((o) => o.y0 === 0 && Math.abs(o.y1 - 50) < 1e-6).length >= MALL_BUILDING.length && mall.obbs.filter((o) => Math.abs(o.y0 - 3.6) < 1e-6 && Math.abs(o.y1 - 50) < 1e-6).length === 4, 'the wall is 50 m high all round (no podium), with a doorway lintel (3.6 m up) at each of the 4 entrances');
-ok(mall.obbs.every((o) => Math.abs(o.y1 - o.y0) > 40), 'all always-on turned colliders are wall pieces (the atrium rails are per floor)');
-ok(mall.floorObbs[0].length === 0 && [1, 2, 3, 4, 5, 6, 7, 8, 9].every((f) => mall.floorObbs[f].length === 64 && mall.floorObbs[f].every((o) => Math.abs(Math.hypot(o.cx, o.cz) - (MALL_ATRIUM_R + 0.3)) < 1e-6 && Math.abs(o.y0 - f * 5) < 1e-6)), 'atrium balustrade: 64 collider pieces (r = 50.3 m) on each of floors 1..9, none on the ground floor');
+ok(mall.obbs.filter((o) => o.y0 === 0 && Math.abs(o.y1 - MALL.H) < 1e-6).length >= MALL_BUILDING.length && mall.obbs.filter((o) => Math.abs(o.y0 - 3.6) < 1e-6 && Math.abs(o.y1 - MALL.H) < 1e-6).length === 4, 'the wall is FH x 10 high all round (no podium), with a doorway lintel (3.6 m up) at each of the 4 entrances');
+ok(mall.obbs.every((o) => Math.abs(o.y1 - o.y0) > 40 || (o.y0 === MALL.H && Math.abs(o.y1 - o.y0 - 1.3) < 1e-6)), 'all always-on turned colliders are wall pieces (+ the 1.3 m rooftop parapet, C8; the atrium rails are per floor)');
+ok(mall.floorObbs[0].length === 0 && [1, 2, 3, 4, 5, 6, 7, 8, 9].every((f) => mall.floorObbs[f].length >= 60 && mall.floorObbs[f].length <= 70 && mall.floorObbs[f].every((o) => Math.abs(Math.hypot(o.cx, o.cz) - (MALL_ATRIUM_R + 0.3)) < 1e-6 && Math.abs(o.y0 - f * MALL.FH) < 1e-6 && !LIFTS.some((l) => o.cz > 40 && Math.abs(o.cx - l.xc) < 3.2))), 'atrium balustrade: ~64 collider pieces (r = 50.3 m) on each of floors 1..9, none on the ground floor, a gap at the bridge of each lift (C8)');
 ok(mall.meshSolids.length >= 11, `${mall.meshSolids.length} floor / roof pieces (ground floor + 9 upper slabs + roof + stair skirts)`);
 mall.ensureFloor(3); mall.ensureFloor(3);
 { const pick0 = mall.pickables.length, kids = mall.floors[3].children.length;
   ok(mall.floors[3].children.length >= 4 && mall.floors[2].children.every((c) => !(c as any).isInstancedMesh), 'ensureFloor builds a floor once, only that floor (columns, ceiling lights, atrium rail, shops)');
   ok(mall.floors[3].children.filter((c) => (c as any).userData?.pick?.url).length === 8 && mall.floors[3].children.some((c) => c.name === 'ShopPatches3') && mall.floors[3].children.some((c) => c.name === 'DeptSign3'), 'floor 3 has 8 "view all" boards (pickable, with a link), 1 merged patch mesh, 1 department sign');
-  ok(mall.fixtureGroups[3].children.length >= 16 && mall.fixtureGroups[3].children.every((m) => (m as any).isInstancedMesh) && mall.fixtureGroups[3].children.length <= 24, `floor 3: ${mall.fixtureGroups[3].children.length} instanced meshes (fixtures: an opaque one + a glass one per shop; C5 products: one per shop), none on the other floors (${mall.fixtureGroups[2].children.length})`);
-  { const prod = mall.fixtureGroups[3].children.filter((m) => m.name.startsWith('Products') && (m as any).userData.pickList?.length === (m as any).count); const n = prod.reduce((s, m) => s + (m as any).count, 0);
-    ok(prod.length === 8 && n >= 8 * 10 && n <= 8 * 160 && prod.every((m) => (m as any).userData.pickList.every((q: any) => q.title && q.url.startsWith('https://') && q.sub.startsWith('৳'))), `C5: floor 3 has ${prod.length} product meshes (one per shop) with ${n} products; every instance has its own PickInfo (name, price, link to the shop)`); }
+  { const kidsF = mall.fixtureGroups[3].children, fix = kidsF.filter((m) => m.name.startsWith('Fixtures')), prod = kidsF.filter((m) => m.name.startsWith('Products') && (m as any).userData.pickList?.length === (m as any).count);
+    const n = prod.reduce((s, m) => s + (m as any).count, 0), shopsWith = (list: typeof kidsF) => new Set(list.map((m) => m.name.split('.').slice(0, 2).join('.'))).size;
+    ok(kidsF.every((m) => (m as any).isInstancedMesh) && fix.length >= 16 && shopsWith(fix) === 8 && mall.fixtureGroups[2].children.length === 0, `floor 3: ${fix.length} fixture meshes of 8 shops (square 24 m cells: an opaque + a glass mesh per cell, so the camera can cull the cells it does not see), none on the other floors (${mall.fixtureGroups[2].children.length})`);
+    ok(shopsWith(prod) === 8 && n >= 8 * 10 && n <= 8 * 160 && prod.every((m) => (m as any).userData.pickList.every((q: any) => q.title && q.url.startsWith('https://') && q.sub.startsWith('৳'))), `C5: floor 3 has ${prod.length} product meshes (cells of the 8 shops) with ${n} products; every instance has its own PickInfo (name, price, link to the shop)`);
+    ok(kidsF.every((m) => (m as any).boundingSphere && (m as any).frustumCulled), 'every fixture / product cell has its bounding sphere and is frustum culled');
+    (globalThis as any).__prodMeshes = kidsF.length; ok(fix.every((m) => (m as any).userData.pick?.url.startsWith('https://')), 'C7: every fixture cell opens the shop page (shelf / rack / counter click = a link, like the products and the board)'); }
   mall.releaseFloor(3); mall.releaseFloor(3);
   ok(mall.fixtureGroups[3].children.length === 0, 'releaseFloor removes the fixture meshes too');
-  ok(mall.floors[3].children.length < kids && mall.floors[3].children.every((c) => !(c as any).isInstancedMesh) && mall.pickables.length === pick0 - 16, 'releaseFloor throws away what ensureFloor built (meshes, 8 boards + 8 product meshes from the pickables), once');
+  ok(mall.floors[3].children.length < kids && mall.floors[3].children.every((c) => !(c as any).isInstancedMesh) && mall.pickables.length === pick0 - 8 - (globalThis as any).__prodMeshes, 'releaseFloor throws away what ensureFloor built (meshes, 8 boards + the fixture / product meshes from the pickables), once');
   mall.ensureFloor(3);
   ok(mall.floors[3].children.length === kids && mall.pickables.length === pick0, 'a released floor builds again the same'); }
 ok(floorsAround(12, 5, 10, true, true).join() === '2' && floorsAround(4.5, 5, 10, true, true).join() === '0,1' && floorsAround(0, 5, 10, false, true).join() === '0' && floorsAround(0, 5, 10, false, false).length === 0, 'floorsAround: the floor the feet are on (+ the next one within 1 m of it), ground floor when just outside, nothing when far');
@@ -172,7 +175,7 @@ const walk = (tx: number, tz: number, steps = 4000, speed = 0.07) => {
     const dx = tx - pos.x, dz = tz - pos.z, d = Math.hypot(dx, dz);
     if (d < 0.1) break;
     const k = Math.min(speed, d) / d;
-    cc.computeColliderMovement(col, { x: dx * k, y: -0.1, z: dz * k });
+    cc.computeColliderMovement(col, { x: dx * k, y: -0.01, z: dz * k }); // a small downward bias like the game's gravity per frame (-0.1 makes Rapier's controller stall on the 6 cm stair-top step)
     const mv = cc.computedMovement();
     pos.x += mv.x; pos.y += mv.y; pos.z += mv.z;
     walker.setNextKinematicTranslation(pos); W.step();
@@ -197,12 +200,12 @@ for (let i = 0; i < MALL_BUILDING_LOCAL.length; i++) {
 }
 ok(leaks === 0 && tested > 30, `no gap in the glass wall (${tested} rays from outside, ${leaks} got through)`);
 for (const [x, z] of [[-100, 0], [100, 0], [0, 0], [0, 100]] as [number, number][]) {
-  const hh = W.castRay(new R.Ray({ x, y: 60, z }, { x: 0, y: -1, z: 0 }), 70, true);
-  ok(!!hh && Math.abs(60 - hh.timeOfImpact - 50) < 0.15, `the roof is at y = 50 above (${x}, ${z})${x === 0 && z === 0 ? ' = SOLID over the atrium too (glass dome closes it: no rain, nothing falls in)' : ''}`);
+  const hh = W.castRay(new R.Ray({ x, y: MALL.H + 10, z }, { x: 0, y: -1, z: 0 }), MALL.H + 20, true);
+  ok(!!hh && Math.abs(MALL.H + 10 - hh.timeOfImpact - MALL.H) < 0.15, `the roof is at y = ${MALL.H} above (${x}, ${z})${x === 0 && z === 0 ? ' = SOLID over the atrium too (glass dome closes it: no rain, nothing falls in)' : ''}`);
 }
 for (let f = 1; f <= 9; f++) {
-  const h = W.castRay(new R.Ray({ x: 80, y: f * 5 + 2, z: -30 }, { x: 0, y: -1, z: 0 }), 10, true);
-  ok(!!h && Math.abs(f * 5 + 2 - h.timeOfImpact - f * 5) < 0.15, `floor ${f}: walkable slab top at y = ${f * 5}`);
+  const h = W.castRay(new R.Ray({ x: 80, y: f * MALL.FH + 2, z: -30 }, { x: 0, y: -1, z: 0 }), 10, true);
+  ok(!!h && Math.abs(f * MALL.FH + 2 - h.timeOfImpact - f * MALL.FH) < 0.15, `floor ${f}: walkable slab top at y = ${f * MALL.FH}`);
 }
 { const atr = W.castRay(new R.Ray({ x: 3, y: 49, z: 0 }, { x: 0, y: -1, z: 0 }), 60, true);
   ok(!!atr && Math.abs(49 - atr.timeOfImpact) < 0.15, 'the atrium is open from the top floor down to the ground (a ray falls to y = 0)'); }
@@ -234,12 +237,12 @@ ok(pos.x < DW.lx - 7 && Math.abs(feet()) < 0.2, `a walker crosses the whole grou
   ok(pos.z > r.cz + r.hz - 0.01, `a fixture run is solid (run at ${r.cx.toFixed(1)}, ${r.cz}; the walker stopped at z = ${pos.z.toFixed(2)}, the run edge is ${(r.cz + r.hz).toFixed(2)})`); }
 fc.set([]);
 ok(mall.surfaceAt(-20, 10, 1) === 0 && mall.surfaceAt(20, -10, 1) === 0, 'viewer surfaceAt: ground floor is flat');
-ok(mall.surfaceAt(80, -30, 12) === 10 && mall.surfaceAt(3, 0, 12) === 0, 'viewer surfaceAt: floor 2 = 10 m, the atrium hole = 0');
+ok(mall.surfaceAt(80, -30, 2 * MALL.FH + 2) === 2 * MALL.FH && mall.surfaceAt(3, 0, 12) === 0, 'viewer surfaceAt: floor 2 = 2 x FH, the atrium hole = 0');
 // 10. upper floors: a walker on floor 3 cannot walk into the atrium (balustrade), a walker on floor 9 crosses its floor
-fc.set([3]); put(80, 15, 0); walk(0, 0, 3000);
-ok(Math.hypot(pos.x, pos.z) > MALL_ATRIUM_R - 0.1 && Math.abs(feet() - 15) < 0.3, `balustrade stops a walker at the atrium edge (r = ${Math.hypot(pos.x, pos.z).toFixed(2)}, feet y = ${feet().toFixed(2)})`);
-fc.set([9]); put(80, 45, -24); walk(130, -24, 2500);
-ok(Math.hypot(pos.x - 130, pos.z + 24) < 0.6 && Math.abs(feet() - 45) < 0.3, 'a walker crosses floor 9 (top floor) between the columns');
+fc.set([3]); put(80, 3 * MALL.FH, 0); walk(0, 0, 3000);
+ok(Math.hypot(pos.x, pos.z) > MALL_ATRIUM_R - 0.1 && Math.abs(feet() - 3 * MALL.FH) < 0.3, `balustrade stops a walker at the atrium edge (r = ${Math.hypot(pos.x, pos.z).toFixed(2)}, feet y = ${feet().toFixed(2)})`);
+fc.set([9]); put(80, 9 * MALL.FH, -24); walk(130, -24, 2500);
+ok(Math.hypot(pos.x - 130, pos.z + 24) < 0.6 && Math.abs(feet() - 9 * MALL.FH) < 0.3, 'a walker crosses floor 9 (top floor) between the columns');
 fc.set([]);
 // 11. STEP C2 / R1: stairs. A walker climbs both stairs (west + east) from the ground floor to floor 9, flight by flight (character controller like the Player). R1: the stairs stand D m further out
 const D = MALL_ATRIUM_R - 10;
@@ -247,22 +250,23 @@ for (const side of [1, -1]) {
   put(side * (11 + D), 0, LANE_A_C);
   let top = 0;
   for (let f = 0; f < 9; f++) {
-    walk(side * (17.2 + D), LANE_A_C); walk(side * (19.4 + D), LANE_A_C); walk(side * (19.4 + D), LANE_B_C); walk(side * (13.4 + D), LANE_B_C); walk(side * (11 + D), LANE_A_C);
+    const xTopA = 13 + STAIR.run - 0.3, xFar = 13 + STAIR_LEN - 0.7; // C7: the flights are STAIR.run long (21 treads at FH 7)
+    walk(side * (xTopA + D), LANE_A_C); walk(side * (xFar + D), LANE_A_C); walk(side * (xFar + D), LANE_B_C); walk(side * (13.4 + D), LANE_B_C); walk(side * (11 + D), LANE_A_C);
     if (Math.abs(feet() - (f + 1) * FH) < 0.35) top = f + 1; else break;
   }
   ok(top === 9, `${side > 0 ? 'east' : 'west'} stair: a walker climbs from the ground floor to floor ${top} of 9 (feet y = ${feet().toFixed(2)})`);
 }
 // the rail round the stair well on floor 3 keeps a walker out of the hole
-put(11.5 + D, 15, 13.3); walk(16 + D, 13.3, 600);
-ok(Math.abs(feet() - 15) < 0.5, `the rail stops a walker at the stair well on floor 3 (feet y = ${feet().toFixed(2)})`);
+put(11.5 + D, 3 * FH, 13.3); walk(16 + D, 13.3, 600);
+ok(Math.abs(feet() - 3 * FH) < 0.5, `the rail stops a walker at the stair well on floor 3 (feet y = ${feet().toFixed(2)})`);
 
-// 12. STEP C2: lifts. Pure logic first: 0 -> 9 at 8 m/s
+// 12. STEP C2: lifts. Pure logic first: 0 -> 10 (rooftop) at 8 m/s
 {
   const dummy = { landingBlock() {}, cabinPose() {}, cabinDoorBlock() {} };
-  const ls = new LiftSystem(dummy); const c = ls.cars[0]; c.request(9);
+  const ls = new LiftSystem(dummy); const c = ls.cars[0]; c.request(10); // C8: up to the rooftop
   let t = 0, vmax = 0;
-  while (!(c.state === 'open' && c.level === 9) && t < 60) { ls.update(1 / 60, () => false); vmax = Math.max(vmax, Math.abs(c.v)); t += 1 / 60; }
-  ok(c.level === 9 && c.y === 45 && vmax <= 8.001 && vmax > 7.9, `lift 0 -> 9: arrives (y = ${c.y}), top speed ${vmax.toFixed(2)} m/s, ${t.toFixed(1)} s`);
+  while (!(c.state === 'open' && c.level === 10) && t < 60) { ls.update(1 / 60, () => false); vmax = Math.max(vmax, Math.abs(c.v)); t += 1 / 60; }
+  ok(c.level === 10 && c.y === 10 * FH && vmax <= 8.001 && vmax > 7.9, `lift 0 -> 10 (rooftop): arrives (y = ${c.y}), top speed ${vmax.toFixed(2)} m/s, ${t.toFixed(1)} s`);
 }
 // then with the real colliders: walk into the east lift on the ground floor, ride to floor 5 (the player is carried like in the game), walk out
 {
@@ -271,8 +275,9 @@ ok(Math.abs(feet() - 15) < 0.5, `the rail stops a walker at the stair well on fl
   const lsys = new LiftSystem(liftHost(lb, frame, () => zero));
   W.step();
   const car = lsys.cars[1], L = LIFTS[1], dt = 1 / 60;
-  put(L.xc, 0, -6); walk(L.xc, -11.4, 800);
-  ok(Math.abs(pos.z + 11.4) < 0.3 && Math.abs(pos.x - L.xc) < 0.3, `a walker enters the open lift at the ground floor (z = ${pos.z.toFixed(2)})`);
+  put(L.xc, 0, 47.5); for (let k = 0; k < 150; k++) { lsys.update(dt, (cc) => cc.id === 1 && cc.state !== 'moving' && inDoorway(L, pos.x, pos.z, feet(), levelY(cc.level))); W.step(); } // somebody in the lobby: the doors open
+  walk(L.xc, LIFT.zc, 800); // C8: the lift stands in the atrium; its door looks at the atrium edge (+z)
+  ok(Math.abs(pos.z - LIFT.zc) < 0.3 && Math.abs(pos.x - L.xc) < 0.3, `a walker enters the open lift at the ground floor (z = ${pos.z.toFixed(2)})`);
   car.request(5);
   let t = 0, carried = false;
   while (!(car.state === 'open' && car.level === 5) && t < 60) {
@@ -280,10 +285,10 @@ ok(Math.abs(feet() - 15) < 0.5, `the rail stops a walker at the stair well on fl
     if (inCabin(L, pos.x, pos.z, feet(), car.y) && !car.walkable) { pos.y = car.y + HALFH + 0.03; walker.setNextKinematicTranslation(pos); carried = true; }
     W.step(); t += dt;
   }
-  ok(car.level === 5 && carried && Math.abs(feet() - 25) < 0.3, `the lift rides to floor 5 in ${t.toFixed(1)} s and carries the walker (feet y = ${feet().toFixed(2)})`);
-  walk(L.xc, -6.5, 800);
-  ok(pos.z > -8.5 && Math.abs(feet() - 25) < 0.35, `the walker steps out on floor 5 (z = ${pos.z.toFixed(2)}, feet y = ${feet().toFixed(2)})`);
-  const door = W.castRay(new R.Ray({ x: L.xc, y: 1, z: -8 }, { x: 0, y: 0, z: -1 }), 6, true);
+  ok(car.level === 5 && carried && Math.abs(feet() - 5 * MALL.FH) < 0.3, `the lift rides to floor 5 in ${t.toFixed(1)} s and carries the walker (feet y = ${feet().toFixed(2)})`);
+  walk(L.xc, 48, 800);
+  ok(pos.z > 46.5 && Math.abs(feet() - 5 * MALL.FH) < 0.35, `the walker steps out on floor 5 (z = ${pos.z.toFixed(2)}, feet y = ${feet().toFixed(2)})`);
+  const door = W.castRay(new R.Ray({ x: L.xc, y: 1, z: 48 }, { x: 0, y: 0, z: -1 }), 6, true);
   ok(!!door && door.timeOfImpact < 2.7, 'with the car away, the ground-floor door is shut (a ray from the lobby hits it)');
 }
 console.log(fails === 0 ? '\nALL OK' : `\n${fails} FAILED`);
