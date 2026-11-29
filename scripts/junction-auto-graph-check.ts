@@ -31,7 +31,7 @@ const g1: any = new TerrainGenerator(Config.world.seed);
 const net = g1.roads;
 const G1 = new RoadGraph(net);
 const ap = net.autoPads;
-T('flag ON: auto pads built', !!ap && ap.count === Config.roads.autoJunction.ids.length, `${ap ? ap.count : 0} pads of ${Config.roads.autoJunction.ids.length}`);
+T('flag ON: auto pads built', !!ap && (Config.roads.autoJunction.all ? ap.count > 0 : ap.count === Config.roads.autoJunction.ids.length), Config.roads.autoJunction.all ? `${ap ? ap.count : 0} pads (all passing junctions)` : `${ap ? ap.count : 0} pads of ${Config.roads.autoJunction.ids.length}`);
 if (!ap) { fs.writeFileSync(`${out}/A6_GRAPH_OUTPUT.txt`, lines.join('\n') + '\n'); process.exit(1); }
 const base = net.pads.length;
 const oldPart = JSON.stringify(G1.roads.map((_, i) => G1.stations(i).filter((q) => q.pad < base))) + JSON.stringify(net.pads.map((_, p) => G1.arms(p)));
@@ -41,6 +41,7 @@ T('old pads: stations / arms identical with the flag ON and OFF', oldPart === ol
 let nLegs = 0, nLinked = 0, worst = 0, badId = 0, badS = 0, dup = 0, through = 0;
 for (let k = 0; k < ap.count; k++) {
   const pad = ap.padAt(k);
+  if (pad.type === 'uturn') { T(`unit ${pad.id} is no junction for the traffic`, G1.autoArms(k).length === 0, `${G1.autoArms(k).length} arms (must be 0)`); continue; } // STEP 4b-2
   const arms = G1.autoArms(k);
   nLegs += pad.legs.length; nLinked += arms.length;
   const seen = new Map<number, number>();
@@ -72,6 +73,7 @@ P('--- A-6 step 2: routing');
 let nT = 0, nRb = 0, badArms = 0, badSt = 0, noRoute = 0, tried = 0, found = 0;
 for (let k = 0; k < ap.count; k++) {
   const pad = ap.padAt(k);
+  if (pad.type === 'uturn') continue; // STEP 4b-2
   const padNo = base + k;
   const arms = G1.arms(padNo);
   if (pad.type !== 'T') { nRb++; if (arms.length !== 0 || G1.roads.some((_, i) => G1.stations(i).some((q) => q.pad === padNo))) badArms++; continue; }
@@ -104,7 +106,7 @@ for (let k = 0; k < ap.count; k++) {
   P(`  ${pad.id}: pad number ${padNo}, ${arms.length} roads in the arm list, routes found from ${okRoads} of ${arms.length} roads`);
   if (okRoads < 1) noRoute++;
 }
-T('auto T pads are junctions (pad number base + k)', nT === 11 && badArms === 0 && badSt === 0, `${nT} T pads, ${badArms} wrong arm lists, ${badSt} wrong stations; ${nRb} roundabouts keep no station and no arms`);
+T('auto T pads are junctions (pad number base + k)', (Config.roads.autoJunction.all ? nT > 0 : nT === 11) && badArms === 0 && badSt === 0, `${nT} T pads, ${badArms} wrong arm lists, ${badSt} wrong stations; ${nRb} roundabouts keep no station and no arms`);
 T('the route planner finds routes through the T pads', noRoute === 0 && found > 0, `${found} of ${tried} start / target pairs routed through an auto pad; ${noRoute} pads without any route`);
 
 // ---- the real RouteBuilder drives through every T pad (40 seeded runs per approach)
@@ -120,6 +122,7 @@ for (let k = 0; k < ap.count; k++) {
   const armList = G1.arms(padNo);
   const padRoads = new Set(armList.map((a) => a.roadId));
   const summary: string[] = [];
+  let padJump = 0, padDy = 0, padMiss = 0;
   for (const a of armList) {
     const r = G1.roads[a.roadId];
     for (const dir of [1, -1] as const) {
@@ -137,18 +140,19 @@ for (let k = 0; k < ap.count; k++) {
         let nearest = 1e9;
         for (let i = 0; i < pts.length; i++) {
           nearest = Math.min(nearest, Math.hypot(pts[i].x - pad.x, pts[i].z - pad.z));
-          if (i > 0) { maxJump = Math.max(maxJump, Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z)); maxDy = Math.max(maxDy, Math.abs(pts[i].y - pts[i - 1].y)); }
+          if (i > 0) { const jj = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z), dd = Math.abs(pts[i].y - pts[i - 1].y); maxJump = Math.max(maxJump, jj); maxDy = Math.max(maxDy, dd); padJump = Math.max(padJump, jj); padDy = Math.max(padDy, dd); }
         }
         if (nearest < 16) { through++; runsThrough++; }
         const key = `${G1.roads[rb.roadId].name}${rb.dir > 0 ? '+' : '-'}`;
         out.set(key, (out.get(key) ?? 0) + 1);
         if (padRoads.has(rb.roadId)) runsOnPadRoad++;
       }
-      if (through < 40) appNoThrough++;
+      if (through < 40) { appNoThrough++; padMiss++; }
       summary.push(`${r.name}${dir > 0 ? '+' : '-'} -> ${[...out.entries()].map(([q, n]) => q + ':' + n).join(' ')}`);
     }
   }
   P(`  ${pad.id} (pad ${padNo}): ${summary.join(' | ')}`);
+  if (padJump > 8 || padDy > 1.5 || padMiss > 0) P(`  !! ${pad.id} (${[...padRoads].map((q) => G1.roads[q].name).join(' / ')}): approaches with a miss ${padMiss}, biggest jump ${padJump.toFixed(2)} m, biggest height step ${padDy.toFixed(2)} m`);
 }
 T('cars pass the pad on every approach', appNoThrough === 0 && nApp >= 20, `${nApp} approaches x 40 runs = ${nRuns} routes, every route passes within 16 m of the pad centre (${runsThrough} of ${nRuns}); approaches with a miss: ${appNoThrough}`);
 T('routes are smooth', maxJump <= 8 && maxDy <= 1.5, `biggest point-to-point jump ${maxJump.toFixed(2)} m (limit 8), biggest height step ${maxDy.toFixed(2)} m (limit 1.5)`);

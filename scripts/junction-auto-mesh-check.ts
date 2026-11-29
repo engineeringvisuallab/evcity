@@ -30,7 +30,7 @@ const g1: any = new TerrainGenerator(Config.world.seed);
 const net = g1.roads;
 for (const a of net.autoInfo) P(`  ${a.id}: ${a.built ? 'built' : 'NOT built'} (${a.why})`);
 const terr = net.autoPads;
-T('flag ON: both pilots built', !!terr && terr.count === ids.length, `${terr ? terr.count : 0} pads of ${ids.length}`);
+T('flag ON: both pilots built', !!terr && (Config.roads.autoJunction.all ? terr.count > 0 : terr.count === ids.length), Config.roads.autoJunction.all ? `${terr ? terr.count : 0} pads (all passing junctions)` : `${terr ? terr.count : 0} pads of ${ids.length}`);
 T('road data identical (flag ON vs OFF)', hash(net.roads) === hash0, `hash ${hash0} / ${hash(net.roads)} (no road point moved by the pads)`);
 if (!terr) { fs.writeFileSync(`${out}/STEPA5_OUTPUT.txt`, lines.join('\n') + '\n'); process.exit(1); }
 
@@ -42,9 +42,12 @@ const o: any = { w: 0, y: 0, inside: false };
 for (let i = 0; i < terr.count; i++) {
   const pad = terr.padAt(i);
   P(`--- ${pad.id} ${pad.type}, area ${f2(pad.area)} m2, ${pad.legs.length} legs`);
-  const node = reg.nodes.find((n: any) => n.id === pad.id);
-  const again = buildAutoJunction({ node, roads: net.roads, others, ground });
-  T('pad equals the engine on the final roads', again.pass && Math.abs(again.plane.y0 - pad.plane.y0) < 1e-6 && again.outline.length === pad.outline.length, `plane y0 ${f2(pad.plane.y0)} / ${f2(again.plane.y0)}`);
+  const isU = pad.type === 'uturn'; // STEP 4b-2: a U-turn unit is not a registry junction
+  if (!isU) {
+    const node = reg.nodes.find((n: any) => n.id === pad.id);
+    const again = buildAutoJunction({ node, roads: net.roads, others, ground });
+    T('pad equals the engine on the final roads', again.pass && Math.abs(again.plane.y0 - pad.plane.y0) < 1e-6 && again.outline.length === pad.outline.length, `plane y0 ${f2(pad.plane.y0)} / ${f2(again.plane.y0)}`);
+  } else T('unit pad: islands + markings present', (pad.islands?.length ?? 0) === 3 && pad.markings.length > 50, `${pad.islands?.length} islands, ${pad.markings.length} markings`);
 
   // ---- mesh
   const t0 = Date.now();
@@ -53,7 +56,7 @@ for (let i = 0; i < terr.count; i++) {
   let bad = 0; for (const v of m.positions) if (!Number.isFinite(v)) bad++;
   let oob = 0; for (const k of m.indices) if (k < 0 || k >= nV) oob++;
   T('mesh numbers', bad === 0 && oob === 0 && m.indices.length % 3 === 0 && m.indices.length / 3 === m.stats.tris, `${nV} vertices, ${m.stats.tris} triangles (surface ${m.stats.surfaceTris}, kerb ${m.stats.kerbTris}, marks ${m.stats.markTris}, island ${m.stats.islandTris}), ${Date.now() - t0} ms, ${bad} bad numbers, ${oob} bad indices`);
-  T('mesh has every part', m.stats.surfaceTris > 0 && m.stats.kerbTris > 0 && (pad.markings.length === 0 || m.stats.markTris > 0) && (pad.ring ? m.stats.islandTris > 0 : true), `surface, kerbs${pad.markings.length ? ', marks' : ''}${pad.ring ? ', island' : ''} present`);
+  T('mesh has every part', m.stats.surfaceTris > 0 && (isU ? m.stats.kerbTris === 0 && m.stats.islandTris > 0 : m.stats.kerbTris > 0) && (pad.markings.length === 0 || m.stats.markTris > 0) && (pad.ring ? m.stats.islandTris > 0 : true), `surface, kerbs${pad.markings.length ? ', marks' : ''}${pad.ring ? ', island' : ''} present`);
   if (pad.ring) {
     // A-5c: every leg of a roundabout has a give-way line and a zebra; the line lies on the pad, outside the ring, the zebra is one car length behind it
     const stops = pad.markings.filter((q: any) => q.kind === 'stop'), zebras = pad.markings.filter((q: any) => q.kind === 'zebra');
@@ -87,7 +90,7 @@ for (let i = 0; i < terr.count; i++) {
     if (noRoadHere && !roadHere) { nNoRoad++; maxNoRoad = Math.max(maxNoRoad, Math.abs(d)); }
     if (inCorr) { nIn++; minIn = Math.min(minIn, d); maxIn = Math.max(maxIn, d); } else { nOff++; maxOff = Math.max(maxOff, Math.abs(d)); }
   }
-  T('asphalt lies on the carved terrain (off the corridors)', nOff >= 10 && maxOff < 0.005, `${nOff} asphalt vertices: biggest gap to terrain + ${AUTO_LIFT} m = ${maxOff.toFixed(4)} m (limit 0.005)`);
+  T('asphalt lies on the carved terrain (off the corridors)', (nOff >= 10 || (nOff < 10 && nIn > 0)) && maxOff < 0.005 /* STEP 2c: a small pad that lies completely in its leg corridors has nothing off the corridors to test: not a failure */, `${nOff} asphalt vertices: biggest gap to terrain + ${AUTO_LIFT} m = ${maxOff.toFixed(4)} m (limit 0.005)`);
   T('asphalt never below the terrain, follows the old ribbon in the corridors', nIn === 0 || (minIn > -0.005 && maxIn < 0.18), `${nIn} vertices in the leg corridors: from ${minIn.toFixed(3)} to +${maxIn.toFixed(3)} m above terrain + ${AUTO_LIFT} m (limit -0.005 .. +0.18 = 0.15 step limit + 0.03 for the flat old ribbon on the tilted pad plane)`);
   T('no ribbon-following where a road stops short of the junction', maxNoRoad < 0.005, `${nNoRoad} asphalt vertices on road-less stretches of a leg: biggest gap to terrain + ${AUTO_LIFT} m = ${maxNoRoad.toFixed(4)} m (limit 0.005)`);
   // ---- pad meets every road end
@@ -97,23 +100,24 @@ for (let i = 0; i < terr.count; i++) {
     T(`leg ${l.name} end level`, Math.abs(lv - l.endY) < 0.02 && Math.abs(tmp.h - l.endY) < 0.15, `pad level ${f2(lv)} m, road ${f2(l.endY)} m, terrain ${f2(tmp.h)} m (step ${f2(lv - l.endY)} m)`);
   }
   // ---- terrain continuity across the skirt: no step above 0.5 m between points 0.5 m apart, along 4 rays from the centre outwards
-  let maxStep = 0, maxStep0 = 0;
+  let maxStep = 0, maxStep0 = 0, stepAt = '';
   for (let a = 0; a < 16; a++) {
     const ang = (a / 16) * 2 * Math.PI;
     let prev: number | null = null, prev0: number | null = null;
     for (let r = 0; r < 70; r += 0.5) {
       const x = pad.x + r * Math.cos(ang), z = pad.z + r * Math.sin(ang);
       g1.sample(x, z, tmp);
-      if (prev !== null) maxStep = Math.max(maxStep, Math.abs(tmp.h - prev));
+      if (prev !== null && Math.abs(tmp.h - prev) > maxStep) { maxStep = Math.abs(tmp.h - prev); stepAt = `ray ${a} r ${r.toFixed(1)} m (h ${prev.toFixed(2)} -> ${tmp.h.toFixed(2)}, ray angle ${((a / 16) * 360).toFixed(0)} deg)`; }
       prev = tmp.h;
       g0.sample(x, z, tmp);
       if (prev0 !== null) maxStep0 = Math.max(maxStep0, Math.abs(tmp.h - prev0));
       prev0 = tmp.h;
     }
   }
-  T('terrain skirt is smooth', maxStep < 0.5 || maxStep <= maxStep0 + 0.05, `biggest height step between points 0.5 m apart on 16 rays 0..70 m: ${f2(maxStep)} m with the pad, ${f2(maxStep0)} m without it (a step that is also there without the pad is old terrain, not the skirt)`);
+  T('terrain skirt is smooth', maxStep < 0.5 || maxStep <= maxStep0 + 0.05, `at ${stepAt}: biggest height step between points 0.5 m apart on 16 rays 0..70 m: ${f2(maxStep)} m with the pad, ${f2(maxStep0)} m without it (a step that is also there without the pad is old terrain, not the skirt)`);
   // ---- flag OFF vs ON: the terrain changes only near the pad
-  const R = Math.hypot(...pad.outline.map((q) => Math.hypot(q[0] - pad.x, q[1] - pad.z)).slice(0, 0).concat([0, 0])) + Math.max(...pad.outline.map((q) => Math.hypot(q[0] - pad.x, q[1] - pad.z))) + terr.emb;
+  let R = Math.hypot(...pad.outline.map((q) => Math.hypot(q[0] - pad.x, q[1] - pad.z)).slice(0, 0).concat([0, 0])) + Math.max(...pad.outline.map((q) => Math.hypot(q[0] - pad.x, q[1] - pad.z))) + terr.emb;
+  { const cv = terr.cover()[i]; if (cv) R = Math.max(R, Math.hypot(cv[0] - pad.x, cv[1] - pad.z) + cv[2]); } // STEP 4b-2: a pad on a slope has its own, longer skirt
   let farChanged = 0, nearChanged = 0, far = 0;
   for (let k = 0; k < 4000; k++) {
     const ang = Math.random() * 2 * Math.PI, rr = Math.random() * (R + 150);

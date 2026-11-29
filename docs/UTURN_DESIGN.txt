@@ -1,0 +1,21 @@
+U-TURN DESIGN 4a / 4b-1: 15 units (= 30 U-turns, one per direction) on 17 eligible R4 roads (28.9 km)
+blocked candidate stations by reason: {"grade over 4 %":987,"not straight":940,"road elevated over 3 m":178,"junction within 100 m":1140,"junction in the 110 m reach":437}
+coverage: 0.52 units per km; 8 eligible roads got none
+nose to hollow end: 9.6 m; island horn to horn 30.0 m; unit length 124.7 m (full width to +-27.4 m); road edge moves out 2.15 m each side
+NOT RUN: swept path of the start of the turn, ZONE (kerbed footpath) R4 stretches (ASSUMED all OPEN), the drawing in the game (step 4b-2), the AI turning (4c)
+
+UT001 R4-1 s=211 (-2724, -4333)
+UT002 R4-1 s=1268 (-1688, -4497)
+UT003 R4-6 s=237 (-2759, 958)
+UT004 R4-6 s=736 (-3224, 1109)
+UT005 R4-18 s=200 (-1902, 3665)
+UT006 R4-12 s=664 (743, -463)
+UT007 R4-12 s=1420 (1104, -1005)
+UT008 R4-19 s=916 (-826, 4084)
+UT009 R4-19 s=2358 (-1782, 4608)
+UT010 R4-20 s=1608 (-47, 1746)
+UT011 R4-21 s=1132 (3906, 2712)
+UT012 R4-21 s=1714 (3334, 2814)
+UT013 R4-21 s=2477 (2574, 2745)
+UT014 R4-23 s=321 (2409, -3442)
+UT015 R4-24 s=1852 (3516, -3834)

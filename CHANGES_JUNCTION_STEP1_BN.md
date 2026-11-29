@@ -1,0 +1,108 @@
+# JUNCTION STEP 1: median-wala T + shob passing junction auto (2026-11-27)
+
+## Ki change holo
+1. src/roads/JunctionAuto.ts: divided road (median) er T ekhon build hoy. Pad poore width (median + duto carriageway) dhake. Divided roundabout ekhono alada (STEP 3), tai FAIL thake.
+2. src/roads/PadIndex.ts: auto pad ke junction hishebe dhore. Median, crossing, footpath auto pad er age e shesh hoy. Auto pad OFF thakle kichu bodlay na.
+3. src/core/Config.ts + src/roads/RoadNetwork.ts: notun flag `autoJunction.all` (default true). Registry er shob T / roundabout jeguli PASS kore segula auto build hoy. Ager hand-pick `ids` list stale hoye giyechhilo (15 er moddhe shudhu 2 ta build hocchilo). false korle ager ids list e fire jay.
+4. scripts/reg.mjs: ".hk" import resolve bug fix (headless script gula cholchilo na).
+5. scripts/junction-auto-graph-check.ts: hard-coded 11 / ids.length check `all` mode e thik kora.
+
+## Result (headless, pilot sweep)
+- T pass: 11 theke 22. Roundabout pass: 4 (same). Auto pad build: 2 theke 26 (22 T + 4 roundabout).
+- Road data hash PASS (kono road point nore nai).
+
+## Check
+- junction-auto-graph-check: 11 PASS, 3 FAIL. 1 ta (hard-coded 11) thik korechi, abar chalai nai. Baki 2 ta FAIL: 2 ta approach e car pad e pass kore na (2628/2640), route jump 10.34 m (limit 8), height step 1.75 m (limit 1.5). Kon pad, ta ekhono ber kori nai (STEP 7 e AI nie kaj hobe).
+- tsc: shudhu 4 ta changed file e error 0. Full tsc / npm run build / game e dekha NOT RUN (node_modules nai, network off).
+
+## STEP 2 shuru (2026-11-27): uchu road er junction alada
+- src/roads/JunctionAuto.ts: notun check `A0 elevated road (later step)`. Road natural ground er 3 m er beshi uchute thakle (AUTO.maxHighAbove) junction build hoy na, alada step e hobe.
+- 102 T er moddhe 20 ta uchu (bridge kachhe ba 3 m+ uchu). Baki 82 ta normal: 22 PASS, 60 FAIL. PASS 22 ager moto, kichu bodlay nai.
+- 60 FAIL er karon (normal): cut/fill 17, pad tilt 20, road sidha na 17, pani 7, corner angle 4, pashe junction ba onno.
+
+## STEP 2b-1 (2026-11-27): side slope + 4 % cross fall
+- src/roads/JunctionAutoTerrain.ts: skirt ekhon pad onujayi (kom 10 m, cut/fill er 2 gun, beshi 40 m), mane side slope 1:2. Ager mto sob pad e fixed 10 m dewal chilo na. RoadNetwork.ts: autoOut.emb diye road edge distance thik.
+- src/roads/JunctionAuto.ts: maxCut 3 -> 5 m, maxCrossFall 3 -> 4 % (pahari jomi). Along-grade 6 % ager moto.
+- Result (sweep): T PASS 22 -> 26, roundabout PASS 4 -> 5. Road data hash PASS (road point nore nai).
+- Ekhono FAIL T 76 (11 ta uchu road alada): pad tilt 27, road sidha na 20, cut/fill 20, pashe junction 12, bridge 11, pani 8, Y shape 9.
+- tsc: changed file e error 0. Game e dekha, full build NOT RUN.
+
+## STEP 2b-2 (2026-11-27): quality gate, ar deny list
+- Mesh check (junction-auto-mesh-check) e dekha gelo: 9 ta pad (Step 1 er median T + boro R6/R4 divided road) e asphalt road er theke 0.2 theke 0.76 m uchu ba mesh boro (JN020: 23750 triangle). Karon banked / chaura road e flat pad. Eta ami ship korbo na.
+- Traffic check e 4 ta pad e car miss ba jump 10 m ba height step 1.75 m (JN062, JN063, JN068, JN091).
+- Config.roads.autoJunction.deny: ei 13 ta junction er leg-name key (stable, JN number na). makeAutoPads ei gula skip kore, autoInfo e karon likhe.
+- maxStraightDev 1.2 try korechilam (JN065, JN067 mesh seam FAIL), tai 0.5 e ferot.
+- Check script gula `all` mode e thik, graph-check e per-pad "!!" offender print, mesh-check count text thik.
+- RESULT: auto pad build 18 ta (shob geometry + mesh + traffic check PASS). graph-check 14 PASS 0 FAIL, mesh-check 0 FAIL, road data hash identical (road point nore nai).
+- tsc: changed file e error 0. Full build ar game e dekha NOT RUN.
+- Baki: T 76 FAIL (11 uchu alada), 13 denied. Next: pad ke banking follow koranor step (denied pad unlock), Y shape, neighbour, 2-leg joint.
+
+## STEP 2c (2026-11-27): pad road er ribbon follow kore
+- Karon: pad er neecher jomi (terrain carve) flat plane e chilo, kintu asphalt mesh road er ribbon follow kore uchute thakto. Dhal / banked / chaura road e ei gap 0.2 theke 0.76 m hoto.
+- Fix: src/roads/JunctionAutoTerrain.ts `level()` e leg corridor er bhetor jomi ribbon er height follow kore (plane er cheye ribbon uchu hole). Mesh er rule-er soman, tai gap 0.
+- Result: ager 13 denied er moddhe 8 ta mesh check PASS korlo, deny list theke gelo. Baki deny 6 ta: JN020 (mesh 23750 triangle, limit 20000) + 5 ta traffic route jump ~10 m (JN062, JN063, JN068, JN070, JN091, JN094). Key Config.roads.autoJunction.deny e, AI step e thik hobe.
+- mesh-check: ekta test "off the corridors 10 vertex" chhoto pad e vacuous chilo, ekhon chhoto pad (shob ta corridor e) FAIL na.
+- RESULT: auto pad 24 ta (T + roundabout), graph-check 14 PASS 0 FAIL, mesh-check 0 FAIL, road data hash identical, sweep T PASS 26.
+- tsc: changed file e error 0. Full build ar game e dekha NOT RUN.
+
+## STEP 3a (2026-11-27): T junction e minor road prosto (flare)
+- src/roads/JunctionAuto.ts: T pad er minor approach junction er dike duto side e prosto hoy (flare): L road +1.5 m, R2 / S / C / X +2.0 m, R4 / R6 +3.0 m per side. Taper 1:8, tai 12 theke 24 m lomba (AUTO.flareTaper). Kerb radius arc ager moto, flare er por thake.
+- Flare dile pad lomba hoy, tai kono check FAIL korle ager flare-chhara T ferot dey (buildAutoJunction wrapper). AUTO.flare = 0 dile flare bondho.
+- PadResult e notun field: flared, flareW, flareLen.
+- Result: pass kora 27 T er moddhe 25 ta flared. mesh-check 0 FAIL (25 pad), graph-check 14 PASS 0 FAIL, road data hash identical. T PASS 26 -> 27 (JN134 notun).
+- Picture: junction_flare_plan.png (4 ta pad, plan view).
+- Ekhono kori nai (Step 3b): through road e right-turn pocket + taper (divided / R4 / R6), lane marking. tsc changed file e error 0. Full build, game e dekha NOT RUN.
+
+## STEP 3b (2026-11-27): lane marking (centre line)
+- src/roads/JunctionAuto.ts: Marking e notun kind 'centre' (dashed?). T pad e through road er upor dashed centre line (3 m dash, 6 m gap) duto trim end er majhe, ar minor road e trim end theke stop line porjonto ekta solid line. R4/R6 ba divided (halfW 10 m+) road e centre line nai, karon median zone-i pad.
+- src/roads/JunctionAutoMesh.ts: 'centre' marking draw kore (0.15 m choura strip, pad er upor).
+- Picture: junction_flare_plan.png (4 pad, flare + centre line).
+- Right-turn pocket (through road e extra lane) ekhono NOT done: pass kora T er moddhe through road R4/R6 shudhu JN146 e active, baki (JN020, JN068, JN070, JN094) deny list e (traffic / mesh), tai deny pad unlock hole pocket kora hobe.
+- Check: mesh-check 0 FAIL (25 pad), road data hash identical. tsc changed file e error 0. Game e dekha, full build NOT RUN.
+
+## STEP 4a (2026-11-27): U-turn design (DATA only, game bodlay nai), tomar sketch onujayi
+- Dekha gelo: purono U-turn system (UTurns.ts, MedianPlan.ts) ekhon 0 ta opening dey, karon tar section table notun kono road er shathe mile na. HANDOFF_ROAD_DESIGN.md e median / U-turn view remove kora ache.
+- scripts/uturn-design.ts (DRY, shudhu data). Shudhu R4 divided arterial (half width 11.5, median 4.0 m). M6 / M8 motorway e U-turn nai (handoff 3.1: fully controlled).
+- UNIT = 2 ta U-turn (ek direction e ekta): bam dik theke asha gari bam U e, dan dik theke asha gari dan U e. Left-hand traffic, ডান দিকে (median er dike) ghore.
+- Dui U-turn er majher median-i SHUDHU chowra (8.3 m, half 4.15), tar dui matha ULTA U (hollow): turning centre er chardike R 7.6 m circle. Baki shob median 4.0 m constant, matha e chhoto gol nose (R 2.0 m).
+- Rasta er edge duto pash e 2.15 m bahire soray (carriageway 8.3 m dure). Taper 35 m (1:16) dui dike. Median chhoto thaka jaygay je fanka, shetay sada hatching paint. Ditch 2.15 m bahire (clear zone 4.5 m er bhetor).
+- Numbers: turning centre +-21.37, island horn +-15.0, thin nose tip +-23.37, full width +-27.37, unit 124.7 m lomba, nose theke hollow end 9.6 m.
+- Gari: AASHTO P (outer wheel R 7.3, centre path R 6.4, inner R 4.2). Bus ar truck ghorbe na.
+- Siting: unit er majhe 500..800 m (min 300), junction theke 100 m, dui dike 110 m junction-chhara, sidha (10 degree), grade 4% er kom, uchu na (3 m er kom).
+- Check PASS: car path opposite inner lane er majhe shesh (error 0.00 m), hollow clearance 0.30 m, horn circle e ache, nose swept half circle er baire, taper 1:16, spacing min 499 m, junction min 152 m, bend max 8.7 deg, grade max 3.8 %, elevation max 2.9 m.
+- Result: 15 unit (30 U-turn), 28.9 km R4 e 0.52 per km. 8 ta R4 road e kono jaygay nai (junction beshi, grade, bend).
+- Output: docs/UTURN_DESIGN.txt, docs/uturn_design.json (unit numbers + position + frame), picture uturn_unit_final.png (R4 er asol width diye).
+- Ager picture gula (sketch v1 theke v4) e carriageway 2 m beshi chowra aka hoyechhilo (11.5 bhul). Design number gula lane centre diye, tai thik. Final picture e thik width.
+- NOT RUN: turn shuru howar age gari er body ghura, ZONE (kerb + footpath) R4 alada kora hoy nai (ASSUMED shob OPEN), game e dekha (median ribbon ekhono nai).
+
+## STEP 4b-1 (2026-11-27): U-turn unit ke pure module banalam (game e ekhono aka hoy nai)
+- Dekha gelo: game e rasta ekta ribbon (RoadMesh), median shudhu shader er rong (flush concrete), kono jyamiti na. Tai gap / chowra island / rasta chowra kora ribbon e hobe na; junction pad er moto alada mesh lagbe (4b-2).
+- Notun src/roads/UTurnUnits.ts (three.js chhara): UT constants, utShift(), utFrame(), utEligible(), siteUnits() (siting), unitGeometry() (footprint, thin median, wide island hollow ends, hatching, car path). Kono road point bodlay na.
+- scripts/uturn-design.ts ekhon ei module e chole (ek source). Result ager moto: 15 unit (30 U-turn).
+- Notun geometry check (15 unit): polygon nijer shathe katbe na, island / thin median / hatching footprint er bhetor, island ar thin median overlap kore na, footprint area (sidha rasta er shathe) 0.0 % difference.
+- Check e dhora porlo 2 ta bug: thin median nose er cap ulta dike chhilo, ar footprint er dan matha 2.2 m chhoto (sampling er shesh bindu bad). Dui ta-i thik kora hoyechhe.
+- NOT RUN: game e aka (4b-2: ribbon trim + terrain carve + mesh), AI U-turn (4c), full tsc / build (changed file e tsc error 0).
+
+## STEP 4b-2 (2026-11-27): U-turn unit game e (auto pad hishebe)
+- Unit ekhon type 'uturn' PadResult: ek-i auto pad system e jay (terrain carve, ribbon trim, mesh). Road point nore na.
+- src/roads/UTurnUnits.ts: unitPad(): 2 leg (rasta dui dike), footprint outline, islands (chowra median + chhoto median, flush concrete), markings (sada outer edge line, holud median-pash line (gap e bhanga), sada dashed lane line, hatching bar), cut/fill.
+- src/roads/JunctionAuto.ts: PadResult.type 'uturn', islands; Marking kind 'line' (width, color).
+- src/roads/JunctionAutoMesh.ts: unit er surface grid (7 ta across, 600 triangle, ager 100 000+ hoto), island longest-edge bisection (flush +0.012 m), 'line' marking (sada / holud), unit e kerb wall nai.
+- src/roads/JunctionAutoTerrain.ts: unit er mati level = road er asol height (rasta bhor), cross e flat; tai skirt e step nai (ager version e plane lowered chilo, 0.7 m step dilo).
+- src/roads/RoadNetwork.ts: makeAutoPads er shesh e Config.roads.uturnUnit.enabled hole siteUnits() + unitPad(). autoInfo e UT001... likha.
+- src/traffic/RoadGraph.ts: 'uturn' pad traffic er junction na (station nai, arm nai).
+- src/core/Config.ts: roads.uturnUnit.enabled = true (autoJunction.enabled lagbe). false dile unit nai.
+- Scripts: mesh-check ar graph-check unit bujhe (registry junction na, kerb nai, traffic arm 0).
+- RESULT (headless): 40 pad (25 junction + 15 unit). mesh-check ALL PASS (road data hash identical, terrain far theke same, skirt smooth). graph-check 29 PASS 0 FAIL (unit 15 ta traffic junction na).
+- Picture uturn_game_mesh_topview.png: UT003 er asol mesh upor theke (asphalt, chowra median hollow matha, hatching, rekha).
+- Bug dhora poreche: skirt level e 0.7 m step (plane lowered), mesh 123 912 triangle (uniform split), far-terrain check er radius (skirt 10 m dhora), 'uturn' er pad number graph e.
+- NOT RUN: asol game e dekha (browser), full npm run build, AI U-turn (4c: gari ekhono ghore na), kerb + footpath wala R4 (ASSUMED shob open).
+
+## SHOB BODLANO FILE (ei zip e 15 ta, 277evcity.zip er upor boshao)
+src/core/Config.ts, src/roads/JunctionAuto.ts, src/roads/JunctionAutoMesh.ts, src/roads/JunctionAutoTerrain.ts, src/roads/PadIndex.ts, src/roads/RoadNetwork.ts, src/roads/UTurnUnits.ts (notun), src/traffic/RoadGraph.ts,
+scripts/reg.mjs, scripts/junction-auto-graph-check.ts, scripts/junction-auto-mesh-check.ts, scripts/uturn-design.ts (notun), docs/UTURN_DESIGN.txt (notun), docs/uturn_design.json (notun), CHANGES_JUNCTION_STEP1_BN.md (notun)
+Switch: Config.roads.autoJunction.{enabled, all, deny}, Config.roads.uturnUnit.enabled, AUTO.flare (JunctionAuto.ts). Result: auto pad 2 theke 40 (25 junction + 15 U-turn unit).
+
+## MERGE (2026-11-29): evcity.zip e boshano holo
+- Shob 15 file evcity.zip er upor boshano. Boshanor age compare: game er 5 ta file (Config, RoadGraph, PadIndex, RoadNetwork, reg.mjs) ar baki 3 ta src file e shudhu junction chat er nijer line bodlecche, onno kono change harano hoy nai.
+- Check: tsc --noEmit 0 error (full), vite build OK, mesh-check ALL PASS, graph-check ALL PASS, uturn-design ALL PASS. Game browser e dekha NOT RUN.

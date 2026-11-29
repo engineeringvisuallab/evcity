@@ -6,7 +6,7 @@ import type { AutoPadTerrain } from './JunctionAutoTerrain';
 
 export interface AutoMeshData { positions: number[]; colors: number[]; indices: number[]; stats: { verts: number; tris: number; surfaceTris: number; kerbTris: number; markTris: number; islandTris: number } }
 
-const ASPHALT = [0.16, 0.16, 0.17], KERB = [0.66, 0.66, 0.63], WHITE = [0.92, 0.92, 0.9], GRASS = [0.30, 0.45, 0.22], CONCRETE = [0.55, 0.55, 0.52];
+const ASPHALT = [0.16, 0.16, 0.17], KERB = [0.66, 0.66, 0.63], WHITE = [0.92, 0.92, 0.9], GRASS = [0.30, 0.45, 0.22], CONCRETE = [0.55, 0.55, 0.52], YELLOW = [0.92, 0.75, 0.12];
 /** The ribbon is lifted 0.08 m (LOD 0, RoadMesh LIFT) or 0.025 m (physics LOD): the pad lies above both. */
 export const AUTO_LIFT = 0.09;
 const MARK = 0.02, KERB_H = 0.12, ISLAND_H = 0.14, MAXEDGE = 4;
@@ -90,7 +90,18 @@ export function buildAutoPadMesh(padNo: number, terr: AutoPadTerrain): AutoMeshD
 
   // ---- 1. surface: ear clip the outline, then split every triangle uniformly until no edge is longer than MAXEDGE
   const outline = pad.outline.filter((p, i, a) => { const q = a[(i + a.length - 1) % a.length]; return Math.hypot(p[0] - q[0], p[1] - q[1]) > 1e-6; });
-  const base = triangulate(outline);
+  if (pad.type === 'uturn') {
+    // STEP 4b-2: the footprint of a unit is a long band: left edge (first half of the outline) and right edge (second half, reversed). A grid of quads, 7 across, no ear clipping (the uniform split would give 100 000 triangles).
+    const half = pad.outline.length / 2, left = pad.outline.slice(0, half), right = pad.outline.slice(half).reverse();
+    const M = Math.max(2, Math.ceil(Math.hypot(left[0][0] - right[0][0], left[0][1] - right[0][1]) / 4));
+    const lp = (a: V2, b: V2, t: number): V2 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    const sv = (p: V2): number => vert(p[0], p[1], surfY(p[0], p[1]), ASPHALT);
+    for (let k = 0; k < half - 1; k++) for (let j = 0; j < M; j++) {
+      const A = lp(left[k], right[k], j / M), B = lp(left[k + 1], right[k + 1], j / M), C = lp(left[k + 1], right[k + 1], (j + 1) / M), D = lp(left[k], right[k], (j + 1) / M);
+      tri(sv(A), sv(B), sv(C), 'surface'); tri(sv(A), sv(C), sv(D), 'surface');
+    }
+  }
+  const base = pad.type === 'uturn' ? [] : triangulate(outline);
   let longest = 0;
   for (const t of base) for (let e = 0; e < 3; e++) { const a = outline[t[e]], b = outline[t[(e + 1) % 3]]; longest = Math.max(longest, Math.hypot(a[0] - b[0], a[1] - b[1])); }
   const levels = Math.max(0, Math.ceil(Math.log2(longest / MAXEDGE)));
@@ -105,6 +116,7 @@ export function buildAutoPadMesh(padNo: number, terr: AutoPadTerrain): AutoMeshD
   const isEnd = (a: V2, b: V2): boolean => pad.legs.some((l: LegGeom) => Math.abs(dot(sub(a, l.q), l.u) - l.trim) < 0.02 && Math.abs(dot(sub(b, l.q), l.u) - l.trim) < 0.02);
   for (let i = 0; i < outline.length; i++) {
     const a = outline[i], b = outline[(i + 1) % outline.length];
+    if (pad.type === 'uturn') continue; // STEP 4b-2: the unit's edge is the road edge, no kerb wall (the road goes on beyond it)
     if (isEnd(a, b)) continue;
     const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
     const m = Math.max(1, Math.ceil(L / 2));
@@ -114,6 +126,23 @@ export function buildAutoPadMesh(padNo: number, terr: AutoPadTerrain): AutoMeshD
       const v0 = vert(p[0], p[1], yp, KERB), v1 = vert(q[0], q[1], yq, KERB), v2 = vert(q[0], q[1], yq + KERB_H, KERB), v3 = vert(p[0], p[1], yp + KERB_H, KERB);
       tri(v0, v1, v2, 'kerb'); tri(v0, v2, v3, 'kerb');
     }
+  }
+
+  // ---- 2b. STEP 4b-2: flush concrete islands (a U-turn unit): the polygon lies ISL_LIFT over the asphalt, no wall, subdivided like the surface so it follows the road
+  for (const poly of pad.islands ?? []) {
+    const pl = poly.filter((p, i, a) => { const q = a[(i + a.length - 1) % a.length]; return Math.hypot(p[0] - q[0], p[1] - q[1]) > 1e-6; });
+    const bs = triangulate(pl);
+    let lg = 0;
+    for (const t of bs) for (let e = 0; e < 3; e++) { const a = pl[t[e]], b = pl[t[(e + 1) % 3]]; lg = Math.max(lg, Math.hypot(a[0] - b[0], a[1] - b[1])); }
+    void lg;
+    // longest-edge bisection: a triangle is split only while ITS OWN longest edge is over MAXEDGE (a long thin island stays a few hundred triangles)
+    const em = (a: V2, b: V2, c: V2): void => {
+      const eab = Math.hypot(a[0] - b[0], a[1] - b[1]), ebc = Math.hypot(b[0] - c[0], b[1] - c[1]), eca = Math.hypot(c[0] - a[0], c[1] - a[1]);
+      const m = Math.max(eab, ebc, eca);
+      if (m <= MAXEDGE) { tri(vert(a[0], a[1], surfY(a[0], a[1]) + 0.012, CONCRETE), vert(b[0], b[1], surfY(b[0], b[1]) + 0.012, CONCRETE), vert(c[0], c[1], surfY(c[0], c[1]) + 0.012, CONCRETE), 'island'); return; }
+      if (m === eab) { const d: V2 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; em(a, d, c); em(d, b, c); } else if (m === ebc) { const d: V2 = [(b[0] + c[0]) / 2, (b[1] + c[1]) / 2]; em(a, b, d); em(a, d, c); } else { const d: V2 = [(c[0] + a[0]) / 2, (c[1] + a[1]) / 2]; em(a, b, d); em(d, b, c); }
+    };
+    for (const t of bs) em(pl[t[0]], pl[t[1]], pl[t[2]]);
   }
 
   // ---- 3. roundabout island: raised disc + kerb ring
@@ -136,20 +165,28 @@ export function buildAutoPadMesh(padNo: number, terr: AutoPadTerrain): AutoMeshD
   }
 
   // ---- 4. markings: a strip of width w along a -> b, lying on the pad (or on the ribbon beyond the trim end)
-  const strip = (a: V2, b: V2, w: number): void => {
+  const strip = (a: V2, b: V2, w: number, col: ReadonlyArray<number> = WHITE): void => {
     const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 1e-3) return;
     const nx = (-(b[1] - a[1]) / L) * (w / 2), nz = ((b[0] - a[0]) / L) * (w / 2);
     const m = Math.max(1, Math.ceil(L / 2));
     for (let k = 0; k < m; k++) {
       const p: V2 = [a[0] + ((b[0] - a[0]) * k) / m, a[1] + ((b[1] - a[1]) * k) / m], q: V2 = [a[0] + ((b[0] - a[0]) * (k + 1)) / m, a[1] + ((b[1] - a[1]) * (k + 1)) / m];
       const y = (x: number, z: number): number => surfY(x, z) + MARK;
-      const v0 = vert(p[0] + nx, p[1] + nz, y(p[0] + nx, p[1] + nz), WHITE), v1 = vert(q[0] + nx, q[1] + nz, y(q[0] + nx, q[1] + nz), WHITE);
-      const v2 = vert(q[0] - nx, q[1] - nz, y(q[0] - nx, q[1] - nz), WHITE), v3 = vert(p[0] - nx, p[1] - nz, y(p[0] - nx, p[1] - nz), WHITE);
+      const v0 = vert(p[0] + nx, p[1] + nz, y(p[0] + nx, p[1] + nz), col), v1 = vert(q[0] + nx, q[1] + nz, y(q[0] + nx, q[1] + nz), col);
+      const v2 = vert(q[0] - nx, q[1] - nz, y(q[0] - nx, q[1] - nz), col), v3 = vert(p[0] - nx, p[1] - nz, y(p[0] - nx, p[1] - nz), col);
       tri(v0, v1, v2, 'mark'); tri(v0, v2, v3, 'mark');
     }
   };
   for (const m of pad.markings) {
     const leg = pad.legs[m.leg];
+    if (m.kind === 'line') { strip(m.p0, m.p1, m.width ?? 0.15, m.color === 'yellow' ? YELLOW : WHITE); continue; }
+    if (m.kind === 'centre') {
+      const L = Math.hypot(m.p1[0] - m.p0[0], m.p1[1] - m.p0[1]);
+      if (L < 1) continue;
+      if (!m.dashed) { strip(m.p0, m.p1, 0.15); continue; }
+      for (let s = 0; s < L; s += 9) { const e = Math.min(L, s + 3); strip(lerp(m.p0, m.p1, s / L), lerp(m.p0, m.p1, e / L), 0.15); }
+      continue;
+    }
     if (m.kind === 'stop') {
       // a T has a solid stop line, a roundabout entry a give-way line of dashes (same data, dashes on a ring)
       const dash = !!pad.ring;

@@ -23,11 +23,14 @@ export const AUTO = {
   rb1: { icd: 30, circW: 5.5, entryR: 15, exitR: 20 },
   rb2: { icd: 50, circW: 9, entryR: 20, exitR: 30 },
   /** Limits (my choice). */
-  maxCrossFall: 0.03, // pad plane tilt across the through road (1 : 33)
+  maxCrossFall: 0.04, // pad plane tilt across the through road (STEP 2: 4 % in hilly ground, was 3 %)
   maxPadGrade: 0.06, // pad plane tilt along the main direction
   maxStep: 0.15, // plane vs a road centre point at the trim end (m), a roundabout least-squares residual
-  maxCut: 3, // cut / fill across the pad (m), the 21.48 roundabout limit
-  maxStraightDev: 0.5, // road centreline vs its straight leg axis inside the pad reach (m)
+  flare: 1 as number, // STEP 3: 1 = the minor approach of a T is widened (flare) inside the pad; 0 = no flare. A flared pad that FAILs a check is rebuilt without the flare.
+  flareTaper: 8, // taper 1 : 8 (low speed minor road mouth): the flare of w m per side is w * 8 m long, outside the corner arc
+  maxCut: 5, // cut / fill across the pad (m); STEP 2: was 3 m, now 5 m because the skirt grows with the cut (side slope 1 : 2, JunctionAutoTerrain)
+  maxStraightDev: 0.5, // road centreline vs its straight leg axis inside the pad reach (m). STEP 2b-2 tried 1.2 m: the mesh seam check FAILed (JN065, JN067), so 0.5 m stays
+  maxHighAbove: 3, // STEP 2: road level above the natural ground at the junction (m); higher = elevated junction, handled in a separate step
   bridgeReach: 120, // a bridge point within this distance of the junction (m)
   minNeighbour: 105, // another junction closer than this (m)
   stopLineBeyondKerb: 1.5, // stop line distance behind the through-road kerb (m)
@@ -90,13 +93,13 @@ export interface Fillet {
   phi?: number;
 }
 
-export interface Marking { kind: 'stop' | 'zebra'; leg: number; p0: V2; p1: V2; /** zebra: band depth (m) along the leg */ depth?: number }
+export interface Marking { kind: 'stop' | 'zebra' | 'centre' | 'line'; /** line: width (m) and colour of a straight strip p0 -> p1 */ width?: number; color?: 'white' | 'yellow'; leg: number; p0: V2; p1: V2; /** zebra: band depth (m) along the leg */ depth?: number; /** centre: true = dashed (the through road across the junction), false = one solid line (the minor road up to its stop line) */ dashed?: boolean }
 
 export interface PadCheck { name: string; ok: boolean | null; text: string }
 
 export interface PadResult {
   id: string;
-  type: 'T' | 'roundabout';
+  type: 'T' | 'roundabout' | 'uturn';
   x: number;
   z: number;
   legs: LegGeom[];
@@ -115,6 +118,12 @@ export interface PadResult {
   cut: number;
   fill: number;
   waterSamples: number;
+  /** STEP 3: the minor approach is flared by flareW m per side over flareLen m (T only). */
+  flared?: boolean;
+  flareW?: number;
+  flareLen?: number;
+  /** STEP 4b-2: flush concrete islands drawn on the pad (the wide median and the thin median pieces of a U-turn unit). */
+  islands?: V2[][];
 }
 
 // ---------------------------------------------------------------- small vector helpers
@@ -274,7 +283,15 @@ function kerbRadius(major: JClass, minor: JClass): number {
   return AUTO.kerbLocalLocal;
 }
 
+/** STEP 3: the T with the flared minor approach; if that FAILs a check (the longer pad needs more straight road, flatter ground, no neighbour) the plain T of before is returned. */
 export function buildAutoJunction(inp: AutoInput): PadResult {
+  if (!AUTO.flare) return buildAutoCore(inp, false);
+  const f = buildAutoCore(inp, true);
+  if (f.pass || f.type !== 'T' || !f.flared) return f;
+  return buildAutoCore(inp, false);
+}
+
+function buildAutoCore(inp: AutoInput, flare: boolean): PadResult {
   const { node } = inp;
   const p: V2 = [node.x, node.z];
   const roadMap = new Map<number, RoadSpec>();
@@ -294,10 +311,14 @@ export function buildAutoJunction(inp: AutoInput): PadResult {
 
   // divided roads (median) are not handled by this version
   const divided = legs.filter((l) => roadMap.get(l.roadId)!.medianHalf > 0);
-  chk('A0 no median on a leg', divided.length === 0, divided.length ? `leg(s) ${divided.map((l) => l.name).join(', ')} have a median: needs the median-aware version (not in this pilot)` : 'no leg has a median');
-  if (divided.length || legs.length < 3) { result.pass = false; return result; }
+  // STEP 1 (user 2026-11-27, "junction gula valo vabe connect hoy nai"): a T on a divided road is built too. The pad outline already uses each leg's own half width (median + both carriageways),
+  // so the pad is one flat paved area over the whole width (cars can cross the median zone here, like a real median opening). The median itself must stop before the pad (see RoadNetwork.autoPadIndex).
+  // A divided roundabout stays a separate step (STEP 3): the ring does not fit the divided width yet.
+  const rbDivided = isRb && divided.length > 0;
+  chk('A0 median on a leg', !rbDivided, divided.length ? (rbDivided ? `leg(s) ${divided.map((l) => l.name).join(', ')} have a median: a divided roundabout is a separate step (not in this version)` : `leg(s) ${divided.map((l) => l.name).join(', ')} are divided: the T pad covers the full width, the median ends in a nose before the pad`) : 'no leg has a median');
+  if (legs.length < 3) { result.pass = false; return result; }
 
-  if (!isRb) buildT(result, raw, chk);
+  if (!isRb) buildT(result, raw, chk, flare);
   else buildRoundabout(result, raw, p, chk);
   if (!result.outline.length) { result.pass = false; return result; }
   result.area = polyArea(result.outline);
@@ -336,6 +357,9 @@ export function buildAutoJunction(inp: AutoInput): PadResult {
     }
     result.cut = cut; result.fill = fill; result.waterSamples = water;
     chk('A4 ground (cut / fill)', Math.max(cut, fill) <= AUTO.maxCut, `inside the pad: biggest fill ${fill.toFixed(2)} m, biggest cut ${cut.toFixed(2)} m (limit ${AUTO.maxCut} m) - NATURAL ground, the roads' own cut / fill is not counted`);
+    // STEP 2 (user 2026-11-27): junctions on roads that stand high above the ground are left for another step (they need their own design). Marked FAIL so they are never built here.
+    const gJ = inp.ground(p[0], p[1]).h;
+    chk('A0 elevated road (later step)', node.y - gJ <= AUTO.maxHighAbove, `road ${(node.y - gJ).toFixed(1)} m above the natural ground at the junction (limit ${AUTO.maxHighAbove} m; higher = separate design, not built here)`);
     chk('A4 water', water === 0, water ? `${water} water sample(s) inside the pad` : 'no water inside the pad');
   } else chk('A4 ground', null, 'no ground function given: NOT RUN');
 
@@ -370,7 +394,10 @@ function through(legs: LegGeom[]): { a: number; b: number; minor: number; nvec: 
 }
 
 // ---------------------------------------------------------------- T junction
-function buildT(res: PadResult, raw: RawLeg[], chk: (n: string, ok: boolean | null, t: string) => void): void {
+/** Extra half width (m) of the minor approach at the junction end, per side, by the class of the minor road. */
+const flareFor = (cls: string): number => (cls === 'L' ? 1.5 : cls === '2' || cls === 'S' || cls === 'C' || cls === 'X' ? 2.0 : cls === '4' || cls === '6' ? 3.0 : 0);
+
+function buildT(res: PadResult, raw: RawLeg[], chk: (n: string, ok: boolean | null, t: string) => void, flare = false): void {
   const legs = res.legs;
   const th = through(legs);
   if (!th) { chk('A3 T shape', false, 'three legs but no two of them run through (within 25 deg of a straight line): a Y junction, not a T (separate handling)'); return; }
@@ -378,7 +405,8 @@ function buildT(res: PadResult, raw: RawLeg[], chk: (n: string, ok: boolean | nu
   const R0 = kerbRadius(legs[a].cls, legs[minor].cls);
   res.kerbR = R0;
   // kerb lines: for leg i side sg (+1 = +n, -1 = -n): point Q + sg * hw * n, direction u
-  const kerbPt = (i: number, sg: number): V2 => add(legs[i].q, mul(legs[i].n, sg * legs[i].halfW));
+  const fw = flare ? flareFor(legs[minor].cls) : 0; // flare per side on the minor leg
+  const kerbPt = (i: number, sg: number): V2 => add(legs[i].q, mul(legs[i].n, sg * (legs[i].halfW + (i === minor ? fw : 0))));
   const fillets: Fillet[] = [];
   // the corners: between the minor leg and each through leg. Which side of the minor faces which through leg:
   const corner = (i: number, j: number): { f: Fillet; si: number; sj: number } | null => {
@@ -402,7 +430,9 @@ function buildT(res: PadResult, raw: RawLeg[], chk: (n: string, ok: boolean | nu
   if (!c1 || !c2) { chk('A3 T shape', false, 'kerb lines do not meet'); return; }
   fillets.push(c1.f, c2.f);
   // trims: the minor leg needs the bigger of its two tangent distances; the through legs their own tangent distance (+ 1 m margin so the arc does not touch the ribbon cut)
-  legs[minor].trim = Math.ceil(Math.max(c1.si, c2.si)) + 1;
+  const taperLen = fw > 0 ? Math.ceil(fw * AUTO.flareTaper) : 0; // the flare returns to the road width over this length behind the arc
+  legs[minor].trim = Math.ceil(Math.max(c1.si, c2.si)) + 1 + taperLen;
+  if (fw > 0) { res.flared = true; res.flareW = fw; res.flareLen = taperLen; }
   legs[a].trim = Math.ceil(c1.sj) + 1;
   legs[b].trim = Math.ceil(c2.sj) + 1;
   // outline: ring around the pad in a fixed order. Walk: minor kerb-end (side 1) -> arc to through leg a -> through leg a end -> across -> back (straight kerb on the far side, no fillet) -> through leg b end -> arc -> minor.
@@ -443,6 +473,11 @@ function buildT(res: PadResult, raw: RawLeg[], chk: (n: string, ok: boolean | nu
   res.markings.push({ kind: 'stop', leg: minor, p0: stop0, p1: stop1 });
   const zs0 = dTrim + AUTO.zebraGapBeyondTrim;
   res.markings.push({ kind: 'zebra', leg: minor, p0: add(m.q, add(mul(m.u, zs0), mul(m.n, m.halfW))), p1: add(m.q, add(mul(m.u, zs0), mul(m.n, -m.halfW))), depth: AUTO.zebraWidth });
+  // STEP 3b: centre lines so the pad does not look unfinished. The through road: a dashed line across the pad between the two trim ends (not on a divided road: its median zone is the pad).
+  // The minor road: one solid line from the trim end to just behind the stop line, so the lane line of the road continues over the flare.
+  const dividedLeg = (i: number): boolean => legs[i].halfW >= 10; // R4 / R6 / divided width: a median road has no single centre line over the pad
+  if (!dividedLeg(a) && !dividedLeg(b)) res.markings.push({ kind: 'centre', leg: a, p0: add(legs[a].q, mul(legs[a].u, legs[a].trim)), p1: add(legs[b].q, mul(legs[b].u, legs[b].trim)), dashed: true });
+  if (!dividedLeg(minor)) res.markings.push({ kind: 'centre', leg: minor, p0: add(m.q, mul(m.u, dTrim)), p1: add(m.q, mul(m.u, sStop + 0.4)), dashed: false });
   chk('A5 stop line / zebra', true, `stop line ${sStop.toFixed(1)} m from the junction axis (through kerb at ${sX.toFixed(1)} m + ${AUTO.stopLineBeyondKerb}); zebra ${AUTO.zebraWidth} m deep at ${zs0.toFixed(0)}..${(zs0 + AUTO.zebraWidth).toFixed(0)} m (beyond the flare, constant width)`);
 }
 

@@ -19,10 +19,27 @@ export function padIndex(roads: RoadNetwork): (x: number, z: number, margin: num
         else grid.set(k, [i]);
       }
   });
+  // STEP 1: the auto junction pads (Config.roads.autoJunction) count as junctions too: a divided road's median, the crossings and the footpaths stop before them.
+  // Circles [x, z, r] from AutoPadTerrain.cover(); empty while the auto pads are OFF, so nothing changes then.
+  const autoC: [number, number, number][] = roads.autoPads ? roads.autoPads.cover() : [];
+  const autoGrid = new Map<string, number[]>();
+  autoC.forEach((c, i) => {
+    const r = c[2] + 10;
+    for (let cx = Math.floor((c[0] - r) / cell); cx <= Math.floor((c[0] + r) / cell); cx++)
+      for (let cz = Math.floor((c[1] - r) / cell); cz <= Math.floor((c[1] + r) / cell); cz++) {
+        const k = key(cx, cz);
+        const l = autoGrid.get(k);
+        if (l) l.push(i);
+        else autoGrid.set(k, [i]);
+      }
+  });
   const j300 = j300Active(); // J9-c: the underpass box of the 300 ft junction counts as a junction (median, crossings, footpaths, roadside planting stop before it); OFF: nothing changes
   return (x, z, margin) => {
     if (j300 && j300InBox(x, z, margin)) return true;
-    const l = grid.get(key(Math.floor(x / cell), Math.floor(z / cell)));
+    const ak = key(Math.floor(x / cell), Math.floor(z / cell));
+    const al = autoGrid.get(ak);
+    if (al) for (const i of al) if (Math.hypot(x - autoC[i][0], z - autoC[i][1]) < autoC[i][2] + margin) return true;
+    const l = grid.get(ak);
     if (!l) return false;
     for (const i of l) if (Math.hypot(x - roads.pads[i].x, z - roads.pads[i].z) < roads.pads[i].rCore + margin) return true;
     return false;

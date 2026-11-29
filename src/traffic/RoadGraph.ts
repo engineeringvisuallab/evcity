@@ -161,6 +161,7 @@ export class RoadGraph {
     if (ap) {
       for (let k = 0; k < ap.count; k++) {
         const pad = ap.padAt(k);
+        if (pad.type === 'uturn') { this.autoArmsByPad.push([]); this.armsByPad.push([]); continue; } // STEP 4b-2: a U-turn unit is part of a road, not a junction: no station, no arms
         const arms: { roadId: number; s: number; leg: number }[] = [];
         // A-6 step 2: the auto T pads are junctions for the routing, with the pad number net.pads.length + k (roundabouts: an EMPTY arm list, no station, until A-6 step 3)
         const asJunction = Config.roads.autoJunction.traffic && pad.type === 'T';

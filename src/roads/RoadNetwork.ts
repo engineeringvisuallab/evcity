@@ -9,6 +9,8 @@ import { buildJunctionPads } from './Junctions';
 import { J1Terrain } from './junction/GroundJ1Terrain';
 import { buildAutoJunction, type PadResult } from './JunctionAuto';
 import { AutoPadTerrain } from './JunctionAutoTerrain';
+import { siteUnits, unitPad } from './UTurnUnits';
+import { hash2D, mulberry32 } from '../world/Seed';
 import { planLocalStreets } from './LocalRoads';
 import { CityPlan } from '../city/CityPlan';
 import { DIVIDED_SECTIONS, sectionFor } from './RoadSection';
@@ -161,7 +163,7 @@ export class RoadNetwork {
   readonly autoInfo: { id: string; built: boolean; why: string }[] = [];
   /** A-5c: ribbon segments removed because an auto pad covers them (0 with the flag OFF). */
   autoTrimmed = 0;
-  private autoOut = { w: 0, y: 0, inside: false };
+  private autoOut = { w: 0, y: 0, inside: false, emb: 10 };
   private autoCells = new Set<number>();
   private j1Out = { w: 0, y: 0 };
   private j1Cells = new Set<number>();
@@ -1553,14 +1555,24 @@ export class RoadNetwork {
       return { h: tmp.h, water: !Number.isNaN(tmp.water) };
     };
     const pads: PadResult[] = [];
-    for (const id of Config.roads.autoJunction.ids) {
+    // STEP 1: `all` = every T / roundabout of the fresh registry (a node that FAILs its checks is simply skipped, see autoInfo); otherwise the hand-picked ids
+    const wanted = Config.roads.autoJunction.all ? reg.nodes.filter((q) => q.type === 'T' || q.type === 'roundabout').map((q) => q.id) : Config.roads.autoJunction.ids;
+    const rById = new Map<number, { name: string }>(); for (const r of this.roads) rById.set(r.id, r);
+    const denyKey = (q: { legs: Array<{ roadId: number; name?: string }> }): string => q.legs.map((l) => l.name ?? rById.get(l.roadId)?.name ?? '?').sort().join('|');
+    for (const id of wanted) {
       const n = reg.nodes.find((q) => q.id === id);
+      if (n && Config.roads.autoJunction.deny.includes(denyKey(n as never))) { this.autoInfo.push({ id, built: false, why: 'denied: mesh check FAIL (banked / wide road), see Config autoJunction.deny' }); continue; }
       if (!n) { this.autoInfo.push({ id, built: false, why: 'not in the junction registry' }); continue; }
       if (n.type !== 'T' && n.type !== 'roundabout') { this.autoInfo.push({ id, built: false, why: `type ${n.type} is not handled` }); continue; }
       const res = buildAutoJunction({ node: n, roads: this.roads, others, ground });
       if (!res.pass) { this.autoInfo.push({ id, built: false, why: 'checks FAIL: ' + res.checks.filter((c) => c.ok === false).map((c) => c.name).join('; ') }); continue; }
       pads.push(res);
       this.autoInfo.push({ id, built: true, why: 'PASS' });
+    }
+    // STEP 4b-2: U-turn units on the R4 divided arterial (user's sketch, UTurnUnits.ts): pads of type 'uturn' in the same terrain / mesh system, no traffic station
+    if (Config.roads.uturnUnit.enabled) {
+      const sited = siteUnits({ roads: this.roads, seed: Config.world.seed, nodes: reg.nodes.map((n) => ({ x: n.x, z: n.z })), ground: (x, z) => ground(x, z).h, hash2D: (s, a) => hash2D(s, a, 0), rng: mulberry32 });
+      for (const u of sited.units) { const r = this.roads[u.roadId]; if (!r) continue; pads.push(unitPad(r, u, (x, z) => ground(x, z).h)); this.autoInfo.push({ id: u.id, built: true, why: `U-turn unit on ${u.road}` }); }
     }
     return pads.length ? new AutoPadTerrain(pads) : null;
   }
@@ -3993,7 +4005,7 @@ export class RoadNetwork {
     // AUTO pad (flag): inside its outline the terrain IS the pad level (wins over every road strip), around it a skirt of autoPads.emb metres blends back
     if (this.autoPads && this.autoCells.has((Math.floor(x / CELL) + 512) * 1024 + (Math.floor(z / CELL) + 512)) && this.autoPads.sample(x, z, this.autoOut) && (this.autoOut.inside || this.autoOut.w > bw + 1e-6)) {
       bw = this.autoOut.w;
-      bd = bw >= 1 - 1e-6 ? -1 : (1 - bw) * this.autoPads.emb;
+      bd = bw >= 1 - 1e-6 ? -1 : (1 - bw) * (this.autoOut.emb ?? this.autoPads.emb);
       by = this.autoOut.y;
     }
     for (let q = 0; q < segs.length; q++) {
