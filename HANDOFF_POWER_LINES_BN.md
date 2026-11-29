@@ -129,3 +129,10 @@ Step P5: map / minimap-e line, draw call / triangle ginti, low / medium / high, 
 - Terminal tower-e shudhu ek-ta tower, site-er gantry / substation P3-te.
 - Tee tower-e notun line host-er arm theke bereye onno dike jay, cable-e halka cross (jumper) dekhte pare.
 - Pole line (11 kV, pump station, shohor) P4.
+
+### Step P2b (29 Nov): line overlap fix (game dekhe user bolechilo tower overlap, cable lagalagi)
+- Karon: grid-mineload (132 kV) ar renew-grid (230 kV) ~2 km ek-i corridor-e, tower 15 m dure dure; same-style aro 20 jaygay (22 jora 60 m-er bhetore).
+- Fix (`PowerRouter.ts`): (1) age planned line-er dui pashe 75 m "halo" (cost x6), tai notun line side-e shore jay; (2) onno line-er tower theke kom-pokkhe 40 m; (3) notun tower onno line-er cable theke 45 m-er bhetore boshbe na. Terminal / tee exempt.
+- Check (`power-route-check.ts`): notun check "kono tower onno line-er cable-er 30 m-er bhetore na". Ekhon 13 line ALL OK, 35.0 km, 194 tower (age 33.2 km, 188). Tee-r jayga kichu line-er bodle gese (jemon grid-swtp ekhon grid-stp#1 theke).
+- `power-mesh-check` ALL OK (16319 cable piece). `PowerRoutesData.ts` ar `docs/power_routes.json` abar toiri.
+- NOT RUN: typecheck / build, game-e dekha. Janar jinis: dam-grid-er ekta tower (1575, 2275) grid-mech-er cable theke 36 m (crossing-er kache), 30 m-er niyome pass.

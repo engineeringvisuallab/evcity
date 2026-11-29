@@ -66,6 +66,12 @@ ok(GENERATORS.every((g) => reach.has(g)) && CONSUMERS.every((c) => reach.has(c))
 let close = 0;
 for (let i = 0; i < lines.length; i++) for (let j = i + 1; j < lines.length; j++) for (const a of lines[i].towers) for (const b of lines[j].towers) if (Math.hypot(a.x - b.x, a.z - b.z) < 12 && !(a.type === 'tee' || b.type === 'tee') && !(a.type === 'terminal' && b.type === 'terminal')) { close++; console.log(`  close: ${lines[i].id} ${a.type} (${a.x.toFixed(0)}, ${a.z.toFixed(0)}) / ${lines[j].id} ${b.type} (${b.x.toFixed(0)}, ${b.z.toFixed(0)})`); }
 ok(close === 0, `towers of different lines keep >= 12 m apart (${close} too close)`);
+{ // STEP P2b: no tower stands near the cable of another line (two lines do not run side by side / on top of each other)
+  let near = 0;
+  for (const A of lines) for (const B of lines) { if (A === B) continue; for (const t of A.towers) { if (t.type === 'tee' || t.type === 'terminal') continue;
+    for (let k = 0; k + 1 < B.towers.length; k++) { const a = B.towers[k], b = B.towers[k + 1], dx = b.x - a.x, dz = b.z - a.z, u = Math.max(0, Math.min(1, ((t.x - a.x) * dx + (t.z - a.z) * dz) / (dx * dx + dz * dz || 1)));
+      const d = Math.hypot(t.x - a.x - u * dx, t.z - a.z - u * dz); if (d < 30) { near++; console.log(`  near: ${A.id} tower (${t.x.toFixed(0)}, ${t.z.toFixed(0)}) is ${d.toFixed(0)} m from a span of ${B.id}`); break; } } } }
+  ok(near === 0, `no tower stands within 30 m of the cable of another line (${near} too near)`); }
 const total = lines.reduce((s, l) => s + l.length, 0), towers = lines.reduce((s, l) => s + l.towers.length, 0);
 console.log(`\ntotal: ${(total / 1000).toFixed(1)} km of line, ${towers} towers`);
 writeFileSync('docs/power_routes.json', JSON.stringify({ made: 'scripts/power-route-check.ts', lines: lines.map((l) => ({ id: l.id, from: l.from, to: l.to, kv: l.kv, length: Math.round(l.length), tee: l.teeOf ?? null, failed: l.failed ?? null, warnings: l.warnings, towers: l.towers.map((t) => [Math.round(t.x * 10) / 10, Math.round(t.z * 10) / 10, Math.round(t.y * 10) / 10, Math.round(t.h * 10) / 10, t.type, Math.round(t.yaw * 1000) / 1000]) })) }));

@@ -36,6 +36,10 @@ export class PowerRouter {
   private pen = new Map<number, number>();
   /** the towers of the lines planned so far: a new tower keeps 14 m away from them */
   private taken: { x: number; z: number }[] = [];
+  /** cells within HALO_R m of a span of a line planned earlier: a new line is routed round them (x HALO_MUL), so two lines never run side by side (STEP P2b) */
+  private halo = new Set<number>();
+  /** the spans of the lines planned so far (plan view): a new tower keeps SPAN_GAP m away from them */
+  private segs: { ax: number; az: number; bx: number; bz: number }[] = [];
   wetMul = 5;
   /** steepest ground a tower may stand on (grade): first MAX_GRADE, in a mountain valley (the dam) a second try with 0.9 (leg extensions) */
   maxGrade = MAX_GRADE;
@@ -69,6 +73,7 @@ export class PowerRouter {
     if (f.wet) c *= this.wetMul;
     if (f.keep) c *= 8;
     if (f.rd < 10) c *= 3.5; else if (f.rd < 55) c *= 0.88;
+    if (this.halo.has(i)) c *= HALO_MUL;
     if (f.grade > 0.35) c *= 6; else if (f.grade > 0.2) c *= 2.2; else if (f.grade > 0.12) c *= 1.3;
     return c * (this.pen.get(i) ?? 1);
   }
@@ -129,7 +134,8 @@ export class PowerRouter {
 
   private validTower(x: number, z: number): boolean {
     if (this.w.ground(x, z).wet || this.w.keepOut(x, z) || this.w.roadDist(x, z) < ROAD_CLEAR) return false;
-    for (const t of this.taken) if (Math.abs(t.x - x) < 14 && Math.abs(t.z - z) < 14 && Math.hypot(t.x - x, t.z - z) < 14) return false;
+    for (const t of this.taken) if (Math.abs(t.x - x) < TOWER_GAP && Math.abs(t.z - z) < TOWER_GAP && Math.hypot(t.x - x, t.z - z) < TOWER_GAP) return false;
+    for (const s of this.segs) { const dx = s.bx - s.ax, dz = s.bz - s.az, t = Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(x - s.ax - t * dx, z - s.az - t * dz) < SPAN_GAP) return false; }
     const gx = (this.w.ground(x + 6, z).h - this.w.ground(x - 6, z).h) / 12, gz = (this.w.ground(x, z + 6).h - this.w.ground(x, z - 6).h) / 12;
     return Math.hypot(gx, gz) <= this.maxGrade;
   }
@@ -272,6 +278,22 @@ export class PowerRouter {
     return base;
   }
 
+  /** mark the cells round every span of a planned line (sampled every 20 m) */
+  private markHalo(L: PowerLine): void {
+    for (let k = 0; k + 1 < L.towers.length; k++) this.segs.push({ ax: L.towers[k].x, az: L.towers[k].z, bx: L.towers[k + 1].x, bz: L.towers[k + 1].z });
+    const r = Math.ceil(HALO_R / this.cell);
+    for (let k = 0; k + 1 < L.towers.length; k++) {
+      const a = L.towers[k], b = L.towers[k + 1], n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 20));
+      for (let q = 0; q <= n; q++) {
+        const x = a.x + (b.x - a.x) * q / n, z = a.z + (b.z - a.z) * q / n, c = this.cellOf(x, z), cx = Math.floor(c / this.N), cz = c % this.N;
+        for (let dx = -r; dx <= r; dx++) for (let dz = -r; dz <= r; dz++) {
+          const ix = cx + dx, iz = cz + dz; if (ix < 0 || iz < 0 || ix >= this.N || iz >= this.N) continue;
+          if (Math.hypot(this.cellX(ix) - x, this.cellX(iz) - z) <= HALO_R) this.halo.add(ix * this.N + iz);
+        }
+      }
+    }
+  }
+
   /** Plan the whole network (lines are planned in the order of `specs`). */
   planAll(specs: LineSpec[]): PowerLine[] {
     const lines: PowerLine[] = [];
@@ -281,6 +303,7 @@ export class PowerRouter {
       if (s.kv === 132) for (const L of lines) if (!L.failed && L.kv === 132) L.towers.forEach((t, i) => { if (t.type === 'suspension' || t.type === 'strain') sources.push({ x: t.x, z: t.z, g0: this.teePenalty, tee: { line: L.id, tower: i } }); });
       const line = this.plan(s, sources, goal);
       if (!line.failed) for (const t of line.towers) this.taken.push({ x: t.x, z: t.z });
+      if (!line.failed) this.markHalo(line);
       if (!line.failed && line.teeOf) { const host = lines.find((l) => l.id === line.teeOf!.line)!, t = host.towers[line.teeOf.tower]; t.type = 'tee'; (t.tees ??= []).push(line.id); }
       lines.push(line);
     }
@@ -289,4 +312,6 @@ export class PowerRouter {
 }
 
 import { placementOf } from './PowerNetwork';
+/** STEP P2b: a new line keeps its distance from the lines planned before it. Towers of two lines >= TOWER_GAP m apart; the corridor round a line (HALO_R m each side) costs x HALO_MUL. */
+const TOWER_GAP = 40, HALO_R = 75, HALO_MUL = 6, SPAN_GAP = 45;
 function centreOf(id: SiteId): [number, number] { const p = placementOf(id); return [p.x, p.z]; }
