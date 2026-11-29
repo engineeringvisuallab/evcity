@@ -270,6 +270,10 @@ export class Vehicle implements OrbitTarget {
   private bikeTrim = 0;
   private inertia = { x: 1, y: 1, z: 1 };
   private tmpV2 = new THREE.Vector3();
+  /** Normal cars in water: how much water has got into the cabin (0 dry .. 1 flooded) and whether the engine has drowned. */
+  private carWater = 0;
+  private carStalled = false;
+  private carWaterMsg = 0;
 
   // ---- Suprim: road / air / water modes (see amphibiousStep) ----
   mode: VehicleMode = 'drive';
@@ -737,6 +741,7 @@ export class Vehicle implements OrbitTarget {
     }
     if (pt.gear < 0 && v < -7) thrTarget = 0; // reverse speed limit (~25 km/h)
     if (s.amphibious && v > SUPRIM_FLIGHT.roadMax * 0.985) thrTarget = 0; // road speed limit: 500 km/h
+    if (this.carStalled) thrTarget = 0; // engine drowned in water
     this.throttle += (thrTarget - this.throttle) * Math.min(1, 10 * dt);
     this.brake += (brkTarget - this.brake) * Math.min(1, 14 * dt);
     this.handbrake = inp.handbrake;
@@ -798,6 +803,7 @@ export class Vehicle implements OrbitTarget {
     this.body.addForce({ x: -this.fwd.x * drag, y: -this.fwd.y * drag, z: -this.fwd.z * drag }, true);
     if (s.downforce) this.body.addForce({ x: 0, y: -0.5 * RHO * s.downforce * v * v, z: 0 }, true); // aero downforce (supercar)
     if (s.amphibious && this.depth > 0.02) this.wadeForces(v); // driving into water: buoyancy + water drag
+    if (!s.amphibious) this.carWaterStep(dt, v, lv); // ordinary vehicles: buoyancy, water drag, flooding, drowned engine
     if (skid && !braking && !dead) {
       // a little direct yaw torque on top of the track forces (the real thing grips the ground with its whole length)
       this.body.addTorque({ x: 0, y: skidSteer * skid.yawAssist, z: 0 }, true);
@@ -963,6 +969,85 @@ export class Vehicle implements OrbitTarget {
     const ray = new R.Ray({ x: t.x, y: t.y, z: t.z }, { x: 0, y: -1, z: 0 });
     const hit = this.d.physics.world.castRay(ray, 80, true, R.QueryFilterFlags.EXCLUDE_SENSORS, undefined, undefined, this.body);
     return hit ? hit.timeOfImpact + groundY(this.spec) : Infinity;
+  }
+
+  /**
+   * Ordinary vehicles (not the amphibious Suprim) in water. Real-car behaviour:
+   *  - buoyancy (Archimedes): the closed body displaces water, so a car floats for a while with the water near the door sills
+   *  - water drag (quadratic, 1000 kg/m3) on the submerged front / side area: the car stops fast, it does not drive on as if on air
+   *  - water gets in through the doors (flooding) -> the air is lost -> the car sinks to the bottom
+   *  - the engine drowns when the water reaches the air intake (no throttle); it can restart once the car is out of the water
+   * `d` = depth of the water above the tyre bottoms.
+   */
+  private carWaterStep(dt: number, v: number, lv: { x: number; y: number; z: number }): void {
+    const s = this.spec;
+    const t = this.body.translation();
+    const wx = t.x + this.d.origin.origin.x;
+    const wz = t.z + this.d.origin.origin.z;
+    const sc = this.waterSc;
+    this.d.terrain.sample(wx, wz, sc);
+    const wy = this.waterY(sc, wx, wz);
+    const d = Number.isNaN(wy) ? 0 : Math.max(0, wy - (t.y + groundY(s)));
+    if (d < 0.03) {
+      // dry: a flooded car slowly drains, the engine may start again
+      this.carWater = Math.max(0, this.carWater - dt / 30);
+      if (this.carStalled && this.carWater < 0.5) this.carStalled = false;
+      return;
+    }
+    const m = s.mass;
+    const g = -PhysicsConfig.gravity;
+    const L = s.half.z * 2;
+    const W = s.half.x * 2;
+    const H = s.half.y * 2 + 0.3; // body + wheels: above this the car is fully under
+    const dh = Math.min(d, H);
+
+    // ---- flooding: water comes in once it is above the door sills (~0.45 m) ----
+    const inflow = clamp((d - 0.45) / 0.4, 0, 1) / 40; // ~40 s from floating to sinking
+    this.carWater = clamp(this.carWater + inflow * dt, 0, 1);
+
+    // ---- drowned engine: water at the air intake (~0.6 m) ----
+    if (!this.carStalled && d > 0.6 && this.state === 'ok') {
+      this.carStalled = true;
+      if (this.driver === 'player' && this.carWaterMsg <= 0) {
+        this.modeMsg = '🌊 ইঞ্জিনে পানি ঢুকেছে — গাড়ি বন্ধ! পানি থেকে বের হন';
+        this.carWaterMsg = 8;
+      }
+    }
+    this.carWaterMsg = Math.max(0, this.carWaterMsg - dt);
+
+    // ---- buoyancy: open underbody / wheels (12 %) + closed cabin (45 %), less and less air as the water gets in ----
+    const low = Math.min(dh, 0.3);
+    const high = Math.max(0, dh - 0.3);
+    const vol = L * W * (0.12 * low + 0.45 * high) * (1 - this.carWater);
+    const buoy = clamp(1000 * g * vol, 0, 3.0 * m * g);
+    this.body.addForce({ x: 0, y: buoy, z: 0 }, true);
+
+    // ---- water drag on the submerged area (v^2), per axis of the car ----
+    const rx = this.fwd.z;
+    const rz = -this.fwd.x;
+    const vs = lv.x * rx + lv.z * rz; // sideways speed
+    const aF = Math.min(18, (0.5 * 1000 * 1.0 * W * dh * v * Math.abs(v)) / m);
+    const aS = Math.min(18, (0.5 * 1000 * 1.2 * L * dh * vs * Math.abs(vs)) / m);
+    const aV = Math.min(15, (0.5 * 1000 * 1.1 * L * W * 0.2 * lv.y * Math.abs(lv.y)) / m);
+    this.body.addForce({
+      x: -m * (aF * this.fwd.x * Math.sign(v) + aS * rx * Math.sign(vs)),
+      y: -m * (aF * this.fwd.y * Math.sign(v) + aV * Math.sign(lv.y)),
+      z: -m * (aF * this.fwd.z * Math.sign(v) + aS * rz * Math.sign(vs)),
+    }, true);
+
+    // ---- a floating car does not tumble: righting torque + water damping on the rotation ----
+    const sub = clamp(d / 0.5, 0, 1) * (1 - this.carWater);
+    if (sub > 0.01) {
+      const q = this.body.rotation();
+      const up = this.tmpV2.set(0, 1, 0).applyQuaternion(new THREE.Quaternion(q.x, q.y, q.z, q.w));
+      const tq = up.cross(UP);
+      const w = this.body.angvel();
+      this.body.addTorque({
+        x: tq.x * m * 4 * sub - w.x * m * 3 * sub,
+        y: -w.y * m * 2 * sub,
+        z: tq.z * m * 4 * sub - w.z * m * 3 * sub,
+      }, true);
+    }
   }
 
   /** Driving into water (wheels still on the bottom): the water pushes the hull up (buoyancy) and slows it (drag). */

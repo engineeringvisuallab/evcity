@@ -322,7 +322,13 @@ export class VehicleManager {
           this.d.toast?.(this.driver.modeMsg);
           this.driver.modeMsg = null;
         }
-      } else this.d.vehicleHud.update(this.driver.telemetry(), this.driver.spec);
+      } else {
+        this.d.vehicleHud.update(this.driver.telemetry(), this.driver.spec);
+        if (this.driver.modeMsg) {
+          this.d.toast?.(this.driver.modeMsg);
+          this.driver.modeMsg = null;
+        }
+      }
     } else {
       // an icon over the vehicle you can get into (no text)
       const near = this.d.player.active && this.d.player.ready && !this.d.player.inVehicle ? this.nearest(4) : null;
