@@ -1,0 +1,36 @@
+// POWER LINES, STEP P1: the real world (TerrainGenerator: ground, water, roads, rail, site pads, mall, airport ...) seen as a PowerWorld for the router. Headless: no three.js needed.
+// ASSUMED: the no-go areas are the engineering pads (+10 m), the mall (+30 m), EVLab (+30 m), the airports (+30 m), the city cores, the J1 junction (360 m round); the port, the farm pads and
+// the 300 ft junction are NOT listed yet (limitations of P1, see HANDOFF_POWER_LINES_BN.md).
+import type { TerrainGenerator } from '../terrain/TerrainGenerator';
+import { J1_SITE } from '../roads/junction/GroundJ1Geometry';
+import type { PowerWorld } from './PowerRouter';
+
+export function terrainPowerWorld(gen: TerrainGenerator, half = 5000): PowerWorld {
+  const sc = { h: 0, water: NaN, fx: 0, fz: 0 };
+  // road + rail edge distance: points every <= 15 m along every road / rail, bucketed in 100 m cells
+  const B = 100, bucket = new Map<number, { x: number; z: number; r: number }[]>();
+  const key = (bx: number, bz: number): number => (bx + 200) * 1000 + (bz + 200);
+  const add = (x: number, z: number, r: number): void => { const k = key(Math.floor(x / B), Math.floor(z / B)); let l = bucket.get(k); if (!l) { l = []; bucket.set(k, l); } l.push({ x, z, r }); };
+  const line = (xs: ArrayLike<number>, zs: ArrayLike<number>, r: number): void => {
+    for (let i = 0; i + 1 < xs.length; i++) { const L = Math.hypot(xs[i + 1] - xs[i], zs[i + 1] - zs[i]), n = Math.max(1, Math.ceil(L / 15)); for (let k = 0; k <= n; k++) add(xs[i] + ((xs[i + 1] - xs[i]) * k) / n, zs[i] + ((zs[i + 1] - zs[i]) * k) / n, r); }
+  };
+  for (const r of gen.roads.roads as any[]) line(r.xs, r.zs, (r.section?.halfWidth ?? r.halfWidth ?? 7) + (r.shoulder ?? 1.5) + 2);
+  for (const e of gen.rail.edges) line(e.xs, e.zs, 8);
+  const inRect = (id: number, x: number, z: number, m: number): boolean => { const s = gen.infra[id], l = { x: 0, z: 0 }; s.toLocal(x, z, l); return l.x > s.rect.x0 - m && l.x < s.rect.x1 + m && l.z > s.rect.z0 - m && l.z < s.rect.z1 + m; };
+  return {
+    half,
+    ground(x, z) { gen.sample(x, z, sc); return { h: sc.h, wet: !Number.isNaN(sc.water) && sc.water > sc.h }; }, // the water check first: wet = water > ground
+    roadDist(x, z) {
+      let best = 999;
+      const bx = Math.floor(x / B), bz = Math.floor(z / B);
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const l = bucket.get(key(bx + i, bz + j)); if (l) for (const p of l) best = Math.min(best, Math.hypot(p.x - x, p.z - z) - p.r); }
+      return Math.max(0, best);
+    },
+    keepOut(x, z) {
+      for (let i = 0; i < gen.infra.length; i++) if (inRect(i, x, z, 10)) return true;
+      if (gen.mall.contains(x, z, 30) || gen.evlab.contains(x, z, 30) || gen.airport.contains(x, z, 30) || gen.airportSea.contains(x, z, 30)) return true;
+      for (const s of gen.sites) if (Math.hypot(x - s.x, z - s.z) < s.coreRadius) return true;
+      return Math.hypot(x - J1_SITE.x, z - J1_SITE.z) < 360;
+    },
+  };
+}

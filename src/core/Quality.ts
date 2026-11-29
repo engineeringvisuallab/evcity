@@ -92,6 +92,9 @@ export interface QualitySettings {
   mallFixtures: number;
   /** City Mall (STEP C5): about how many real products (shelf models, one InstancedMesh per shop, each one clickable) stand in one shop (the 10 products of its category in turn). */
   mallProducts: number;
+  /** Power lines (towers + cables): how far (m) they are drawn, and the length (m) of one cable piece (shorter = smoother sag, more triangles). */
+  powerDist: number;
+  powerCableStep: number;
   /** Junction road mirrors: how many nearby mirrors show the real scene at once (0 = only the painted picture). */
   mirrorLive: number;
   /** Junction road mirrors: a mirror shows the real scene only within this distance (m) of the camera. */
@@ -125,6 +128,8 @@ export const PRESETS: Readonly<Record<QualityTier, QualitySettings>> = {
     hallFill: 0.22,
     mallFixtures: 100,
     mallProducts: 50,
+    powerDist: 700,
+    powerCableStep: 24,
     mirrorLive: 0, mirrorLiveDist: 30, mirrorTex: 256, // low: no extra scene render for the road mirrors (the painted picture stays)
     marineSchools: 12, marineFishHi: 40, marineFishMid: 90, marineFishFar: 180, marineFishNear: 14, marineFishMidDist: 38, marineFishFarDist: 75,
   },
@@ -138,6 +143,8 @@ export const PRESETS: Readonly<Record<QualityTier, QualitySettings>> = {
     hallFill: 0.4,
     mallFixtures: 200,
     mallProducts: 100,
+    powerDist: 1100,
+    powerCableStep: 16,
     mirrorLive: 1, mirrorLiveDist: 40, mirrorTex: 384,
     marineSchools: 22, marineFishHi: 90, marineFishMid: 180, marineFishFar: 330, marineFishNear: 20, marineFishMidDist: 55, marineFishFarDist: 100,
   },
@@ -151,6 +158,8 @@ export const PRESETS: Readonly<Record<QualityTier, QualitySettings>> = {
     hallFill: 0.62,
     mallFixtures: 300,
     mallProducts: 160,
+    powerDist: 1500,
+    powerCableStep: 12,
     mirrorLive: 2, mirrorLiveDist: 50, mirrorTex: 512,
     marineSchools: 36, marineFishHi: 200, marineFishMid: 360, marineFishFar: 864, marineFishNear: 30, marineFishMidDist: 80, marineFishFarDist: 150,
   },

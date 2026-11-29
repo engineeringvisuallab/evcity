@@ -50,6 +50,7 @@ import { FLEET_PARK, MAIN_STATION_LOT, lotToWorld } from '../parking/ParkingSite
 import { roadStationSites } from '../parking/ActiveStationSites'; // J9-d
 import { StationStructures } from '../parking/StationStructures';
 import { MallManager, loadCatalog, type Catalog } from '../mall';
+import { PowerManager } from '../power/PowerManager';
 import { EngineeringBoundary } from '../zones';
 import { LibraryManager } from '../library';
 import { BuildingManager, FillBuildings, PlacedBuildings, PlotYards, setBuildingTextureQuality } from '../buildings';
@@ -251,6 +252,7 @@ export class Engine {
   readonly startPoint: { x: number; z: number; ux: number; uz: number };
   /** City Mall next to the spawn point: walk in and shop (products open the live shop in a new tab). */
   readonly mall: MallManager;
+  readonly power: PowerManager;
   /** All the parking around the mall: angled lot + entry road/start apron + EVLAB fleet lot across F4, the front row and the side lot on the mall side. No signboards. */
   readonly parking: ParkingLots;
   readonly stationStructures: StationStructures;
@@ -525,6 +527,9 @@ export class Engine {
     });
 
     bootMark('City Mall');
+    // --- power lines (STEP P2): towers + cables from the engineering sites, built only near the player ---
+    this.power = new PowerManager({ root: this.world.root, physics, origin: this.world.origin, playerWorld: (out) => this.focusWorld(out) });
+    bootMark('power lines');
     // --- engineering areas: prototype boundary fence (closed all round; open only where a public road crosses) ---
     this.engBoundary = new EngineeringBoundary({
       root: this.world.root,
@@ -1241,6 +1246,7 @@ export class Engine {
     this.helicopterBombs.update(dt);
     const canShoot = this.player.active && !this.cameraController.isFreeFly && this.input.gameplayActive && this.player.ready && !this.player.swimming;
     this.mall.update(dt);
+    this.power.update(dt);
     this.engBoundary.update();
     this.library.update(this.time.elapsed);
     this.evlab.update(this.time.elapsed, this.environment.hours);
@@ -1905,6 +1911,7 @@ export class Engine {
     this.parking.dispose();
     this.stationStructures.dispose();
     this.mall.dispose();
+    this.power.dispose();
     this.engBoundary.dispose();
     this.library.dispose();
     this.evlab.dispose();

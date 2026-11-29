@@ -1,0 +1,61 @@
+// POWER LINES, STEP P1: which engineering site is connected to which (pure numbers, NO three.js), the two tower classes and the sag formula.
+// Network (user, 27 Nov): the power plants (thermal, dam hydropower, renewable park) feed the GRID SUBSTATION with 230 kV lines; the grid substation feeds every other engineering site
+// with 132 kV lines. Real-world: a new 132 kV line may start at the nearest tower of an existing 132 kV line (a tee-off) instead of always going back to the grid substation.
+import { INFRA_PLACEMENTS, type InfraPlacement } from '../engineering/InfraSites';
+
+export type SiteId = InfraPlacement['id'];
+export const GENERATORS: readonly SiteId[] = ['thermal', 'dam', 'renew'];
+export const HUB: SiteId = 'grid';
+export const CONSUMERS: readonly SiteId[] = ['swtp', 'stp', 'mech', 'chem', 'auto', 'vehicle', 'tech', 'aircraft', 'textile', 'mineload'];
+/** Sites that get power from the 11 kV pole network (step P4), not from a HV line: the Main Station Pump Station stands INSIDE the city core. */
+export const POLE_SITES: readonly SiteId[] = ['pump'];
+
+/** The two steel lattice tower classes. span = the normal distance between two towers, spanMax = the longest allowed span, height = tower height (m, to the top cross-arm). ASSUMED real-world-like numbers. */
+export const HV = { kv: 230 as const, span: 350, spanMax: 420, height: 42 };
+export const SUB = { kv: 132 as const, span: 300, spanMax: 360, height: 34 };
+export type Kv = 230 | 132;
+export const classOf = (kv: Kv) => (kv === 230 ? HV : SUB);
+
+/** The lowest cable point must stay this far (m) above the ground. */
+export const CLEAR_MIN = 8; // target (ASSUMED; real 230 kV lines: ~7 m over open ground, ~8.6 m over roads)
+/** The hard minimum (m): a span below this is an error; between CLEAR_HARD and CLEAR_MIN it is only a warning (a gorge where the towers are already at their tallest). */
+export const CLEAR_HARD = 7;
+/** Sag at mid span of a span of length L: sag = L^2 / SAG_K (350 m span = 9 m sag). */
+export const SAG_K = 13500;
+export const sagOf = (len: number): number => (len * len) / SAG_K;
+
+/** A tower never stands within this distance (m) of a road / rail edge; never on a slope steeper than this grade; spans over water are allowed up to spanMax. */
+export const ROAD_CLEAR = 14;
+export const MAX_GRADE = 0.5;
+/** A tower may be made at most this much taller (m) than its class height (a long span over a valley / ridge, like the tall river-crossing towers of real lines). */
+export const MAX_EXTRA = 60;
+/** How far outside the pad rectangle of a site its terminal tower (the line gantry) stands (m). */
+export const TERMINAL_OUT = 20;
+
+export interface LineSpec { id: string; from: SiteId; to: SiteId; kv: Kv }
+
+export const placementOf = (id: SiteId): InfraPlacement => {
+  const p = INFRA_PLACEMENTS.find((q) => q.id === id);
+  if (!p) throw new Error(`unknown site ${id}`);
+  return p;
+};
+
+/** The terminal tower point of a site: where the ray from the centre of the pad towards (tx, tz) leaves the pad rectangle grown by TERMINAL_OUT. World metres. */
+export function terminalPoint(id: SiteId, tx: number, tz: number): { x: number; z: number } {
+  const p = placementOf(id), c = Math.cos(p.yaw), s = Math.sin(p.yaw);
+  const dx = tx - p.x, dz = tz - p.z;
+  const ldx = dx * c - dz * s, ldz = dx * s + dz * c; // world -> local (InfraSite.toLocal)
+  const cx = (p.rect.x0 + p.rect.x1) / 2, cz = (p.rect.z0 + p.rect.z1) / 2, L = Math.hypot(ldx, ldz) || 1, ux = ldx / L, uz = ldz / L;
+  const hx = (p.rect.x1 - p.rect.x0) / 2 + TERMINAL_OUT, hz = (p.rect.z1 - p.rect.z0) / 2 + TERMINAL_OUT;
+  const t = Math.min(Math.abs(ux) > 1e-9 ? hx / Math.abs(ux) : Infinity, Math.abs(uz) > 1e-9 ? hz / Math.abs(uz) : Infinity);
+  const lx = cx + ux * t, lz = cz + uz * t;
+  return { x: p.x + lx * c + lz * s, z: p.z - lx * s + lz * c }; // local -> world (InfraSite.toWorld)
+}
+
+/** All lines in planning order: the 3 plant lines first (230 kV), then the 132 kV lines, nearest site to the grid substation first (so the far ones can tee off the near ones). */
+export function lineSpecs(): LineSpec[] {
+  const hub = placementOf(HUB), dist = (id: SiteId) => { const p = placementOf(id); return Math.hypot(p.x - hub.x, p.z - hub.z); };
+  const out: LineSpec[] = GENERATORS.map((g) => ({ id: `${g}-${HUB}`, from: g, to: HUB, kv: 230 as Kv }));
+  for (const c of [...CONSUMERS].sort((a, b) => dist(a) - dist(b))) out.push({ id: `${HUB}-${c}`, from: HUB, to: c, kv: 132 });
+  return out;
+}
