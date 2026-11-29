@@ -6,6 +6,7 @@ import { Config } from '../src/core/Config';
 import { TerrainGenerator } from '../src/terrain/TerrainGenerator';
 import { terrainPowerWorld } from '../src/power/PowerWorldAdapter';
 import { PowerRouter } from '../src/power/PowerRouter';
+import { CITY_SUBS } from '../src/power/PowerCitySubs';
 import { CLEAR_HARD, CLEAR_MIN, CONSUMERS, GENERATORS, HUB, MAX_EXTRA, MAX_GRADE, POLE_SITES, ROAD_CLEAR, classOf, lineSpecs, placementOf, terminalPoint } from '../src/power/PowerNetwork';
 
 let fails = 0;
@@ -27,7 +28,7 @@ for (const L of lines) {
 console.log('');
 
 const byId = new Map(lines.map((l) => [l.id, l]));
-ok(lines.length === GENERATORS.length + CONSUMERS.length + 1, `${lines.length} lines planned: ${GENERATORS.length} plant lines + ${CONSUMERS.length} site lines + 1 city feed grid-city-main (${POLE_SITES.join(', ')} gets power from the pole network, step P4)`);
+ok(lines.length === GENERATORS.length + CONSUMERS.length + 4, `${lines.length} lines planned: ${GENERATORS.length} plant lines + ${CONSUMERS.length} site lines + the city feed grid-city-main (132 kV) + 3 city 33 kV lines (${POLE_SITES.join(', ')} gets power from the pole network, step P4)`);
 ok(lines.every((l) => !l.failed), `no line failed (${lines.filter((l) => l.failed).map((l) => l.id).join(', ') || 'none'})`);
 // every tower is on valid ground (water check first: wet = water > ground)
 let wetT = 0, roadT = 0, keepT = 0, steep = 0, steepInfo = 0, nT = 0;
@@ -46,7 +47,7 @@ ok(wetT === 0, `no tower stands in water (wet = water > ground): ${wetT} of ${nT
 ok(roadT === 0, `every tower is >= ${ROAD_CLEAR} m from a road / rail edge: ${roadT} too near`);
 ok(keepT === 0, `no tower in a no-go area (pads, mall, EVLab, airports, city cores, J1): ${keepT}`);
 ok(steep === 0, `no tower on ground steeper than 90% (${steepInfo} towers stand on 50..90% slopes: mountain valley, leg extensions)`);
-ok(lines.every((l) => l.spans.every((s) => s.len <= classOf(l.kv).spanMax + 0.01)), 'every span is within the longest allowed span (230 kV: 420 m, 132 kV: 360 m)');
+ok(lines.every((l) => l.spans.every((s) => s.len <= classOf(l.kv).spanMax + 0.01)), 'every span is within the longest allowed span (230 kV: 420 m, 132 kV: 360 m, 33 kV: 220 m)');
 { const low = lines.reduce((n, l) => n + l.spans.filter((q) => q.clear < CLEAR_MIN - 0.01).length, 0);
   ok(lines.every((l) => l.spans.every((q) => q.clear >= CLEAR_HARD - 0.01)), `the lowest cable point is >= ${CLEAR_HARD} m above the ground on every span (${low} span(s) between ${CLEAR_HARD} and the target ${CLEAR_MIN} m: warning, gorge at the dam)`); }
 { const tall = lines.reduce((n, l) => n + l.towers.filter((t) => t.h > classOf(l.kv).height + 0.01).length, 0), tooTall = lines.reduce((n, l) => n + l.towers.filter((t) => t.h > classOf(l.kv).height + MAX_EXTRA + 0.01).length, 0);
@@ -61,7 +62,7 @@ for (const L of lines.filter((q) => !q.failed)) {
 // connectivity: every site is reachable from the grid substation
 const reach = new Set<string>([HUB]);
 for (let k = 0; k < 20; k++) for (const L of lines) { if (L.failed) continue; if (reach.has(L.from) || (L.teeOf && reach.has(byId.get(L.teeOf.line)!.to))) reach.add(L.to); if (L.kv === 230 && reach.has(L.to)) reach.add(L.from); }
-ok(GENERATORS.every((g) => reach.has(g)) && CONSUMERS.every((c) => reach.has(c)) && reach.has('city-main'), `all ${GENERATORS.length + CONSUMERS.length} sites and the city main substation are connected to the grid substation (${[...reach].length + 0} reached)`);
+ok(GENERATORS.every((g) => reach.has(g)) && CONSUMERS.every((c) => reach.has(c)) && CITY_SUBS.every((c) => reach.has(c.id)), `all ${GENERATORS.length + CONSUMERS.length} sites and the 4 city substations are connected to the grid substation (${[...reach].length + 0} reached)`);
 { const cl = byId.get('grid-city-main'); ok(!!cl && !cl.failed && !cl.teeOf, `grid-city-main goes straight from the grid substation (no tee-off): ${cl ? cl.length.toFixed(0) + ' m, ' + cl.towers.length + ' towers' : 'missing'}`); }
 // towers of different lines are not on top of each other (except a tee)
 let close = 0;
@@ -78,6 +79,6 @@ console.log(`\ntotal: ${(total / 1000).toFixed(1)} km of line, ${towers} towers`
 writeFileSync('docs/power_routes.json', JSON.stringify({ made: 'scripts/power-route-check.ts', lines: lines.map((l) => ({ id: l.id, from: l.from, to: l.to, kv: l.kv, length: Math.round(l.length), tee: l.teeOf ?? null, failed: l.failed ?? null, warnings: l.warnings, towers: l.towers.map((t) => [Math.round(t.x * 10) / 10, Math.round(t.z * 10) / 10, Math.round(t.y * 10) / 10, Math.round(t.h * 10) / 10, t.type, Math.round(t.yaw * 1000) / 1000]) })) }));
 // the game reads the routes from src/power/PowerRoutesData.ts (generated: the planner needs the whole terrain, the game must not plan at start-up)
 const row = (t: (typeof lines)[number]['towers'][number]) => `[${t.x.toFixed(1)}, ${t.z.toFixed(1)}, ${t.y.toFixed(2)}, ${roundH(t.h)}, '${t.type}', ${t.yaw.toFixed(3)}]`;
-writeFileSync('src/power/PowerRoutesData.ts', `// GENERATED by scripts/power-route-check.ts (npm run test:power-route). Do not edit by hand: change the planner / terrain and run the script again.\nexport type TowerRow = [x: number, z: number, y: number, h: number, type: 'terminal' | 'strain' | 'suspension' | 'tee', yaw: number];\nexport interface PowerLineData { id: string; from: string; to: string; kv: 230 | 132; tee: { line: string; tower: number } | null; towers: TowerRow[] }\nexport const POWER_LINES: PowerLineData[] = [\n${lines.filter((l) => !l.failed).map((l) => `  { id: '${l.id}', from: '${l.from}', to: '${l.to}', kv: ${l.kv}, tee: ${l.teeOf ? `{ line: '${l.teeOf.line}', tower: ${l.teeOf.tower} }` : 'null'}, towers: [\n${l.towers.map((t) => '    ' + row(t) + ',').join('\n')}\n  ] },`).join('\n')}\n];\n`);
+writeFileSync('src/power/PowerRoutesData.ts', `// GENERATED by scripts/power-route-check.ts (npm run test:power-route). Do not edit by hand: change the planner / terrain and run the script again.\nexport type TowerRow = [x: number, z: number, y: number, h: number, type: 'terminal' | 'strain' | 'suspension' | 'tee', yaw: number];\nexport interface PowerLineData { id: string; from: string; to: string; kv: 230 | 132 | 33; tee: { line: string; tower: number } | null; towers: TowerRow[] }\nexport const POWER_LINES: PowerLineData[] = [\n${lines.filter((l) => !l.failed).map((l) => `  { id: '${l.id}', from: '${l.from}', to: '${l.to}', kv: ${l.kv}, tee: ${l.teeOf ? `{ line: '${l.teeOf.line}', tower: ${l.teeOf.tower} }` : 'null'}, towers: [\n${l.towers.map((t) => '    ' + row(t) + ',').join('\n')}\n  ] },`).join('\n')}\n];\n`);
 console.log(fails === 0 ? '\nALL OK (docs/power_routes.json + src/power/PowerRoutesData.ts written)' : `\n${fails} FAILED (docs/power_routes.json + src/power/PowerRoutesData.ts written)`);
 process.exit(fails ? 1 : 0);

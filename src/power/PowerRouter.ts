@@ -204,7 +204,7 @@ export class PowerRouter {
       const out: Span[] = [];
       for (let i = 0; i + 1 < towers.length; i++) {
         const a = towers[i], b = towers[i + 1], len = Math.hypot(b.x - a.x, b.z - a.z), sag = sagOf(len), n = Math.max(2, Math.ceil(len / 15));
-        const ya = a.y + a.h - 3, yb = b.y + b.h - 3, px = -(b.z - a.z) / (len || 1), pz = (b.x - a.x) / (len || 1), arm = spec.kv === 230 ? 9 : 4.5;
+        const ya = a.y + a.h - 3, yb = b.y + b.h - 3, px = -(b.z - a.z) / (len || 1), pz = (b.x - a.x) / (len || 1), arm = spec.kv === 230 ? 9 : spec.kv === 132 ? 4.5 : 2.2;
         let clear = Infinity, wetLen = 0, at = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
         for (let k = 0; k <= n; k++) {
           const t = k / n, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t, g = this.w.ground(x, z);

@@ -1,9 +1,9 @@
 // POWER LINES, STEP P2c: no tree grows under a transmission line. Every cable span (tower to tower, plan view) keeps a strip free of trees: TREE_BUFFER_M metres on EACH side of the line
-// (real right-of-way: 230 kV about 40-45 m wide, 132 kV about 27-32 m). Pure maths, NO three.js (the chunk worker uses it, see TreePlacement.ts). The data is the generated PowerRoutesData.ts.
+// (real right-of-way: 230 kV about 40-45 m wide, 132 kV about 27-32 m, 33 kV about 20-24 m). Pure maths, NO three.js (the chunk worker uses it, see TreePlacement.ts). The data is the generated PowerRoutesData.ts.
 // To change the width: change TREE_BUFFER_M below (m, each side), nothing else.
 import { POWER_LINES } from './PowerRoutesData';
 
-export const TREE_BUFFER_M: Record<230 | 132, number> = { 230: 22, 132: 16 };
+export const TREE_BUFFER_M: Record<230 | 132 | 33, number> = { 230: 22, 132: 16, 33: 12 };
 
 interface Seg { ax: number; az: number; bx: number; bz: number; r: number }
 const CELL = 100;

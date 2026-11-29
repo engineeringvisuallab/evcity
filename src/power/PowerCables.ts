@@ -14,13 +14,14 @@ export interface Layout { cond: Hang[]; earth: Hang[]; /** length of an insulato
 export const LAYOUT: Record<Kv, Layout> = {
   230: { cond: [{ ax: -9, dy: -3 }, { ax: 9, dy: -3 }, { ax: -7.5, dy: 3 }, { ax: 7.5, dy: 3 }, { ax: -6, dy: 9 }, { ax: 6, dy: 9 }], earth: [{ ax: 0, dy: 15 }], ins: 2.2, top: 16 },
   132: { cond: [{ ax: -4.5, dy: -3 }, { ax: 4.5, dy: 1.5 }, { ax: -4.5, dy: 6 }], earth: [{ ax: 0, dy: 10 }], ins: 1.6, top: 11 },
+  33: { cond: [{ ax: -2.2, dy: -3 }, { ax: 2.2, dy: -3 }, { ax: 0.4, dy: 0.6 }], earth: [], ins: 0.9, top: 3 }, // 33 kV: 3 conductors in a delta (2 on a cross-arm, 1 on top), no earth wire
 };
 
 /** 230 kV: always a 4-leg lattice tower. 132 kV: a single steel pole on a straight run, a 4-leg lattice tower where the line bends, ends or is tapped. */
-export const shapeOf = (kv: Kv, type: string): Shape => (kv === 132 && type === 'suspension' ? 'pole' : 'lattice');
+export const shapeOf = (kv: Kv, type: string): Shape => (kv !== 230 && type === 'suspension' ? 'pole' : 'lattice');
 export const isStrain = (type: string): boolean => type !== 'suspension';
 /** Half width of the base of a lattice tower (m). */
-export const baseHalf = (kv: Kv, type: string, h: number): number => Math.max(2.4, 0.085 * (h + LAYOUT[kv].top)) * (isStrain(type) ? 1.3 : 1);
+export const baseHalf = (kv: Kv, type: string, h: number): number => Math.max(kv === 33 ? 1.4 : 2.4, 0.085 * (h + LAYOUT[kv].top)) * (isStrain(type) ? 1.3 : 1);
 /** The tower round the heights: h goes up to the next 0.5 m so a tower mesh can be shared. */
 export const roundH = (h: number): number => Math.ceil(h * 2 - 1e-9) / 2;
 

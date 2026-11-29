@@ -51,7 +51,7 @@ for (const key of chunks) {
   }
 }
 console.log(`${chunks.size} chunks, ${total} trees, placed in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
-ok(inside === 0, `no tree stands under a line (${inside} inside the strip: 22 m each side of a 230 kV, 16 m of a 132 kV)`);
+ok(inside === 0, `no tree stands under a line (${inside} inside the strip: 22 m each side of a 230 kV, 16 m of a 132 kV, 12 m of a 33 kV)`);
 ok(ring > 50, `trees do grow just outside the strip, so the check is real (${ring} trees within 30 m outside it)`);
 console.log(fails === 0 ? '\nALL OK' : `\n${fails} FAILED`);
 process.exit(fails ? 1 : 0);

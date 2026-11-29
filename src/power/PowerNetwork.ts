@@ -2,7 +2,7 @@
 // Network (user, 27 Nov): the power plants (thermal, dam hydropower, renewable park) feed the GRID SUBSTATION with 230 kV lines; the grid substation feeds every other engineering site
 // with 132 kV lines. Real-world: a new 132 kV line may start at the nearest tower of an existing 132 kV line (a tee-off) instead of always going back to the grid substation.
 import { INFRA_PLACEMENTS, type InfraPlacement } from '../engineering/InfraSites';
-import { CITY_SUBS, type CitySubId } from './PowerCitySubs';
+import { CITY_SUBS, citySubYaw, type CitySubId } from './PowerCitySubs';
 
 export type SiteId = InfraPlacement['id'];
 /** a line may end at an engineering site or at a city substation (STEP P4b) */
@@ -16,8 +16,10 @@ export const POLE_SITES: readonly SiteId[] = ['pump'];
 /** The two steel lattice tower classes. span = the normal distance between two towers, spanMax = the longest allowed span, height = tower height (m, to the top cross-arm). ASSUMED real-world-like numbers. */
 export const HV = { kv: 230 as const, span: 350, spanMax: 420, height: 42 };
 export const SUB = { kv: 132 as const, span: 300, spanMax: 360, height: 34 };
-export type Kv = 230 | 132;
-export const classOf = (kv: Kv) => (kv === 230 ? HV : SUB);
+/** STEP P4b2: the city 33 kV lines (city main substation -> the 3 distribution substations): single steel poles on straight runs, a small lattice tower at bends / ends. ASSUMED real-world-like: span ~160 m. */
+export const MV = { kv: 33 as const, span: 160, spanMax: 220, height: 18 };
+export type Kv = 230 | 132 | 33;
+export const classOf = (kv: Kv) => (kv === 230 ? HV : kv === 132 ? SUB : MV);
 
 /** The lowest cable point must stay this far (m) above the ground. */
 export const CLEAR_MIN = 8; // target (ASSUMED; real 230 kV lines: ~7 m over open ground, ~8.6 m over roads)
@@ -44,7 +46,7 @@ export const placementOf = (id: EndId): Pad => {
   if (p) return p;
   const c = CITY_SUBS.find((q) => q.id === id);
   if (!c) throw new Error(`unknown site ${id}`);
-  return { x: c.x, z: c.z, yaw: (c.faceDeg * Math.PI) / 180, rect: { x0: -c.padW / 2, x1: c.padW / 2, z0: -c.padD / 2, z1: c.padD / 2 } };
+  return { x: c.x, z: c.z, yaw: citySubYaw(c), rect: { x0: -c.padW / 2, x1: c.padW / 2, z0: -c.padD / 2, z1: c.padD / 2 } };
 };
 
 /** The terminal tower point of a site: where the ray from the centre of the pad towards (tx, tz) leaves the pad rectangle grown by TERMINAL_OUT. World metres. */
@@ -65,5 +67,6 @@ export function lineSpecs(): LineSpec[] {
   const out: LineSpec[] = GENERATORS.map((g) => ({ id: `${g}-${HUB}`, from: g, to: HUB, kv: 230 as Kv }));
   for (const c of [...CONSUMERS].sort((a, b) => dist(a) - dist(b))) out.push({ id: `${HUB}-${c}`, from: HUB, to: c, kv: 132 });
   out.push({ id: `${HUB}-city-main`, from: HUB, to: 'city-main', kv: 132, noTee: true }); // STEP P4b: the city feed, straight from the grid substation (last: it goes round the lines before it)
+  for (const c of CITY_SUBS) if (c.kind === 'dist') out.push({ id: `city-main-${c.id.slice(5)}`, from: 'city-main', to: c.id, kv: 33, noTee: true }); // STEP P4b2: 33 kV from the city main substation to each distribution substation
   return out;
 }

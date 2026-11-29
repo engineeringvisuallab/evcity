@@ -12,9 +12,9 @@ const ok = (c: boolean, m: string) => { console.log((c ? 'PASS ' : 'FAIL ') + m)
 const gen = new TerrainGenerator(Config.world.seed);
 const W = terrainPowerWorld(gen);
 
-ok(POWER_LINES.length === lineSpecs().length && POWER_LINES.length === GENERATORS.length + CONSUMERS.length + 1, `${POWER_LINES.length} lines in PowerRoutesData.ts (3 plant lines + ${CONSUMERS.length} site lines + the city feed)`);
+ok(POWER_LINES.length === lineSpecs().length && POWER_LINES.length === GENERATORS.length + CONSUMERS.length + 4, `${POWER_LINES.length} lines in PowerRoutesData.ts (3 plant lines + ${CONSUMERS.length} site lines + the 132 kV city feed + 3 city 33 kV lines)`);
 // towers: one record per tower, a tee-off starts at a tower of another line
-type T = { x: number; z: number; y: number; h: number; type: string; yaw: number; kv: 230 | 132 };
+type T = { x: number; z: number; y: number; h: number; type: string; yaw: number; kv: 230 | 132 | 33 };
 const rec: T[][] = [];
 POWER_LINES.forEach((L) => rec.push(L.towers.map(([x, z, y, h, type, yaw], i) => {
   if (i === 0 && L.tee) { const host = rec[POWER_LINES.findIndex((q) => q.id === L.tee!.line)]; return host[L.tee.tower]; }
@@ -27,8 +27,8 @@ for (const t of seen) { const k = `${shapeOf(t.kv, t.type)}${t.kv}${isStrain(t.t
 const pole = [...seen].filter((t) => shapeOf(t.kv, t.type) === 'pole').length;
 ok(nTowers > 150 && kinds.size < 70, `${nTowers} towers (${pole} single poles, ${nTowers - pole} 4-leg lattice), ${kinds.size} different tower shapes (mesh kinds: one geometry each)`);
 ok([...seen].every((t) => Math.abs(W.ground(t.x, t.z).h - t.y) < 0.8), 'every tower stands on the ground (y = ground height +- 0.8 m)');
-ok([...seen].every((t) => t.kv === 230 ? shapeOf(t.kv, t.type) === 'lattice' : (t.type === 'suspension') === (shapeOf(t.kv, t.type) === 'pole')), '230 kV: always lattice. 132 kV: a pole on a straight run, lattice at bends / ends / tee');
-ok([...seen].every((t) => baseHalf(t.kv, t.type, t.h) >= 2.4 && baseHalf(t.kv, t.type, t.h) < 20), 'lattice base widths are sensible (half width 2.4..20 m)');
+ok([...seen].every((t) => t.kv === 230 ? shapeOf(t.kv, t.type) === 'lattice' : (t.type === 'suspension') === (shapeOf(t.kv, t.type) === 'pole')), '230 kV: always lattice. 132 kV and 33 kV: a pole on a straight run, lattice at bends / ends / tee');
+ok([...seen].every((t) => baseHalf(t.kv, t.type, t.h) >= (t.kv === 33 ? 1.4 : 2.4) && baseHalf(t.kv, t.type, t.h) < 20), 'lattice base widths are sensible (half width 2.4..20 m, 33 kV: from 1.4 m)');
 
 // cables
 let teeCross = 0, spans = 0, bad = 0, low = 1e9, order = 0, cableCount = 0, segs = 0;
@@ -54,7 +54,7 @@ for (let i = 0; i < POWER_LINES.length; i++) {
     }
   }
 }
-ok(bad === 0, `${spans} spans: every tower end has its ${LAYOUT[230].cond.length + 1} (230 kV) / ${LAYOUT[132].cond.length + 1} (132 kV) cable points, the lowest conductor hangs at y + h - 3, the cable starts / ends exactly on the attach points (${bad} problems)`);
+ok(bad === 0, `${spans} spans: every tower end has its ${LAYOUT[230].cond.length + 1} (230 kV) / ${LAYOUT[132].cond.length + 1} (132 kV) / ${LAYOUT[33].cond.length + LAYOUT[33].earth.length} (33 kV) cable points, the lowest conductor hangs at y + h - 3, the cable starts / ends exactly on the attach points (${bad} problems)`);
 ok(order === 0, `no two conductors change their order sideways along a span (no cable crosses another) (${order} crossings; ${teeCross} crossings at the tee towers, where a line leaves sideways: jumpers)`);
 ok(low >= CLEAR_HARD - 0.05, `every conductor (all ${cableCount} cables, ${segs} pieces of ~12 m) is >= ${CLEAR_HARD} m above the real ground along the whole span (lowest ${low.toFixed(1)} m)`);
 console.log(`\ncable pieces in total: ${segs} (about ${segs * 4} triangles if all were drawn; the game draws only the spans within Q.powerDist of the player)`);

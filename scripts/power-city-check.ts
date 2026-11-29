@@ -8,7 +8,7 @@ import { placementContains } from '../src/buildings/Placements';
 import { farmCovers } from '../src/farm/FarmFields';
 import { farmAreaAt } from '../src/farm/FarmAreas';
 import { nearPowerLine } from '../src/power/PowerTreeClear';
-import { CITY_SUBS } from '../src/power/PowerCitySubs';
+import { CITY_SUBS, citySubYaw } from '../src/power/PowerCitySubs';
 
 let fails = 0;
 const ok = (c: boolean, m: string) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
@@ -18,10 +18,10 @@ const W = terrainPowerWorld(gen, 5000, false); // false: the city substation pad
 const sc = gen.makeSample();
 ok(CITY_SUBS.length === 4 && CITY_SUBS.filter((s) => s.kind === 'main').length === 1, '4 city substations: 1 main (132/33 kV) + 3 distribution (33/11 kV)');
 for (const S of CITY_SUBS) {
-  const yaw = (S.faceDeg * Math.PI) / 180, c = Math.cos(yaw), s = Math.sin(yaw), why = new Set<string>();
+  const yaw = citySubYaw(S), c = Math.cos(yaw), s = Math.sin(yaw), why = new Set<string>(); // the same pad frame as the router (local x = (c, -s), local z = (s, c))
   let hmin = 1e9, hmax = -1e9, rdMin = 1e9;
   for (let a = -S.padW / 2 - 10; a <= S.padW / 2 + 10; a += 5) for (let b = -S.padD / 2 - 10; b <= S.padD / 2 + 10; b += 5) { // the pad + a 10 m margin
-    const px = S.x + a * c - b * s, pz = S.z + a * s + b * c;
+    const px = S.x + a * c + b * s, pz = S.z - a * s + b * c;
     gen.sample(px, pz, sc); hmin = Math.min(hmin, sc.h); hmax = Math.max(hmax, sc.h);
     if (!Number.isNaN(sc.water) && sc.water > sc.h - 0.5) why.add('water');
     if (gen.railForm.inCorridor(px, pz, 12)) why.add('rail');

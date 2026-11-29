@@ -42,7 +42,7 @@ function finish(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
 
 /** A 4-leg steel lattice tower (origin = the centre of the base, y = 0 on the ground). `type` decides the base width (a strain tower is 30% wider). */
 export function latticeGeometry(kv: Kv, type: string, h: number): THREE.BufferGeometry {
-  const L = LAYOUT[kv], T = h + L.top, wb = baseHalf(kv, type, h), wt = Math.max(0.9, 0.022 * T), yw = T - (kv === 230 ? 9 : 8); // below yw the legs taper, above it the narrow top cage
+  const L = LAYOUT[kv], T = h + L.top, wb = baseHalf(kv, type, h), wt = Math.max(0.9, 0.022 * T), yw = T - (kv === 230 ? 9 : kv === 132 ? 8 : 5); // below yw the legs taper, above it the narrow top cage
   const half = (y: number): number => (y >= yw ? wt : wb + (wt - wb) * (y / yw));
   const nP = Math.max(5, Math.round(yw / 6)), ys: number[] = [];
   for (let k = 0; k <= nP; k++) ys.push((yw * k) / nP);

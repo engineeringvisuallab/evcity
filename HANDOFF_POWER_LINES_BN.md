@@ -146,8 +146,7 @@ Step P5: map / minimap-e line, draw call / triangle ginti, low / medium / high, 
 ### Step P4a (29 Nov): shohor-er substation-er jayga (SHUDHU PLAN, game-e kichu dekha jay na)
 - Real-world chain: grid substation (132 kV) -> 1 main city substation (132/33 kV) -> 3 distribution substation (33/11 kV) -> road-er pashe 11 kV single pole -> transformer.
 - Shohor-er bhetore jayga bhorti (plot, road, rail, nodi) ar uttor / uttor-poshchim pahari (slope), tai shob substation shohor-er KINARAY (centre theke ~1.0-1.3 km): data `src/power/PowerCitySubs.ts`, pad 70 x 50 m.
-  - city-main (432, 1231) uttor-dike grid-er kache, gate -> rasta
-  - city-se (789, 654), city-e (1160, 60), city-sw (-869, 831)
+  - (P4b2-te sorano, pad frame thik kora hoyeche) city-main (432, 1241) grid-er kache, city-se (799, 644), city-e (1160, 40), city-sw (-869, 821); gate rastar dike
 - Check `npm run test:power-city` ALL OK (pad + 10 m margin faka: jol / rail / building / farm / site / rasta / shohor area / HV line strip noy; mati 3 m-er bhetore soman; rasta kache 45-63 m; ek-ar theke >= 500 m).
 - NOT RUN: typecheck / build, game. Ekhono kono mesh / cable nai.
 - Shimabodhota: uttor / uttor-poshchim / poshchim dike free somoton jayga nai (pahari), tai oi dik P4c-te 33 kV / 11 kV line diye E / SW substation theke jabe.
@@ -160,3 +159,9 @@ Step P5: map / minimap-e line, draw call / triangle ginti, low / medium / high, 
 - NOT RUN: typecheck / build, game-e dekha. City-main-e shudhu terminal tower thakbe (site-er moto, gantry / substation mesh P4d-te).
 - 33 kV (city-main -> 3 distribution sub) ekhono nai: notun 33 kV tower / cable class lagbe (LAYOUT, mesh), tai alada step P4b2.
 - Router change-er karone `PowerRoutesData.ts` / `docs/power_routes.json` abar toiri.
+
+### Step P4b2 (29 Nov): 33 kV line (city-main -> 3 distribution substation)
+- Notun class `MV` (33 kV): span 160 m (max 220), height 18 m, 3 conductor delta (2 cross-arm-e + 1 upore), earth wire nai; sojasuji-te single steel pole, bend / shesh-e chhoto lattice tower. Code: `PowerNetwork.ts` (`Kv` = 230 | 132 | 33), `PowerCables.ts` (`LAYOUT[33]`, `shapeOf`, `baseHalf`), `PowerMesh.ts`, `PowerRouter.ts` (arm 2.2 m), `PowerTreeClear.ts` (33 kV gach buffer 12 m prottek dike).
+- Notun line: city-main-se 573 m (5 tower), city-main-e 1593 m (13 tower), city-main-sw 1771 m (18 tower). Total 39.7 km, 235 tower, 17 line. Boro line-gulor route ager moto.
+- Bhul dhora porlo: substation pad-er ghurano (yaw) router / no-go / check-e tin rokom chhilo. Ekhon ek niyom (`citySubYaw`, `citySubLocal` in `PowerCitySubs.ts`): InfraSite-er moto frame, gate = local +z, pad 70 (local x) x 50 (local z). Tai 4 substation-er jayga / gate-er dik bodle gese (uporer list).
+- Check ALL OK: route (17 line), mesh, tree, city. NOT RUN: typecheck / build, game-e dekha. Substation-e ekhono shudhu terminal tower; gantry / mesh P4d.
