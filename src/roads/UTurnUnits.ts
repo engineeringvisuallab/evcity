@@ -35,6 +35,22 @@ export function utFrame(r: RoadSpec, s: number, out: UFrame = { x: 0, y: 0, z: 0
   return out;
 }
 
+/**
+ * STEP 5 (2026-11-29): the ZONE (kerbed, built-up) variant of the R4 section (standards/ClassSections.ts R4-ZONE: kerb + shy 0.5, footpath 2.5, verge + drain 1.5 with trees / poles / kerb inlets, ROW margin 0.5; paved half width 10.0 against 11.5 of OPEN).
+ * DESIGN RULE for a unit in a ZONE stretch (the lanes, islands, hollow ends and 2.15 m shift are the same as in OPEN, they come from the centreline):
+ *   - the kerb line moves out by UT_SHIFT with the same taper as the road edge (footprint edge = 10.0 + 2.15 = 12.15 m), and the footpath (2.5) and verge (1.5) move out with it: the formation is 2.15 m wider on each side;
+ *   - no tree, pole, lamp, kerb inlet or bus stop in the footprint or UT.clearAlong m beyond its ends (poles: StreetLights.ts already skips it);
+ *   - the footpath runs on unbroken (it is NOT cut by the opening: the opening is in the median).
+ * The game draws ONLY the OPEN section today (every R4 has halfWidth 11.5, utEligible needs that), so this is DATA: the flag below + these numbers. When 21.6b builds R4-ZONE (halfWidth 10.0) utEligible and unitGeometry must take roadHalf from the stretch.
+ */
+export const UT_ZONE = { roadHalf: 10.0, footpath: 2.5, verge: 1.5, rowMargin: 0.5 };
+/** is the unit inside a built-up (ZONE) stretch? Same rule as scripts/centre-use.ts: majority of stations every 10 m over the whole unit length (+-UT_FOOT) is built-up. `builtUp` = getWorldZoneAt kind in BUILT_UP_KINDS (src/city/WorldZones.ts, pure data). */
+export function unitInZone(r: RoadSpec, u: { s: number }, builtUp: (x: number, z: number) => boolean): boolean {
+  let a = 0, b = 0;
+  for (let q = -UT_FOOT; q <= UT_FOOT + 1e-6; q += 10) { const f = utFrame(r, u.s + q); if (builtUp(f.x, f.z)) a++; else b++; }
+  return a > b;
+}
+
 export interface UTurnUnit { id: string; roadId: number; road: string; s: number; x: number; z: number; y: number }
 export interface SiteInput { roads: readonly RoadSpec[]; seed: number; nodes: ReadonlyArray<{ x: number; z: number }>; ground: (x: number, z: number) => number; hash2D: (seed: number, a: number) => number; rng: (seed: number) => () => number }
 export interface SiteStats { blocked: Record<string, number>; eligibleRoads: number; eligibleKm: number }

@@ -12,6 +12,7 @@
 // another road's asphalt is (crossing roads) and inside a junction pad; each junction gets its own poles at the kerb-return corners instead.
 // Children use ABSOLUTE world coordinates (parent = world.root), like the traffic signals.
 import * as THREE from 'three';
+import { UT_FOOT } from '../roads/UTurnUnits';
 import type { RoadNetwork } from '../roads';
 import type { RoadKind } from '../roads/RoadTypes';
 import { Q } from '../core/Quality';
@@ -61,6 +62,8 @@ const ARM = 2.4;
 const POLE_H = 8;
 /** Skip a pole this far from a junction centre beyond the pad's flat core (the pad has its own poles). */
 const PAD_SKIP = 3;
+/** Skip a pole this far (m, along the road) beyond the end of a U-turn unit (STEP 5). */
+const UNIT_CLEAR = 3;
 
 const wrap = (a: number): number => {
   const t = Math.PI * 2;
@@ -91,6 +94,10 @@ export function planStreetLights(roads: RoadNetwork): LampSpot[] {
     for (const i of l) if (Math.hypot(x - pads[i].x, z - pads[i].z) < pads[i].rCore + PAD_SKIP) return true;
     return false;
   };
+  // STEP 5 (2026-11-29): the U-turn units (roads.uturnUnits, 125.7 m long, road edges 2.15 m further out): arc-length ranges per road, poles stay UNIT_CLEAR m beyond the footprint
+  const unitRange = new Map<number, Array<[number, number]>>();
+  for (const u of roads.uturnUnits ?? []) { const l = unitRange.get(u.roadId) ?? []; l.push([u.s - UT_FOOT - UNIT_CLEAR, u.s + UT_FOOT + UNIT_CLEAR]); unitRange.set(u.roadId, l); }
+  const unitBlocks = (roadId: number, s: number): boolean => { const l = unitRange.get(roadId); if (!l) return false; for (const [a, b] of l) if (s >= a && s <= b) return true; return false; };
   const mplan = planMedians(roads);
   const j300 = j300Active();
   const bridgeHalf = new Map<number, number>();
@@ -125,6 +132,7 @@ export function planStreetLights(roads: RoadNetwork): LampSpot[] {
       nz /= nl;
       side = country ? oneSide : -side;
       if (inPad(x, z)) continue;
+      if (unitBlocks(r.id, r.cum[i] + seg * f)) continue; // STEP 5: no pole in or beside a U-turn unit (its road edges move out 2.15 m, the pole stood inside the moved edge)
       if (crossingZoneHas(mplan, r.id, target - (country ? stepOpen : step), 3.5)) continue; // ROADS STEP 6b: no pole in a pedestrian crossing (the footpath is level there)
       const bid = r.bridgeOf[f < 0.5 ? i : i + 1];
       // city road: the pole stands on the paved sidewalk, behind the tree pits (pits are centred 0.75 m from the kerb); open country: on the gravel shoulder

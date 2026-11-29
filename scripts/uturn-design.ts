@@ -13,7 +13,8 @@ import { Config } from '../src/core/Config';
 import { TerrainGenerator } from '../src/terrain/TerrainGenerator';
 import { buildJunctionRegistry } from '../src/roads/JunctionRegistry';
 import { hash2D, mulberry32 } from '../src/world/Seed';
-import { UT, UT_DX, UT_XC, UT_NOSE, UT_FULL, UT_FOOT, UT_SHIFT, siteUnits, unitGeometry, utFrame } from '../src/roads/UTurnUnits';
+import { UT, UT_DX, UT_XC, UT_NOSE, UT_FULL, UT_FOOT, UT_SHIFT, UT_ZONE, siteUnits, unitGeometry, unitInZone, utFrame } from '../src/roads/UTurnUnits';
+import { getWorldZoneAt, BUILT_UP_KINDS } from '../src/city/WorldZones';
 import type { V2 } from '../src/roads/UTurnUnits';
 
 const out = process.argv[2] ?? 'docs';
@@ -65,10 +66,17 @@ P(nSelf === 0, `no polygon crosses itself (footprint, island, thin medians, hatc
 P(nOut === 0, `island, thin medians and hatching lie inside the footprint (${nOut} units outside)`);
 P(nOverlap === 0, `the wide island and the thin medians never overlap (${nOverlap} units)`);
 P(areaErr < 0.03, `footprint area is within ${(areaErr * 100).toFixed(1)} % of the straight-road value (limit 3 %)`);
-L('NOT RUN: swept path of the start of the turn, ZONE (kerbed footpath) R4 stretches (ASSUMED all OPEN), the drawing in the game (step 4b-2), the AI turning (4c)');
+L('NOT RUN: the game drawing of ZONE sections (21.6b: the game draws every R4 as OPEN); swept path: see scripts/uturn-roadside-check.ts / Step A (indicative bicycle model)');
 L('');
-for (const u of units) L(`${u.id} ${u.road} s=${u.s.toFixed(0)} (${u.x.toFixed(0)}, ${u.z.toFixed(0)})`);
+// ---- STEP 5: ZONE (built-up, kerb + footpath) flag per unit, design rule in UTurnUnits.ts (UT_ZONE) ----
+const builtUp = (x: number, z: number): boolean => BUILT_UP_KINDS.has(getWorldZoneAt(x, z).kind);
+const zoneOf = new Map<string, boolean>(); for (const u of units) zoneOf.set(u.id, unitInZone(byId.get(u.roadId), u, builtUp));
+const nZone = [...zoneOf.values()].filter(Boolean).length;
+L(`ZONE (built-up) units: ${nZone} of ${units.length}; OPEN: ${units.length - nZone}. ZONE rule: kerb, footpath ${UT_ZONE.footpath} m and verge ${UT_ZONE.verge} m move out ${UT_SHIFT.toFixed(2)} m with the road edge (same ${UT.taper} m taper); no tree / pole in the footprint (data only: the game draws R4 OPEN everywhere, ZONE sections are 21.6b)`);
+P(units.every((u) => zoneOf.has(u.id)), 'every unit has an OPEN / ZONE flag');
+L('');
+for (const u of units) L(`${u.id} ${u.road} s=${u.s.toFixed(0)} (${u.x.toFixed(0)}, ${u.z.toFixed(0)}) ${zoneOf.get(u.id) ? 'ZONE' : 'OPEN'}`);
 writeFileSync(`${out}/UTURN_DESIGN.txt`, lines.join('\n') + '\n');
-writeFileSync(`${out}/uturn_design.json`, JSON.stringify({ unit: { ...UT, shift: UT_SHIFT, turnCentre: UT_XC, noseTip: UT_NOSE, fullWidthTo: UT_FULL, footprintHalf: UT_FOOT }, units }));
+writeFileSync(`${out}/uturn_design.json`, JSON.stringify({ unit: { ...UT, shift: UT_SHIFT, turnCentre: UT_XC, noseTip: UT_NOSE, fullWidthTo: UT_FULL, footprintHalf: UT_FOOT, zone: UT_ZONE }, units: units.map((u) => ({ ...u, zone: zoneOf.get(u.id) ? 'ZONE' : 'OPEN' })) }));
 console.log(bad ? `FAILED ${bad}` : 'ALL PASS');
 process.exit(bad ? 1 : 0);

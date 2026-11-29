@@ -2,28 +2,30 @@ U-TURN DESIGN 4a / 4b-1: 23 units (= 46 U-turns, one per direction) on 17 eligib
 blocked candidate stations by reason: {"grade over 4.5 %":870,"road elevated over 4.5 m":199,"not straight":409,"junction within 100 m":802,"junction in the 110 m reach":302}
 coverage: 0.80 units per km; 3 eligible roads got none
 nose to hollow end: 10.0 m; island horn to horn 30.0 m; unit length 125.7 m (full width to +-27.8 m); road edge moves out 2.15 m each side
-NOT RUN: swept path of the start of the turn, ZONE (kerbed footpath) R4 stretches (ASSUMED all OPEN), the drawing in the game (step 4b-2), the AI turning (4c)
+NOT RUN: the game drawing of ZONE sections (21.6b: the game draws every R4 as OPEN); swept path: see scripts/uturn-roadside-check.ts / Step A (indicative bicycle model)
 
-UT001 R4-1 s=211 (-2724, -4333)
-UT002 R4-1 s=1078 (-1875, -4480)
-UT003 R4-2 s=808 (-3647, -4493)
-UT004 R4-6 s=237 (-2759, 958)
-UT005 R4-6 s=736 (-3224, 1109)
-UT006 R4-8 s=285 (-2193, 2426)
-UT007 R4-10 s=341 (1374, -3000)
-UT008 R4-14 s=273 (288, 1460)
-UT009 R4-18 s=200 (-1902, 3665)
-UT010 R4-9 s=1102 (-251, -1985)
-UT011 R4-9 s=2234 (-1096, -2206)
-UT012 R4-12 s=644 (725, -456)
-UT013 R4-12 s=1400 (1103, -985)
-UT014 R4-19 s=916 (-826, 4084)
-UT015 R4-19 s=2358 (-1782, 4608)
-UT016 R4-20 s=708 (-332, 1035)
-UT017 R4-20 s=1576 (-55, 1714)
-UT018 R4-21 s=222 (4762, 2970)
-UT019 R4-21 s=1064 (3973, 2701)
-UT020 R4-21 s=1827 (3220, 2809)
-UT021 R4-21 s=2442 (2609, 2751)
-UT022 R4-23 s=321 (2409, -3442)
-UT023 R4-24 s=1822 (3499, -3810)
+ZONE (built-up) units: 9 of 23; OPEN: 14. ZONE rule: kerb, footpath 2.5 m and verge 1.5 m move out 2.15 m with the road edge (same 35 m taper); no tree / pole in the footprint (data only: the game draws R4 OPEN everywhere, ZONE sections are 21.6b)
+
+UT001 R4-1 s=211 (-2724, -4333) OPEN
+UT002 R4-1 s=1078 (-1875, -4480) OPEN
+UT003 R4-2 s=808 (-3647, -4493) OPEN
+UT004 R4-6 s=237 (-2759, 958) ZONE
+UT005 R4-6 s=736 (-3224, 1109) ZONE
+UT006 R4-8 s=285 (-2193, 2426) ZONE
+UT007 R4-10 s=341 (1374, -3000) OPEN
+UT008 R4-14 s=273 (288, 1460) ZONE
+UT009 R4-18 s=200 (-1902, 3665) OPEN
+UT010 R4-9 s=1102 (-251, -1985) ZONE
+UT011 R4-9 s=2234 (-1096, -2206) OPEN
+UT012 R4-12 s=644 (725, -456) ZONE
+UT013 R4-12 s=1400 (1103, -985) ZONE
+UT014 R4-19 s=916 (-826, 4084) OPEN
+UT015 R4-19 s=2358 (-1782, 4608) OPEN
+UT016 R4-20 s=708 (-332, 1035) ZONE
+UT017 R4-20 s=1576 (-55, 1714) ZONE
+UT018 R4-21 s=222 (4762, 2970) OPEN
+UT019 R4-21 s=1064 (3973, 2701) OPEN
+UT020 R4-21 s=1827 (3220, 2809) OPEN
+UT021 R4-21 s=2442 (2609, 2751) OPEN
+UT022 R4-23 s=321 (2409, -3442) OPEN
+UT023 R4-24 s=1822 (3499, -3810) OPEN

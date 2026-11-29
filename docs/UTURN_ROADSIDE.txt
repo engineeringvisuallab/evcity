@@ -1,0 +1,27 @@
+U-TURN UNITS vs ROADSIDE (Step 5, DRY): 23 units built in the network; margin 3 m beyond the footprint
+planners: median lamps 0, street lights 3300, street trees 1595, tree pits 1117, median runs 0, footpath runs 434
+UT001 R4-1   s=  211  zone mountain     open     (0/26 footprint points built-up)  median lamps 0  street lights 0  street trees 0  pits 0  old median samples 0  old footpath samples 0  building cells 0
+UT002 R4-1   s= 1078  zone mountain     open     (0/26 footprint points built-up)  median lamps 0  street lights 0  street trees 0  pits 0  old median samples 0  old footpath samples 0  building cells 0
+UT003 R4-2   s=  808  zone mountain     open     (0/26 footprint points built-up)  median lamps 0  street lights 0  street trees 0  pits 0  old median samples 0  old footpath samples 0  building cells 0
+UT004 R4-6   s=  237  zone residential  BUILT-UP (26/26 footprint points built-up)  median lamps 0  street lights 0  street trees 0  pits 0  old median samples 0  old footpath samples 0  building cells 0
+UT005 R4-6   s=  736  zone village      BUILT-UP (15/26 footprint points built-up)  median lamps 0  street lights 0  street trees 0  pits 0  old median samples 0  old footpath samples 0  building cells 0
+UT006 R4-8   s=  285  zone residential  BUILT-UP (26/26 footprint points built-up)  median lamps 0  street lights 0  street trees 0  pits 0  old median samples 0  old footpath samples 0  building cells 0
+UT007 R4-10  s=  341  zone farmland     open     (0/26 footprint points built-up)  median lamps 0  street lights 0  street trees 0  pits 0  old median samples 0  old footpath samples 0  building cells 0
+UT008 R4-14  s=  273  zone commercial   BUILT-UP (26/26 footprint points built-up)  median lamps 0  street lights 0  street trees 0  pits 0  old median samples 0  old footpath samples 0  building cells 0
+UT009 R4-18  s=  200  zone park         open     (0/26 footprint points built-up)  median lamps 0  street lights 0  street trees 0  pits 0  old median samples 0  old footpath samples 0  building cells 0
+UT010 R4-9   s= 1102  zone civic        BUILT-UP (26/26 footprint points built-up)  median lamps 0  street lights 0  street trees 0  pits 0  old median samples 0  old footpath samples 0  building cells 0
+UT011 R4-9   s= 2234  zone forest       open     (0/26 footprint points built-up)  median lamps 0  street lights 0  street trees 0  pits 0  old median samples 0  old footpath samples 0  building cells 0
+UT012 R4-12  s=  644  zone urban-core   BUILT-UP (26/26 footprint points built-up)  median lamps 0  street lights 0  street trees 0  pits 0  old median samples 0  old footpath samples 0  building cells 0
+UT013 R4-12  s= 1400  zone commercial   BUILT-UP (26/26 footprint points built-up)  median lamps 0  street lights 0  street trees 0  pits 0  old median samples 0  old footpath samples 0  building cells 0
+UT014 R4-19  s=  916  zone park         open     (0/26 footprint points built-up)  median lamps 0  street lights 0  street trees 0  pits 0  old median samples 0  old footpath samples 0  building cells 0
+UT015 R4-19  s= 2358  zone coast        open     (0/26 footprint points built-up)  median lamps 0  street lights 0  street trees 0  pits 0  old median samples 0  old footpath samples 0  building cells 0
+UT016 R4-20  s=  708  zone commercial   BUILT-UP (26/26 footprint points built-up)  median lamps 0  street lights 0  street trees 0  pits 0  old median samples 0  old footpath samples 0  building cells 0
+UT017 R4-20  s= 1576  zone commercial   BUILT-UP (26/26 footprint points built-up)  median lamps 0  street lights 0  street trees 0  pits 0  old median samples 0  old footpath samples 0  building cells 0
+UT018 R4-21  s=  222  zone coast        open     (0/26 footprint points built-up)  median lamps 0  street lights 0  street trees 0  pits 0  old median samples 0  old footpath samples 0  building cells 0
+UT019 R4-21  s= 1064  zone coast        open     (0/26 footprint points built-up)  median lamps 0  street lights 0  street trees 0  pits 0  old median samples 0  old footpath samples 0  building cells 0
+UT020 R4-21  s= 1827  zone coast        open     (0/26 footprint points built-up)  median lamps 0  street lights 0  street trees 0  pits 0  old median samples 0  old footpath samples 0  building cells 0
+UT021 R4-21  s= 2442  zone coast        open     (0/26 footprint points built-up)  median lamps 0  street lights 0  street trees 0  pits 0  old median samples 0  old footpath samples 0  building cells 0
+UT022 R4-23  s=  321  zone forest       open     (0/26 footprint points built-up)  median lamps 0  street lights 0  street trees 0  pits 0  old median samples 0  old footpath samples 0  building cells 0
+UT023 R4-24  s= 1822  zone mountain     open     (0/26 footprint points built-up)  median lamps 0  street lights 0  street trees 0  pits 0  old median samples 0  old footpath samples 0  building cells 0
+TOTAL  median lamps 0  street lights 0  street trees 0  pits 0  old median samples 0  old footpath samples 0  building cells 0
+R4 eligible roads: R4-1 halfWidth 11.5, R4-2 halfWidth 11.5, R4-6 halfWidth 11.5, R4-7 halfWidth 11.5, R4-8 halfWidth 11.5, R4-10 halfWidth 11.5, R4-14 halfWidth 11.5, R4-18 halfWidth 11.5, R4-9 halfWidth 11.5, R4-12 halfWidth 11.5, R4-13 halfWidth 11.5, R4-19 halfWidth 11.5, R4-20 halfWidth 11.5, R4-21 halfWidth 11.5, R4-23 halfWidth 11.5, R4-24 halfWidth 11.5, R4-29 halfWidth 11.5
