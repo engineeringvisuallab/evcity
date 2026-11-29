@@ -17,6 +17,7 @@ const LIM = {
   maxGrade: 0.03,       // max grade inside +-100 m
   maxHigh: 4.5,         // max height of the road above the ground inside +-100 m (embankment)
   maxCut: 4,            // max depth of the road below the ground inside +-100 m (a deep cutting / tunnel is no place for a U-turn)
+  win: 100,             // m, half window for grade / embankment / cutting (Step 1b: the real unit half length)
   structClear: 150,     // m, no bridge / viaduct point within this distance
   wetClear: 100,        // m, no wet ground (sc.water > sc.h) within this distance, centreline and +-30 m sideways
   gapMin: 1500, gapMax: 2500, hardMin: 1000,
@@ -63,14 +64,16 @@ const wetStation = new Uint8Array(Math.ceil(L / 10));
 for (let q = 0; q * 10 < L; q++) { const p = at(q * 10); let w = false; for (const o of [0, 30, -30]) if (wet(p.x + p.nx * o, p.z + p.nz * o)) w = true; wetStation[q] = w ? 1 : 0; nWet += w ? 1 : 0; wetN++; }
 say(`  wet stations: ${nWet} of ${wetN} (${(nWet * 10)} m of ${L.toFixed(0)} m)`);
 
-// ---- 1. the median width the unit needs ----
-say('\n1. MEDIAN WIDTH needed (the car must turn from the inner lane to the opposite inner lane)');
-const innerOff = ring.medianHalf + 0.5 + ring.laneW / 2; const needHalf = UT.rc - 0.5 - ring.laneW / 2;
-say(`  inner lane centre now at +-${innerOff.toFixed(2)} m, centre path R ${UT.rc} m needs +-${UT.rc.toFixed(2)} m -> median half at the unit: ${needHalf.toFixed(2)} m (the R4 unit uses ${UT.wideHalf} m)`);
-const shift = UT.wideHalf - ring.medianHalf;
-check(innerOff < UT.rc, 'the present median is too narrow for a P-car U-turn (so it must widen)', `${innerOff.toFixed(2)} m < ${UT.rc} m`);
-check(shift > 0 && shift <= 2.0, 'widening of the median at the unit (each carriageway moves out)', `${shift.toFixed(2)} m, taper ${UT.taper} m = 1:${(UT.taper / shift).toFixed(0)} (limit 1:15)`);
-check(UT.taper / shift >= 15, 'taper flatter than 1:15', `1:${(UT.taper / shift).toFixed(0)}`);
+// ---- 1. does a P-car U-turn fit the EXISTING median? (CORRECTED in Step 2: M8 inner paved shoulder is 1.5 m (SectionTable.ts SECTION_M8), not the 0.5 m used in the first run) ----
+say('\n1. DOES THE CAR FIT THE EXISTING MEDIAN? (inner lane centre to the opposite inner lane centre)');
+const SHOULDER_IN = 1.5; // SECTION_M8 inner paved shoulder
+const innerOff = ring.medianHalf + SHOULDER_IN + ring.laneW / 2; const endErr = 2 * Math.abs(UT.rc - innerOff);
+say(`  inner lane centre at +-${innerOff.toFixed(3)} m (median half ${ring.medianHalf} + inner shoulder ${SHOULDER_IN} + half lane ${(ring.laneW / 2).toFixed(3)}); P-car centre path R ${UT.rc} m needs +-${UT.rc.toFixed(2)} m`);
+check(endErr <= 0.2, 'car path ends within 0.2 m of the opposite inner lane centre (limit ASSUMED)', `error ${endErr.toFixed(3)} m = ${(endErr / ring.laneW * 100).toFixed(1)} % of a lane`);
+check(UT.rHollow - (UT.rc + 0.9) >= 0.29, 'hollow island end clears the outer wheel (R 8.0 against centre path + 0.9)', `${(UT.rHollow - UT.rc - 0.9).toFixed(2)} m`);
+say('  => the turn itself needs NO median widening. The problem is SPEED (see docs/RING_UTURN_b.txt): the ring is V100, the turn about 20 km/h.');
+const shift = 0;
+const needHalf = innerOff;
 
 // ---- 2. candidate stations every 10 m ----
 say('\n2. CANDIDATE STATIONS (every 10 m): why a station is blocked (first reason wins)');
@@ -82,8 +85,8 @@ const evalAt = (s: number): Cand => {
   let nj = alongNode(s); for (let q = -100; q <= 100; q += 20) { const f = at(s + q); nj = Math.min(nj, nearNode(f.x, f.z) + LIM.junctionClear - 100); } // off-ring node inside 100 m counts as inside the clearance
   let bend = 0, grade = 0, high = -99, low = 99;
   for (let q = -65; q <= 65; q += 10) bend = Math.max(bend, dAng(heading(s), heading(s + q)));
-  for (let q = -100; q <= 100; q += 10) { const a = at(s + q), b = at(s + q + 10); grade = Math.max(grade, Math.abs(b.y - a.y) / 10); }
-  for (let q = -100; q <= 100; q += 10) { const a = at(s + q); const e = a.y - ground(a.x, a.z); high = Math.max(high, e); low = Math.min(low, e); }
+  for (let q = -LIM.win; q <= LIM.win; q += 10) { const a = at(s + q), b = at(s + q + 10); grade = Math.max(grade, Math.abs(b.y - a.y) / 10); }
+  for (let q = -LIM.win; q <= LIM.win; q += 10) { const a = at(s + q); const e = a.y - ground(a.x, a.z); high = Math.max(high, e); low = Math.min(low, e); }
   let struct = false; for (let q = -LIM.structClear; q <= LIM.structClear; q += 10) if (isStruct(s + q)) { struct = true; break; }
   let w = false; for (let q = -LIM.wetClear; q <= LIM.wetClear; q += 10) if (wetStation[Math.floor(wrap(s + q) / 10)]) { w = true; break; }
   const bd = bend * 180 / Math.PI; let reason = '';
@@ -126,6 +129,7 @@ check(wetUnit === 0, 'no wet ground inside any unit footprint (water check)', `$
 check(picks.every((p) => p.nj >= LIM.junctionClear), `nearest junction >= ${LIM.junctionClear} m`, `min ${Math.min(...picks.map((p) => p.nj)).toFixed(0)} m`);
 say(`\n${fails === 0 ? 'ALL PASS' : 'FAIL ' + fails} (this script only; tsc of the script, npm run build, game look: NOT RUN)`);
 say('NOT RUN: building / plot overlap near the ring; AI cars; the game drawing (step 3). The limits above are ASSUMED, not from a standard.');
-writeFileSync(`${out}/RING_UTURN_a.txt`, lines.join('\n') + '\n');
-writeFileSync(`${out}/ring_uturn_a.json`, JSON.stringify({ limits: LIM, medianNeedHalf: needHalf, medianShift: shift, units: rows, blocked }, null, 1));
+const SUF = process.env.RING_SUFFIX ?? 'a';
+writeFileSync(`${out}/RING_UTURN_${SUF}.txt`, lines.join('\n') + '\n');
+writeFileSync(`${out}/ring_uturn_${SUF}.json`, JSON.stringify({ limits: LIM, medianNeedHalf: needHalf, medianShift: shift, units: rows, blocked }, null, 1));
 process.exit(fails === 0 ? 0 : 1);

@@ -1,40 +1,35 @@
 RING U-TURN STEP 1: SITE SHEET on M8 (read only)
 Ring: length 19293 m, closed true, 8 lanes, lane 3.65 m, shoulder 0.6 m, half width 22.1 m, median half 3 m. Junction nodes in the whole game: 179, of them ON the ring: 15
-ASSUMED limits: {"junctionClear":400,"maxBendDeg":9,"maxGrade":0.03,"maxHigh":4.5,"maxCut":4,"structClear":150,"wetClear":100,"gapMin":1500,"gapMax":2500,"hardMin":1000}
+ASSUMED limits: {"junctionClear":300,"maxBendDeg":9,"maxGrade":0.04,"maxHigh":4.5,"maxCut":8,"win":100,"structClear":60,"wetClear":100,"gapMin":1500,"gapMax":2500,"hardMin":1000}
 
 0. WATER (first): sc.water > sc.h on the natural ground, centreline and +-30 m sideways, every 10 m
   wet stations: 34 of 1930 (340 m of 19293 m)
 
-1. MEDIAN WIDTH needed (the car must turn from the inner lane to the opposite inner lane)
-  inner lane centre now at +-5.33 m, centre path R 6.4 m needs +-6.40 m -> median half at the unit: 4.08 m (the R4 unit uses 4.15 m)
-  PASS  the present median is too narrow for a P-car U-turn (so it must widen) 5.33 m < 6.4 m
-  PASS  widening of the median at the unit (each carriageway moves out)  1.15 m, taper 35 m = 1:30 (limit 1:15)
-  PASS  taper flatter than 1:15                                          1:30
+1. DOES THE CAR FIT THE EXISTING MEDIAN? (inner lane centre to the opposite inner lane centre)
+  inner lane centre at +-6.325 m (median half 3 + inner shoulder 1.5 + half lane 1.825); P-car centre path R 6.4 m needs +-6.40 m
+  PASS  car path ends within 0.2 m of the opposite inner lane centre (limit ASSUMED) error 0.150 m = 4.1 % of a lane
+  PASS  hollow island end clears the outer wheel (R 8.0 against centre path + 0.9) 0.70 m
+  => the turn itself needs NO median widening. The problem is SPEED (see docs/RING_UTURN_b.txt): the ring is V100, the turn about 20 km/h.
 
 2. CANDIDATE STATIONS (every 10 m): why a station is blocked (first reason wins)
-  68 of 1930 stations are OK (0.7 km of 19.3 km)
-  blocked by (first reason): {"junction within 400 m":1012,"cutting deeper than 4 m":123,"bridge / viaduct within 150 m":256,"embankment over 4.5 m":78,"grade over 3 %":393}
+  200 of 1930 stations are OK (2.0 km of 19.3 km)
+  blocked by (first reason): {"junction within 300 m":824,"wet ground within 100 m":21,"bridge / viaduct within 60 m":187,"embankment over 4.5 m":211,"cutting deeper than 8 m":167,"grade over 4 %":320}
 
 3. PICKED UNITS (one unit = two U-turns, one per direction), spacing 1500 .. 2500 m ASSUMED
-  RU01 s= 4670  X  -2574.6 Z   -157.6  y 20.26  bend 0 deg  grade 1 %  high 4.14 m  junction 407 m
-  RU02 s=10280  X    677.2 Z  -3819.2  y 32.88  bend 3.68 deg  grade 2.3 %  high 0.78 m  junction 410 m
-  2 units = 4 U-turns on 19.3 km: 0.10 units per km
+  RU01 s=  300  X   -243.7 Z   2233.5  y 21.25  bend 4.78 deg  grade 1.2 %  high -0.02 m  junction 364 m
+  RU02 s= 3880  X  -2537.5 Z    631.5  y 16.72  bend 0 deg  grade 1.79 %  high 1.75 m  junction 305 m
+  RU03 s=10180  X    577.2 Z  -3820.7  y 30.74  bend 3.7 deg  grade 2.3 %  high 1.16 m  junction 310 m
+  RU04 s=13080  X   2659.3 Z  -1974.4  y 33.12  bend 0 deg  grade 1 %  high 4.45 m  junction 346 m
+  RU05 s=16470  X   2657.9 Z   1273.6  y 35.59  bend 6.28 deg  grade 3.99 %  high 4.16 m  junction 343 m
+  RU06 s=18430  X    832.3 Z   1852.5  y 47.74  bend 1.26 deg  grade 2.7 %  high -1.98 m  junction 303 m
+  6 units = 12 U-turns on 19.3 km: 0.31 units per km
 
 4. CHECKS on the picked units
-  PASS  at least one unit found                                          2
-  PASS  every unit passes all site limits again (independent re-evaluation) 2/2
-  PASS  no two units closer than 1000 m (also across the ring start)     min gap 5610 m
+  PASS  at least one unit found                                          6
+  PASS  every unit passes all site limits again (independent re-evaluation) 6/6
+  PASS  no two units closer than 1000 m (also across the ring start)     min gap 1163 m
   PASS  no wet ground inside any unit footprint (water check)            0 wet stations
-  PASS  nearest junction >= 400 m                                        min 407 m
+  PASS  nearest junction >= 300 m                                        min 303 m
 
 ALL PASS (this script only; tsc of the script, npm run build, game look: NOT RUN)
 NOT RUN: building / plot overlap near the ring; AI cars; the game drawing (step 3). The limits above are ASSUMED, not from a standard.
-
-5. OPTION TABLE (units found when ONE assumed limit is relaxed; run with RING_LIM='{"maxCut":8}' etc.)
-  default (junction 400 m, grade 3 %, cut 4 m, structure 150 m)  : 2 units = 4 U-turns
-  junctionClear 300 m                                              : 4 units
-  maxGrade 4 %                                                     : 2 units (grade is not the limit)
-  maxCut 8 m                                                       : 4 units
-  structClear 60 m                                                 : 2 units
-  all four relaxed together (300 m, 4 %, 8 m, 60 m)                : 6 units = 12 U-turns, 0.31 per km
-  Blocked stations (default): junction 1012, bridge / viaduct 256, cutting 123, embankment 78, grade 393.

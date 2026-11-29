@@ -1,0 +1,26 @@
+RING U-TURN STEP 2 (2026-11-29): DESIGN SHEET + CORRECTION. Read only: NO src change, nothing in the game changes.
+Chosen limits for the 6 sites of RING_UTURN_a.txt (engineer decision, user said 'ok next'): junction 300 m, grade 4 %, cut 8 m, structure 60 m. ASSUMED, not from a standard.
+
+CORRECTION of Step 1: the first run used inner shoulder 0.5 m and said the median must widen by 1.15 m. M8 section (SectionTable.ts SECTION_M8) has inner shoulder 1.5 m:
+  inner lane centre = 3.0 (median half) + 1.5 + 1.825 = 6.325 m; P-car centre path R 6.4 m needs 6.4 m -> error 0.15 m (4 % of a lane). The turn FITS the existing 6 m median, no widening.
+
+THE REAL PROBLEM = SPEED (checked with Standards.ts, CRITERIA aDecel 2.5, aAccel 1.2 m/s2):
+  ring V100 -> U-turn about 20 km/h (ASSUMED): decel lane 148 m, accel lane 219 m (to 85 % of V100) + tapers (1:25 exit 87 m, 1:50 entry 175 m) = about 235 m + 395 m on the two sides of one turn.
+  One unit (two U-turns, one per direction) = about 2 x (21 + 395) = 830 m long (ASSUMED shape, not drawn yet).
+  The decel / accel lanes must start at the INNER lane centre (6.4 m from the median centre) for the turn to close. The existing section has no room: lane 1 is already there, a 3.5 m aux lane between lane 1 and the median would sit at v 1.0 .. 4.5 and its centre (2.75 m) is too close to the opposite one for a U-turn (radius 2.75 m, car needs 6.4 m).
+  => any U-turn WITH aux lanes needs the carriageways moved OUT by about 3.3 m each side for about 830 m + tapers (1:50 = 165 m each end): that changes the ring pavement, shoulders, barriers and terrain at the unit.
+  => a U-turn WITHOUT aux lanes (cars slow down in lane 1 from 100 km/h) is unsafe: not recommended.
+
+SITES with the real half length (window = half length, junction clear = half length + 50 m):
+  Step 1 limits (window 100 m)                                   : 2 units
+  window 420 m, grade 3 %, cut 4 m                               : 1 station only
+  window 420 m, grade 4 %, cut 8 m, embankment 8 m               : 2 units
+  window 300 m (shorter aux lanes), grade 4 %, cut 8 m, emb. 8 m : 4 units
+  Step 1 loose limits (junction 300, grade 4, cut 8, struct 60, window 100): 6 units, but aux lanes do not fit there.
+  => with real aux lanes the ring has only 2 .. 4 usable places in 19.3 km.
+
+DECISION NEEDED (ring is touched in step 3 either way, user OK 2026-11-29):
+  A. 2 .. 4 big units WITH aux lanes, carriageways move out 3.3 m locally (safe, expensive: ring section change at the unit)
+  B. 6 small units, NO aux lanes, only the median opening (cheap, but 100 km/h traffic meets 20 km/h turners: unsafe)
+  C. no U-turn on the ring itself: turn-round only at the existing ring junctions (MUT idea in HANDOFF_RING_T_JUNCTIONS.md) / interchange loops
+NOT RUN: tsc of the script, npm run build, game look, building / plot overlap, swept path with aux lanes.

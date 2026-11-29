@@ -1,47 +1,93 @@
 {
  "limits": {
-  "junctionClear": 400,
+  "junctionClear": 300,
   "maxBendDeg": 9,
-  "maxGrade": 0.03,
+  "maxGrade": 0.04,
   "maxHigh": 4.5,
-  "maxCut": 4,
-  "structClear": 150,
+  "maxCut": 8,
+  "win": 100,
+  "structClear": 60,
   "wetClear": 100,
   "gapMin": 1500,
   "gapMax": 2500,
   "hardMin": 1000
  },
- "medianNeedHalf": 4.075,
- "medianShift": 1.1500000000000004,
+ "medianNeedHalf": 6.325,
+ "medianShift": 0,
  "units": [
   {
    "id": "RU01",
-   "s": 4670,
-   "x": -2574.6,
-   "z": -157.6,
-   "y": 20.26,
-   "bendDeg": 0,
-   "gradePct": 1,
-   "highM": 4.14,
-   "nearestJunctionM": 407
+   "s": 300,
+   "x": -243.7,
+   "z": 2233.5,
+   "y": 21.25,
+   "bendDeg": 4.78,
+   "gradePct": 1.2,
+   "highM": -0.02,
+   "nearestJunctionM": 364
   },
   {
    "id": "RU02",
-   "s": 10280,
-   "x": 677.2,
-   "z": -3819.2,
-   "y": 32.88,
-   "bendDeg": 3.68,
+   "s": 3880,
+   "x": -2537.5,
+   "z": 631.5,
+   "y": 16.72,
+   "bendDeg": 0,
+   "gradePct": 1.79,
+   "highM": 1.75,
+   "nearestJunctionM": 305
+  },
+  {
+   "id": "RU03",
+   "s": 10180,
+   "x": 577.2,
+   "z": -3820.7,
+   "y": 30.74,
+   "bendDeg": 3.7,
    "gradePct": 2.3,
-   "highM": 0.78,
-   "nearestJunctionM": 410
+   "highM": 1.16,
+   "nearestJunctionM": 310
+  },
+  {
+   "id": "RU04",
+   "s": 13080,
+   "x": 2659.3,
+   "z": -1974.4,
+   "y": 33.12,
+   "bendDeg": 0,
+   "gradePct": 1,
+   "highM": 4.45,
+   "nearestJunctionM": 346
+  },
+  {
+   "id": "RU05",
+   "s": 16470,
+   "x": 2657.9,
+   "z": 1273.6,
+   "y": 35.59,
+   "bendDeg": 6.28,
+   "gradePct": 3.99,
+   "highM": 4.16,
+   "nearestJunctionM": 343
+  },
+  {
+   "id": "RU06",
+   "s": 18430,
+   "x": 832.3,
+   "z": 1852.5,
+   "y": 47.74,
+   "bendDeg": 1.26,
+   "gradePct": 2.7,
+   "highM": -1.98,
+   "nearestJunctionM": 303
   }
  ],
  "blocked": {
-  "junction within 400 m": 1012,
-  "cutting deeper than 4 m": 123,
-  "bridge / viaduct within 150 m": 256,
-  "embankment over 4.5 m": 78,
-  "grade over 3 %": 393
+  "junction within 300 m": 824,
+  "wet ground within 100 m": 21,
+  "bridge / viaduct within 60 m": 187,
+  "embankment over 4.5 m": 211,
+  "cutting deeper than 8 m": 167,
+  "grade over 4 %": 320
  }
 }

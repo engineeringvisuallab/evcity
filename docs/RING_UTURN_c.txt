@@ -1,0 +1,45 @@
+RING U-TURN STEP 3: UNIT GEOMETRY CHECK (decision A, DATA ONLY, not in the game)
+Unit: turning centres +-22.42 m, aux lane v 4.65 .. 8.15 m (centre 6.4 m), main lanes move out 3.65 m, decel 152 + taper 87.5, accel 228 + taper 175.0, shift taper 182.5 m, half length 608 m, whole unit 1217 m
+
+0. WATER (first): sc.water > sc.h under the whole unit footprint at ring station 17530 (every 10 m along, v -40 .. +40 step 10)
+  PASS  no wet natural ground in the footprint                                 0 of 1098 samples wet
+
+1. TURN AND VEHICLE
+  PASS  U-turn starts and ends on the centres of the two aux lanes (+-rc)      v 6.400 -> -6.400
+  PASS  aux lane centre = rc                                                   6.400 m
+  PASS  hollow island end clears the outer wheel (R 8.0 against 7.3)           0.70 m
+  PASS  island horns lie on the hollow circle                                  horn 7.42 m along, 3 m across, R 8 m
+  PASS  median nose tip is on the approach side of the turning centre          25.42 m > 22.42 m
+  INFO  speed the 6.4 m centre path allows at f 0.15 (flat)                    11 km/h (design turn speed 11)
+  PASS  centre path radius allows the design turn speed                        11.0 km/h
+
+2. SPEED CHANGE LANES AND TAPERS (Standards.ts: aDecel 2.5, aAccel 1.2 m/s2)
+  PASS  decel and accel lane lengths from Standards.ts (100 km/h <-> turn speed) decel 152.5 m, accel 228.4 m
+  PASS  exit taper flatter than 1:15                                           1:25
+  PASS  entry (merge) taper 1:50 or flatter                                    1:50
+  PASS  carriageway shift taper 1:50 or flatter (a motorway at 100 km/h)       1:50 = 182.5 m for 3.65 m
+  PASS  aux width never above 3.5 m and zero beyond the outer end              max 3.50 m
+  PASS  main lanes are fully moved out before the aux lanes start to taper     full to +-426 m, back to 0 at +-608 m
+  PASS  aux lane outer edge never crosses lane 1 inner edge                    min gap 0.00 m
+  PASS  paved shoulder between the median and the aux lane at least 1.0 m      1.65 m (the shoulder was 1.5 m)
+  INFO  lane 1 inner edge before / after the shift                             4.50 m -> 8.15 m; pavement edge 22.10 m -> 25.75 m
+
+3. POLYGONS
+  PASS  no polygon crosses itself                                              7 polygons
+  PASS  L-A-decel: area = full part + half taper triangle (within 2 %)         687 m2 vs 687 m2
+  PASS  L-B-accel: area = full part + half taper triangle (within 2 %)         1106 m2 vs 1106 m2
+  PASS  R-B-decel: area = full part + half taper triangle (within 2 %)         687 m2 vs 687 m2
+  PASS  R-A-accel: area = full part + half taper triangle (within 2 %)         1106 m2 vs 1106 m2
+  INFO  island area                                                            175.3 m2
+  PASS  aux lanes end inside the full-shift zone                               last at +-426 m, zone to +-426 m
+
+4. SITE: ring station 17530, whole unit 1217 m (16922 .. 18138)
+  middle X 1713.7 Z 1753.9 y 32.18
+  INFO  max grade, road above / below ground, heading change over the unit     4.00 %, +7.1 / -10.0 m, 27.1 deg
+  PASS  grade within the motorway limit 4 % (+0.05 % tolerance: the ring profile itself touches the limit) 4.004 %
+  INFO  ring radius over the unit (length / heading change)                    2569 m (V100 minimum 394 m)
+  PASS  no junction node within 100 m of the unit                              nearest 107 m
+  PASS  no bridge / viaduct inside the unit                                    0 stations on a structure
+  INFO  NOT checked                                                            buildings / plots near the ring; cut / fill volume of the 3.65 m shift; barriers, lamps, signs; AI path; swept path with aux lanes
+
+ALL PASS (this script only; tsc of the new file, npm run build, game look: NOT RUN)
