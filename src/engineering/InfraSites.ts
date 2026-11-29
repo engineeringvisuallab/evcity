@@ -9,7 +9,7 @@ const smoothstep = (a: number, b: number, x: number): number => {
 };
 
 export interface InfraPlacement {
-  id: 'swtp' | 'stp' | 'thermal' | 'grid' | 'mech' | 'dam' | 'chem' | 'auto' | 'renew' | 'vehicle' | 'tech' | 'aircraft' | 'textile' | 'pump' | 'mineload' | 'nuclear' | 'geotech';
+  id: 'swtp' | 'stp' | 'thermal' | 'grid' | 'mech' | 'dam' | 'chem' | 'auto' | 'renew' | 'vehicle' | 'tech' | 'aircraft' | 'textile' | 'pump' | 'mineload' | 'nuclear' | 'geotech' | 'gas';
   nameBn: string;
   /** site origin (the local (0,0) of the plant) and yaw: local +x maps to world (cos yaw, -sin yaw) */
   x: number;
@@ -80,6 +80,10 @@ export const INFRA_PLACEMENTS: InfraPlacement[] = [
   // Geotechnical site: inside the engineering area 'eng-geotech' (x -4400..-3800, z -1550..-1050), which is a STEEP hill (floor about 135 m, natural slope 0.3-0.5). Position chosen by a terrain scan
   // (scripts/geotech-find-pad.ts): the least cut and fill for a 240 x 170 m pad (about 38 m from the median floor) with a 110 m grading skirt, which still fits inside the fence. Entrance faces east.
   { id: 'geotech', nameBn: 'Geotechnical Engineering Site', x: -4160, z: -1350, yaw: 0, rect: { x0: -120, x1: 120, z0: -85, z1: 85 }, riverSide: 'none', color: '#a1887f', mark: 'B', deep: 1.5, blend: 110, riverBlend: 110, lift: 0 },
+  // Natural gas field (GAS-1, 2026-11-28): inside the engineering area 'eng-gasfield' (x -3650..-3150, z 2200..2650). The west part of the area is flat (24.3 m, the level of the
+  // South-West Farm) and the ground rises to the east (up to 46 m in the north-east corner): the pad (300 x 330 m, centre (-3462, 2425)) sits on the flat west part, so the
+  // cut is only on its east edge (max ~14 m, ~186,000 m3) and the fill is under 500 m3. lift -3.573: the median NATURAL ground under the pad is 27.89 m, but the South-West Farm part of it is already levelled to 24.32 m (farmPads), so the floor is set to the farm level (24.32 m). Entrance on the south side (local +z) towards the south gate and the collector road R2-8.1.
+  { id: 'gas', nameBn: 'Natural Gas Field', x: -3462, z: 2425, yaw: 0, rect: { x0: -150, x1: 150, z0: -165, z1: 165 }, riverSide: 'none', color: '#6d4c41', mark: 'N', deep: 1.5, blend: 30, riverBlend: 30, lift: -3.573 },
   { id: 'textile', nameBn: 'Textile & Garments Factory', x: 775, z: -2425, yaw: 0, rect: { x0: -155, x1: 155, z0: -105, z1: 105 }, riverSide: 'none', color: '#ec4899', mark: 'F', deep: 1.5, blend: 26, riverBlend: 26, lift: 0 },
 ];
 

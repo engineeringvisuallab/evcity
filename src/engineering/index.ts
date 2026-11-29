@@ -12,6 +12,7 @@ import { chemDef } from './chemical';
 import { renewDef } from './renewable';
 import { textileDef } from './materials';
 import { nuclearDef } from './nuclear';
+import { gasFieldDef } from './resource';
 
 export * from './core/types';
 export { InfraTour, estimateSpeech } from './core/InfraTour';
@@ -36,5 +37,6 @@ export function registerBuiltinInfrastructure(): void {
   registerInfrastructure(techDef);
   registerInfrastructure(textileDef);
   registerInfrastructure(nuclearDef);
+  registerInfrastructure(gasFieldDef);
   // registerInfrastructure(wtpGroundwaterDef);  // later ...
 }
