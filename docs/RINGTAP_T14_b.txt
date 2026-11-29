@@ -1,0 +1,49 @@
+RING TAP GEOMETRY (J-1 Jx-b part 1): T14, the two ground LEFT SLIPS M1 (ring A -> stem) and M2 (stem -> ring A)
+Ring half width 22.1 m, median half 3 m, lane 3.65 m, outer shy 3 m. Stem R4-8: median half 2 m, lane 3.5 m (2 lanes per direction near the junction, ASSUMED).
+Slip design speed 40 km/h (ASSUMED, as the J1 slips), arc R 50 m (ASSUMED, >= min R), comfort C 0.6 m/s3 (DESIGN.comfortC), exit taper 1:25, entry taper 1:50.
+Outer ring lane centre v 17.28 m, aux lane centre v 20.93 m, stem outer lane |u| 7.25 m, inner lane |u| 3.75 m
+Arc: R 50 m, spiral Ls 45.7 m (26.2 deg each), circular arc 37.6 deg, turn offset du 74.4 m, dv 74.4 m
+M1 A -> stem (left slip, exit): exit taper 91.3 m + decel lane 129.6 m; gore u -302.6 m, lane from u -211.3 to -81.7 m; 316 points
+M2 stem -> A (left slip, entry): entry taper 182.5 m + accel lane 270.1 m; gore u 534.2 m, lane from u 81.7 to 351.7 m; 457 points
+
+1. GEOMETRY CHECKS
+  PASS  M1: minimum path radius >= min R at 40 km/h (40.6 m)                           50.0 m
+  PASS  M1: no kink (heading change per 1 m step <= 1.5 deg)                           1.14 deg
+  PASS  M1: curvature changes only through spirals (|dk| per 1 m <= 1.5 / (R Ls))      4.35e-4 (limit 6.56e-4)
+  PASS  M1: ends on the stem outbound outer lane (u = -7.25), heading +v               u -7.250
+  PASS  M1: decel lane >= speedChangeLength(100 -> slip speed)                         129.6 m
+  PASS  M1: taper 1:25 over one lane width                                             91.3 m
+  PASS  M2: minimum path radius >= min R at 40 km/h (40.6 m)                           50.0 m
+  PASS  M2: no kink (heading change per 1 m step <= 1.5 deg)                           1.14 deg
+  PASS  M2: curvature changes only through spirals (|dk| per 1 m <= 1.5 / (R Ls))      4.35e-4 (limit 6.56e-4)
+  PASS  M2: turn ends exactly on the aux lane centre (v = vAux)                        u 75.7
+  PASS  M2: accel lane >= speedChangeLength(slip speed -> 100)                         270.1 m
+  PASS  M2: taper 1:50 over one lane width                                             182.5 m
+  PASS  M1 and M2 never come closer than the stem width                                14.5 m
+  PASS  slip centrelines stay outside the ring pavement (v >= ring half width + a lane) min v 20.92 (ring edge 22.1)
+  PASS  stopping sight at 40 km/h is shorter than the arc length                       sight 46 m, spiral-arc-spiral 124 m
+
+2. SPACING ON THE RING (ring direction A = increasing u)
+  neighbour JN046 ring-T J1-S+M8+M8 at -880 m
+  neighbour JN019 tap R4-6+M8+M8 at 1488 m
+  neighbour JN084 tap R4-20+M8+M8 at -2152 m
+  neighbour JN018 ring-T J1-W+M8+M8 at 2176 m
+  PASS  M1 exit gore keeps >= 150 m (weave minimum) from the junction behind           577 m
+  PASS  M2 entry taper end keeps >= 150 m from the junction ahead                      954 m
+
+3. GROUND UNDER THE SLIPS (natural ground, cut / fill against the ring level at the same u; cut and fill ALLOWED by the user)
+  PASS  M1: no water under the slip                                                    0 of 79 samples wet
+  PASS  M1: no building within 12 m of the slip (buildings are replaced later, user rule) 0
+  PASS  M1: rail more than 60 m away                                                   499 m
+  INFO  M1: cut / fill against the ring level                                          cut max 10.3 m (mean 4.8), fill max 0.3 m (mean 0.0)
+  PASS  M2: no water under the slip                                                    0 of 115 samples wet
+  PASS  M2: no building within 12 m of the slip (buildings are replaced later, user rule) 0
+  PASS  M2: rail more than 60 m away                                                   446 m
+  INFO  M2: cut / fill against the ring level                                          cut max 11.7 m (mean 6.6), fill max 0.0 m (mean 0.0)
+
+4. NOT DONE in Jx-b part 1 (stated plainly)
+  - The two RIGHT turns (ring B -> stem, stem -> ring B) cross the ring: part 2, the type is the open decision (see CHANGES / the chat).
+  - Heights: the slips are ground level. Level and grade of the slips against the existing stem profile, the pad, cut / fill and the join with M8 / R4-8: step Jx-c.
+  - Sight distance on the arc with the cut side slopes, drainage, mesh, markings, game layer, AI: Jx-c .. Jx-e. tsc and npm run build NOT RUN here.
+
+RESULT: ALL PASS

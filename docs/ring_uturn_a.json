@@ -1,0 +1,47 @@
+{
+ "limits": {
+  "junctionClear": 400,
+  "maxBendDeg": 9,
+  "maxGrade": 0.03,
+  "maxHigh": 4.5,
+  "maxCut": 4,
+  "structClear": 150,
+  "wetClear": 100,
+  "gapMin": 1500,
+  "gapMax": 2500,
+  "hardMin": 1000
+ },
+ "medianNeedHalf": 4.075,
+ "medianShift": 1.1500000000000004,
+ "units": [
+  {
+   "id": "RU01",
+   "s": 4670,
+   "x": -2574.6,
+   "z": -157.6,
+   "y": 20.26,
+   "bendDeg": 0,
+   "gradePct": 1,
+   "highM": 4.14,
+   "nearestJunctionM": 407
+  },
+  {
+   "id": "RU02",
+   "s": 10280,
+   "x": 677.2,
+   "z": -3819.2,
+   "y": 32.88,
+   "bendDeg": 3.68,
+   "gradePct": 2.3,
+   "highM": 0.78,
+   "nearestJunctionM": 410
+  }
+ ],
+ "blocked": {
+  "junction within 400 m": 1012,
+  "cutting deeper than 4 m": 123,
+  "bridge / viaduct within 150 m": 256,
+  "embankment over 4.5 m": 78,
+  "grade over 3 %": 393
+ }
+}

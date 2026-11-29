@@ -1,0 +1,92 @@
+RING TAP SITE CHECK + DESIGN SHEET (J-1 Jx-a): T14 = R4-8 on M8   (registry JN027, type tap)
+Junction point X -2007.1 Z 2220.3; ring station 2088 m of 19293 m; ring distance to the point 0.60 m
+Ring: half width 22.1 m, median half 3 m, lane 3.65 m, shoulder 0.6 m. Minor R4-8: half width 11.5 m, median half 2 m, lanes 4, max grade 0.06
+Stem is on the LEFT of the increasing ring station direction. Left-hand traffic: direction A (conflict side, keep-left lane on the stem side) = INCREASING station.
+
+1. LEVELS
+  ring: offset from the T (m), level (m), grade to +20 m (%)
+      -800    27.24    0.05
+      -700    27.34    0.24
+      -600    27.65    0.55
+      -500    28.41    1.22
+      -400    29.93    1.86
+      -300    31.82    1.92
+      -200    33.54    0.73
+      -100    33.97    0.18
+         0    33.60   -1.17
+       100    31.93   -2.24
+       200    29.74   -1.77
+       300    28.51   -0.44
+       400    28.61    0.92
+       500    30.05    2.22
+       600    32.74    3.10
+       700    35.63    2.29
+       800    37.40    0.97
+  PASS  ring grade within +-400 m of the T <= 3 % (rule 4.3)               max 2.40 %
+  ring level at the T 33.60 m; minor end level 33.60 m (gap -0.00 m)
+  minor road: distance from the T (m), level (m), natural ground (m), grade to the next 10 m (%), structure index
+         0    33.60    37.13    3.01  -1
+        50    33.73    40.96    2.01  -1
+       100    36.34    44.90    6.00  -1
+       150    38.28    46.04    2.43  -1
+       200    38.17    46.24   -4.33  -1
+       250    36.62    44.58   -1.53  -1
+       300    35.69    43.50    1.74  -1
+       350    36.30    44.13    2.05  -1
+       400    38.24    45.45    5.64  -1
+       450    39.12    45.16   -5.39  -1
+       500    38.23    41.38    5.16  -1
+  INFO  minor road max grade in the first 300 m from the T                 6.00 % (R4 limit 6 %)
+  PASS  no ring structure within +-700 m of the T                          0 structure points
+  PASS  no minor road structure within 700 m of the T                      0 structure points
+
+2. GEOMETRY
+  PASS  ring curve within +-500 m is flat enough (mean R >= 1.5 x min R at 100 km/h = 591 m) R 1008 m
+  PASS  stem meets the ring at 70..110 deg (rule 4.2)                      86.4 deg
+  PASS  minor road straight enough in the last 250 m (R >= 1.5 x min R at 80 km/h) R 376 m
+  INFO  stopping sight at 80 km/h (ramp / stem)                            128 m
+
+3. VERTICAL (minor road over the ring, clearance 5.5 m + deck 1.5 m = 7.0 m above the ring surface, 24.3 point 1 says about 7.8 m with the kerb / barrier)
+  required rise 7.8 m; at the R4 limit 6 % = 130 m, at the aim 4.5 % = 173 m, plus two vertical curves (about 2 x 60 m)
+  PASS  rise fits inside 400 m of the minor road at the aim grade          293 m needed
+  INFO  rough earthwork of the minor road rise only (side slopes 1:2, natural ground) fill 4.5 thousand m3, cut 116.9 thousand m3
+
+4. FREE LAND (4 quadrants). Box: along the ring 80..600 m from the T, offset 25..220 m from the ring centreline.
+  R- / STEM side     cut max 6.7 m (mean 2.2), fill max 6.5 m (mean 0.5), steepest 5 m slope 9 %, wet 0 %, rail min 533 m, buildings 0  score 2.7
+  R- / FAR side      cut max 0.0 m (mean 0.0), fill max 14.9 m (mean 8.8), steepest 5 m slope 12 %, wet 0 %, rail min 326 m, buildings 0  score 8.8
+  R+ / STEM side     cut max 29.7 m (mean 10.4), fill max 6.6 m (mean 0.7), steepest 5 m slope 32 %, wet 0 %, rail min 361 m, buildings 0  score 11.0
+  R+ / FAR side      cut max 1.0 m (mean 0.0), fill max 14.1 m (mean 9.7), steepest 5 m slope 15 %, wet 0 %, rail min 152 m, buildings 0  score 9.7
+  PASS  R- / STEM side: no water                                           wet 0 %
+  PASS  R- / STEM side: no building (buildings are replaced later, user rule) 0
+  PASS  R- / STEM side: rail more than 60 m away                           533 m
+  INFO  R- / STEM side: cut / fill vs project limits (cut 12 m, fill 7 m)  inside
+  PASS  R- / FAR side: no water                                            wet 0 %
+  PASS  R- / FAR side: no building (buildings are replaced later, user rule) 0
+  PASS  R- / FAR side: rail more than 60 m away                            326 m
+  INFO  R- / FAR side: cut / fill vs project limits (cut 12 m, fill 7 m)   OUTSIDE, allowed by the user 2026-11-29 (cut lagle cut, fill lagle fill)
+  PASS  R+ / STEM side: no water                                           wet 0 %
+  PASS  R+ / STEM side: no building (buildings are replaced later, user rule) 0
+  PASS  R+ / STEM side: rail more than 60 m away                           361 m
+  INFO  R+ / STEM side: cut / fill vs project limits (cut 12 m, fill 7 m)  OUTSIDE, allowed by the user 2026-11-29 (cut lagle cut, fill lagle fill)
+  PASS  R+ / FAR side: no water                                            wet 0 %
+  PASS  R+ / FAR side: no building (buildings are replaced later, user rule) 0
+  PASS  R+ / FAR side: rail more than 60 m away                            152 m
+  INFO  R+ / FAR side: cut / fill vs project limits (cut 12 m, fill 7 m)   OUTSIDE, allowed by the user 2026-11-29 (cut lagle cut, fill lagle fill)
+
+5. NEIGHBOURS ON THE RING AND NEAR ROADS
+  JN046 ring-T J1-S+M8+M8 at -880 m along the ring
+  JN019 tap R4-6+M8+M8 at 1488 m along the ring
+  JN084 tap R4-20+M8+M8 at -2152 m along the ring
+  JN018 ring-T J1-W+M8+M8 at 2176 m along the ring
+  PASS  nearest ring junction is far enough for a trumpet (2 x (decel 100->60 + taper 91 + weave 150)) 880 m available, 680 m needed
+  INFO  roads within 600 m of the T                                        R2-38 74 m, R2-39 286 m, R2-34.1 286 m, R2-34.2 405 m, R2-34.3 582 m, R2-36.1 582 m, R2-36.2 513 m, R2-37.1 404 m, R2-37.2 297 m, R2-8.2 568 m, HK-SLIP-NW 498 m, HK-SLIP-SW 507 m
+
+6. TYPE OPTIONS (numbers from the rules; ASSUMED values marked)
+  ramp design speed 40 km/h (ASSUMED, same as the J1 slips); exit decel 100->40 = 130 m, entry accel 40->100 = 270 m, min radius at 40 km/h = 40.6 m, aD = 2.5
+  A) COMPACT TRUMPET: one loop of R about 53 m (ASSUMED 1.3 x min) on the easiest quadrant (R- / STEM side, score 2.7), minor road over the ring (rise 7.8 m, 293 m long), 2 slips (left turns), 1 diagonal ramp + 1 loop ramp (right turns). One structure over the ring, ring needs 221 m exit run each side.
+  B) HALF DIAMOND with 2 slips + 2 diagonal ramps: no loop, minor road over the ring, signalised or give-way ramp ends on the minor road, 2 small structures. Cheaper land, a conflict point on the minor road, more AI work.
+  RECOMMEND for T14 (before the numbers of Jx-b): A) trumpet, loop in the R- / STEM side quadrant. Reason: single minor leg, 86 deg, ring grade 1.2 %, nothing else within 880 m.
+
+7. NOT CHECKED in Jx-a: trees and grass, drainage lines, exact ring carve with the final ground (natural ground used), buildings of the city plan not yet placed, the look in the game, AI. tsc and npm run build NOT RUN here (see the chat).
+
+RESULT: ALL PASS
