@@ -28,7 +28,7 @@ let wrong = 0;
 for (const d of all) { const [x, z] = d.paths[0][0]; const f = seaIslandDefAt(x, z); if (!f || f.id !== d.id) wrong++; }
 ok(wrong === 0, `seaIslandDefAt finds its own island at the first spine point of all 29 (wrong ${wrong})`);
 ok(seaIslandDefAt(0, 0) === null && seaIslandDefAt(-4000, 3000) === null, 'old city and old coast give no island');
-ok(seaIslandDefAt(6200, 4800) === null && seaIslandDefAt(-9500, 16000) === null, 'open new sea gives no island');
+ok(seaIslandDefAt(6000, 3000) === null && seaIslandDefAt(9000, 9000) === null, 'open new sea gives no island');
 // (a bounding circle can reach into the old square: harmless, the animals only use it on 'sea' zone cells with dry ground, see AnimalManager.habitatAt)
 
 // 3 places to stand: dry (>= 1.5 m) and gentle (the 4 m rule of AnimalManager.okCell: height change <= 2.8 m over 4 m)

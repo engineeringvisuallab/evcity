@@ -1,6 +1,6 @@
 # HANDOFF_SEA_ALL_BN.md - POYRA MAP ER CHARDIKE 5 KM SAGOR (20 km x 30 km)
 
-Update: 30 Nov 2026. Ekhon porjonto: S5-0 (plan), S5-1 (bounds + flat sagor), S5-2 (seabed), S5-3 (dwip + dike) DONE, S5-4 (minimap + deyal + 1500 m) DONE. Porer step: S5-4b (HorizonSea / boat / fish check, game e dekha).
+Update: 30 Nov 2026. Ekhon porjonto: S5-0 (plan), S5-1 (bounds + flat sagor), S5-2 (seabed), S5-3 (dwip + dike) DONE, S5-4 (minimap + deyal + 1500 m) DONE, S6-1 / S6-2 / S6-2b (island) DONE. Porer step: S5-4b (HorizonSea / boat / fish check, game e dekha).
 
 ## 1. Ki bujhechi
 - Notun total area: x -10000..10000 (20 km), z -10000..20000 (30 km). Notun shob area SAGOR.
@@ -141,3 +141,6 @@ Details: CHANGES_ISLANDS_S6_1_BN.md. Island 14..29 (16 ta), notun kind `'cliff'`
 
 ## 13. Step S6-2 (30 Nov) - limestone cliff rong + island animal
 Details: CHANGES_ISLANDS_S6_2_BN.md. TerrainMaterial.ts e limestone, Species.ts e 'island' habitat + ISLAND_KIND_HABITAT, AnimalManager.ts e island support, SeaIslands.ts e seaIslandDefAt. NOT verified game e (GLSL + AnimalManager three.js ei session e chole ni). Porer step: city island e gach / ghas, pakhi, pore bridge.
+
+## 14. Step S6-2b (30 Nov) - island boro kora + cliff island er top hata-chola-joggo
+Details: CHANGES_ISLANDS_S6_2B_BN.md. Land km2 (ager -> notun): 17: 2.4 -> 6.1, 27: 1.3 -> 5.0, 28: 1.3 -> 6.0, 29: 1.2 -> 3.9, 25: 2.1 -> 4.8, 22: 3.1 (boro hoy ni, 450 m dokkhin e shorano). Cliff top: ridged noise bad, soft fbm + 2 ta smooth pahari, lip noise inland e fade; shader e rock shudhu steep (> ~45 deg) rock mountain e. docs/sea_all_plan.png notun. Porer step: city island e gach / ghas, pakhi, pore bridge. NOT verified: GLSL game e, FPS, phone, `sea-airport-test` (three.js ei session e nai).

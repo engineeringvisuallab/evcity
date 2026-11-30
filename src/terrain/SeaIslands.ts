@@ -282,6 +282,20 @@ function creekDist(x: number, z: number, line: ReadonlyArray<readonly [number, n
   return best;
 }
 
+/** kind 'cliff': one or two smooth gaussian hills along the spine (35 % and 70 % of the way), height `rel` (peak minus wall height) */
+function cliffBumps(p: Prepared, x: number, z: number, rel: number): number {
+  const path = p.def.paths[0];
+  const a = path[0], b = path[path.length - 1];
+  const sig = Math.max(260, Math.min(a[2], b[2]) * 0.55);
+  let v = 0;
+  for (const t of [0.35, 0.7]) {
+    const bx = a[0] + (b[0] - a[0]) * t, bz = a[1] + (b[1] - a[1]) * t;
+    const r2 = ((x - bx) * (x - bx) + (z - bz) * (z - bz)) / (sig * sig);
+    v = Math.max(v, rel * (t < 0.5 ? 1 : 0.75) * Math.exp(-r2 * 0.5));
+  }
+  return v;
+}
+
 function evalIsland(noise: Noise2D, p: Prepared, x: number, z: number, h: number): number {
   const d = p.def;
   const lx = x - p.bx, lz = z - p.bz;
@@ -317,15 +331,19 @@ function evalIsland(noise: Noise2D, p: Prepared, x: number, z: number, h: number
   const s = -sd; // inland distance (m)
   if (d.kind === 'cliff') {
     // REAL ROCK MOUNTAIN (limestone sea cliff): a sheer wall rises straight out of the sea (wallW m wide), the lip of the wall wavers along the coast,
-    // behind it the top rolls on as rocky hills up to `peak`. No beach, no creeks: the foot of the wall is in deep water (see the shelf above).
+    // behind it the top is a GENTLY ROLLING plateau (S6-2b: walkable, < 20 deg) with one or two smooth hills up to `peak`. No beach, no creeks:
+    // the foot of the wall is in deep water (see the shelf above).
     const wallW = d.wallW ?? 26;
     const edgeH = d.peak * 0.8;
+    const rel = d.peak - edgeH;
     const wall = smoothstep(0, wallW, s);
-    const lip = edgeH * (0.88 + 0.12 * noise.fbm(x * 0.03 + p.ox, z * 0.03 - p.oz, 2));
-    const plateau = smoothstep(wallW, d.coreW, s);
-    const top = noise.ridged(lx * 0.0035 + p.ox, lz * 0.0035 + p.oz, 4);
-    const ledge = noise.fbm(x * 0.06, z * 0.06, 2) * 3.5 * wall * (1 - plateau); // small ledges and grooves on the wall
-    return Math.max(h, SHORE + (lip - SHORE) * Math.pow(wall, 0.55) + (d.peak - edgeH) * plateau * top + ledge);
+    const lipFade = 1 - smoothstep(wallW, wallW + 220, s); // the lip noise dies out inland (it was the source of the steep, broken top)
+    const lip = edgeH * (0.94 + 0.06 * noise.fbm(x * 0.012 + p.ox, z * 0.012 - p.oz, 2) * (0.35 + 0.65 * lipFade));
+    const plateau = smoothstep(wallW, wallW + 260, s);
+    const roll = 0.5 + 0.5 * noise.fbm(lx * 0.0011 + p.ox, lz * 0.0011 + p.oz, 3); // 0..1, long wavelength, soft (no ridged noise)
+    const top = roll * rel * 0.22 + cliffBumps(p, x, z, rel);
+    const ledge = noise.fbm(x * 0.06, z * 0.06, 2) * 3.5 * wall * (1 - smoothstep(wallW, wallW + 40, s)); // small ledges and grooves on the wall only
+    return Math.max(h, SHORE + (lip - SHORE) * Math.pow(wall, 0.55) + plateau * top + ledge);
   }
   const beach = smoothstep(0, d.beachW, s);
   const core = smoothstep(d.beachW * 0.45, d.coreW, s);

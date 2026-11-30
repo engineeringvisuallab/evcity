@@ -44,10 +44,10 @@ export const SEA_ALL_ISLAND_DEFS: ReadonlyArray<IslandDef> = [
     wobble: 25, peak: 42, beachW: 12, beachH: 1.4, coreW: 55, shelf: 260,
   },
   {
-    // Island 17: ROCK MOUNTAIN (was a reef ring under water): a long limestone ridge with sheer cliffs, 260 m high, rocky hills on top
+    // Island 17: ROCK MOUNTAIN (was a reef ring under water): a long limestone ridge with sheer cliffs, 260 m high, gently rolling top (S6-2b: 6 km2)
     id: 'island17', nameBn: 'দ্বীপ ১৭', nameEn: 'Island 17', kind: 'cliff',
-    paths: [[[7700, 5500, 420], [8000, 6300, 520], [8250, 7200, 470]]],
-    wobble: 70, peak: 260, beachW: 10, beachH: 0.5, coreW: 420, shelf: 220, wallW: 28,
+    paths: [[[7180, 5000, 672], [7660, 6280, 832], [8060, 7720, 752]]],
+    wobble: 89, peak: 260, beachW: 10, beachH: 0.5, coreW: 672, shelf: 220, wallW: 28,
   },
   {
     // Island 18: CITY ISLAND (south-east, about 8 km2): flat green ground (peak 11 m) with a creek, room for a whole city
@@ -83,12 +83,12 @@ export const SEA_ALL_ISLAND_DEFS: ReadonlyArray<IslandDef> = [
     wobble: 240, peak: 230, beachW: 110, beachH: 1.3, coreW: 600, shelf: 700,
   },
   {
-    // Island 22: a low island of mangrove forest with creeks and a mud flat (south-west corner)
+    // Island 22: a low island of mangrove forest with creeks and a mud flat (south-west corner; S6-2b: moved 450 m south to make room for Island 28)
     id: 'island22', nameBn: 'দ্বীপ ২২', nameEn: 'Island 22', kind: 'mangrove',
-    paths: [[[-7400, 17400, 600], [-6600, 17700, 700]]],
+    paths: [[[-7400, 17850, 600], [-6600, 18150, 700]]],
     wobble: 170, peak: 4.5, beachW: 70, beachH: 0.9, coreW: 330, shelf: 560,
-    creeks: [[[-7700, 17200], [-7200, 17500], [-6900, 17800]], [[-6100, 17400], [-6500, 17700]]], creekW: 40,
-    shallows: [[-6900, 18500, 450, -0.5]],
+    creeks: [[[-7700, 17650], [-7200, 17950], [-6900, 18250]], [[-6100, 17850], [-6500, 18150]]], creekW: 40,
+    shallows: [[-6900, 18950, 450, -0.5]],
   },
   {
     // Island 23: a low spit of sand and scrub (south)
@@ -103,10 +103,10 @@ export const SEA_ALL_ISLAND_DEFS: ReadonlyArray<IslandDef> = [
     wobble: 40, peak: 2.6, beachW: 40, beachH: 0.9, coreW: 90, shelf: 360,
   },
   {
-    // Island 25: a small hilly island (north-west)
+    // Island 25: a hilly island (north-west; S6-2b: about 5 km2)
     id: 'island25', nameBn: 'দ্বীপ ২৫', nameEn: 'Island 25', kind: 'hilly',
-    paths: [[[-8200, -7400, 300], [-7600, -7200, 420], [-6900, -7500, 330]]],
-    wobble: 130, peak: 80, beachW: 90, beachH: 1.2, coreW: 380, shelf: 560,
+    paths: [[[-8520, -8197, 546], [-7778, -7833, 764], [-6912, -8379, 601]]],
+    wobble: 175, peak: 80, beachW: 90, beachH: 1.2, coreW: 692, shelf: 560,
   },
   {
     // Island 26: CITY ISLAND (east, about 9 km2): long flat island (peak 11 m) with a creek, between the rock stacks (south) and the barrier chain (north)
@@ -116,21 +116,21 @@ export const SEA_ALL_ISLAND_DEFS: ReadonlyArray<IslandDef> = [
     creeks: [[[7600, -3200], [7900, -2500], [7850, -1700]]], creekW: 45,
   },
   {
-    // Island 27: ROCK MOUNTAIN (north-west of the west city island): limestone cliffs 190 m high
+    // Island 27: ROCK MOUNTAIN (north-west of the west city island): limestone cliffs 190 m high, gently rolling top (S6-2b: 5 km2)
     id: 'island27', nameBn: 'দ্বীপ ২৭', nameEn: 'Island 27', kind: 'cliff',
-    paths: [[[-8100, -4700, 380], [-7700, -3900, 460]]],
-    wobble: 60, peak: 190, beachW: 10, beachH: 0.5, coreW: 360, shelf: 220, wallW: 26,
+    paths: [[[-7940, -5000, 741], [-7160, -3440, 897]]],
+    wobble: 84, peak: 190, beachW: 10, beachH: 0.5, coreW: 702, shelf: 220, wallW: 26,
   },
   {
-    // Island 28: the HIGHEST ROCK MOUNTAIN (south-west): 320 m, sheer cliffs all round
+    // Island 28: the HIGHEST ROCK MOUNTAIN (south-west): 320 m, sheer cliffs all round, long east-west ridge with a gently rolling top (S6-2b: 6 km2)
     id: 'island28', nameBn: 'দ্বীপ ২৮', nameEn: 'Island 28', kind: 'cliff',
-    paths: [[[-8500, 14000, 380], [-8100, 14700, 480]]],
-    wobble: 70, peak: 320, beachW: 10, beachH: 0.5, coreW: 380, shelf: 220, wallW: 30,
+    paths: [[[-8150, 14950, 1110], [-7250, 14750, 1110]]],
+    wobble: 110, peak: 320, beachW: 10, beachH: 0.5, coreW: 1050, shelf: 220, wallW: 30,
   },
   {
-    // Island 29: ROCK MOUNTAIN (south-east corner): 150 m, a lower limestone ridge with sheer cliffs
+    // Island 29: ROCK MOUNTAIN (south-east corner): 150 m, a lower limestone ridge with sheer cliffs, gently rolling top (S6-2b: 4 km2)
     id: 'island29', nameBn: 'দ্বীপ ২৯', nameEn: 'Island 29', kind: 'cliff',
-    paths: [[[8500, 16900, 350], [8700, 17800, 430]]],
-    wobble: 60, peak: 150, beachW: 10, beachH: 0.5, coreW: 330, shelf: 220, wallW: 24,
+    paths: [[[8170, 16390, 630], [8530, 18010, 774]]],
+    wobble: 80, peak: 150, beachW: 10, beachH: 0.5, coreW: 594, shelf: 220, wallW: 24,
   },
 ];

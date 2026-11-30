@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Config } from '../core/Config';
 import { getGroundTextures, type GroundTextures } from './GroundTextures';
 import { patchWet } from '../weather/WetSurface';
+import { SEA_ALL_ISLANDS } from './SeaIslands';
 
 /**
  * Procedural terrain shading (no texture files needed).
@@ -31,6 +32,21 @@ vWNrm = normalize(mat3(modelMatrix) * normal);
 vRoad = aRoad;
 vCity = aCity;
 `;
+
+// S6-2b: where are the rock mountain islands (kind 'cliff')? One capsule (first -> last spine point, widest radius + wobble + margin) per island, written into the shader
+// as plain GLSL (no uniforms). cliffMask = 1 on the island, soft edge 120 m. Used so ONLY the rock mountains get the walkable green top; the hilly islands keep their look.
+const CLIFF_GLSL = (() => {
+  const f = (v: number): string => v.toFixed(1);
+  let g = 'float evcCapD(vec2 p, vec2 a, vec2 b) { vec2 ab = b - a; float t = clamp(dot(p - a, ab) / max(dot(ab, ab), 1.0), 0.0, 1.0); return length(p - (a + ab * t)); }\n';
+  g += 'float evcCliffMask(vec2 p) {\n  float m = 0.0;\n';
+  for (const d of SEA_ALL_ISLANDS) {
+    if (d.kind !== 'cliff') continue;
+    const pa = d.paths[0], a = pa[0], b = pa[pa.length - 1];
+    const rad = Math.max(...pa.map((q) => q[2])) + d.wobble + 120;
+    g += `  m = max(m, 1.0 - smoothstep(${f(rad)}, ${f(rad + 120)}, evcCapD(p, vec2(${f(a[0])}, ${f(a[1])}), vec2(${f(b[0])}, ${f(b[1])}))));\n`;
+  }
+  return g + '  return m;\n}\n';
+})();
 
 const FRAG_HEADER = /* glsl */ `
 varying vec3 vWPos;
@@ -111,7 +127,7 @@ float evcBayer4(vec2 p) {
   float m[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
   return (m[idx] + 0.5) / 16.0;
 }
-`;
+${CLIFF_GLSL}`;
 
 const FRAG_FADE = /* glsl */ `
 if (uFade < 0.999) {
@@ -130,6 +146,7 @@ const FRAG_COLOR = /* glsl */ `
   float nHi  = evcTriNoise(p3, nrm, 0.35);
   float nTri = evcTriNoise(p3, nrm, 0.08);
   float slope = 1.0 - nrm.y;
+  float cl = evcCliffMask(ap); // S6-2b: 1 on a rock mountain island (walkable green top, rock only on the really steep parts)
 
   // Real meadow: fresh green grass with yellow-green and straw patches, and darker natural brown soil showing through in patches.
   vec3 grass = mix(vec3(0.24, 0.36, 0.12), vec3(0.40, 0.49, 0.17), nMid * 0.6 + nHi * 0.4);
@@ -148,7 +165,8 @@ const FRAG_COLOR = /* glsl */ `
   vec3 lawn = mix(vec3(0.20, 0.28, 0.10), vec3(0.30, 0.37, 0.14), nMid * 0.6 + nHi * 0.4); // earthy olive green, same family as the open ground
   lawn = mix(lawn, vec3(0.36, 0.38, 0.16), smoothstep(0.55, 0.85, evcNoise(ap * 0.07 + 5.3)) * 0.35);
   grass = mix(grass, lawn, cityG * ${Config.terrain.cityGreen.lawnTint.toFixed(3)});
-  vec3 col = mix(grass, dry, smoothstep(60.0, 260.0, h + (nLow - 0.5) * 120.0) * (1.0 - cityG));
+  grass = mix(grass, lawn, cl * 0.55); // rock mountain top: earthy olive grass
+  vec3 col = mix(grass, dry, smoothstep(60.0, 260.0, h + (nLow - 0.5) * 120.0) * (1.0 - cityG) * (1.0 - 0.75 * cl));
   float soilN = evcNoise(ap * 0.0021 + 7.3) * 0.62 + evcNoise(ap * 0.009 + 1.7) * 0.28 + nHi * 0.10;
   float soilAmt = smoothstep(${Config.terrain.soilFrom.toFixed(3)}, ${Config.terrain.soilTo.toFixed(3)}, soilN) * (1.0 - cityG);
   col = mix(col, soil, soilAmt * 0.85);
@@ -157,6 +175,8 @@ const FRAG_COLOR = /* glsl */ `
   col = mix(col, soil, slopeSoil);
   float rockAmt = smoothstep(0.10, 0.26, slope + (nTri - 0.5) * 0.10);
   rockAmt = max(rockAmt, smoothstep(250.0, 420.0, h + (nLow - 0.5) * 120.0) * 0.7);
+  // S6-2b: on a rock mountain only the STEEP ground (> ~45 deg, slope 0.29) is grey / dark rock: the plateau stays grass / soil / olive (no dark holes between the trees)
+  rockAmt = mix(rockAmt, smoothstep(0.26, 0.38, slope + (nTri - 0.5) * 0.05), cl);
   // LIMESTONE SEA CLIFFS (S6-2, rock mountain islands outside the old square + old south sea): a sheer wall (steeper than about 55 deg) is cream-white rock with
   // vertical orange / rust streaks and dark stains, darker and wet at the waterline (like the real limestone cliffs). The old ground keeps its look (outside = 0 there).
   {
@@ -175,7 +195,7 @@ const FRAG_COLOR = /* glsl */ `
   }
   col = mix(col, rock, rockAmt);
 
-  float snowAmtPre = smoothstep(340.0, 400.0, h + (nLow - 0.5) * 60.0) * (1.0 - smoothstep(0.30, 0.55, slope));
+  float snowAmtPre = smoothstep(340.0, 400.0, h + (nLow - 0.5) * 60.0) * (1.0 - smoothstep(0.30, 0.55, slope)) * (1.0 - cl);
   float sandAmt = 1.0 - smoothstep(1.5, 7.0 + nMid * 3.0, h);
   col = mix(col, sand, sandAmt * (1.0 - rockAmt * 0.6));
   // SEABED (sea below sea level, lakes / rivers below the water level near the camera): rippled sand, dark algae patches,
@@ -215,7 +235,7 @@ const FRAG_COLOR = /* glsl */ `
   }
   float causticAmt = uCaustic * inW * lakeGate * smoothstep(0.0, 0.6, depthW) * (1.0 - smoothstep(2.0, 20.0, depthW));
 
-  float snowAmt = smoothstep(340.0, 400.0, h + (nLow - 0.5) * 60.0) * (1.0 - smoothstep(0.30, 0.55, slope));
+  float snowAmt = smoothstep(340.0, 400.0, h + (nLow - 0.5) * 60.0) * (1.0 - smoothstep(0.30, 0.55, slope)) * (1.0 - cl);
   col = mix(col, snow, snowAmt);
 
   // STAGE 6: concrete road surface and gravel shoulder. Far LODs use this colour; LOD0/1 also get detailed ribbons.

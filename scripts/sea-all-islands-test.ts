@@ -26,6 +26,8 @@ ok(!SEA_ISLANDS.some((d) => ids.includes(d.id)), 'no id clash with the old Islan
 // 2 grid scan: where does each island change the ground?
 const STEP = 50;
 const touchedBy = new Map<string, number>();
+const cellId = new Map<number, string>(); // S6-2b: grid cell -> island id (for the gap check)
+const NXC = Math.round((SA.x1 - SA.x0) / STEP) + 1;
 let nearCore = Infinity, outMap = 0, multi = 0, minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
 let inBlend = 0;
 const heightsAt: number[] = [];
@@ -34,6 +36,7 @@ for (let z = SA.z0; z <= SA.z1; z += STEP) for (let x = SA.x0; x <= SA.x1; x += 
   const t = seaAllIslandIdsAt(noise, x, z, base);
   if (t.length === 0) continue;
   for (const id of t) touchedBy.set(id, (touchedBy.get(id) ?? 0) + 1);
+  cellId.set(Math.round((z - SA.z0) / STEP) * NXC + Math.round((x - SA.x0) / STEP), t[0]);
   if (t.length > 1) multi++;
   nearCore = Math.min(nearCore, seaAllDistance(x, z));
   if (seaAllWeight(x, z) < 1) inBlend++;
@@ -44,6 +47,17 @@ ok(ids.every((id) => (touchedBy.get(id) ?? 0) > 0), 'every new island changes th
 ok(inBlend === 0, `no island touches the old core or its 700 m blend zone (cells in the blend: ${inBlend}, nearest to the core ${nearCore.toFixed(0)} m)`);
 ok(nearCore >= 750, `islands (with shelf) stay >= 750 m from the core: ${nearCore.toFixed(0)} m`);
 ok(multi === 0, `no two new islands touch the same cell (shared cells: ${multi})`);
+// S6-2b: the 6 enlarged islands keep a gap of >= 100 m (2 cells) to every other island (old Island 19 / 21 / 24 keep their old tighter gaps)
+{
+  const GROWN = new Set(['island17', 'island22', 'island25', 'island27', 'island28', 'island29']);
+  let close = 0;
+  for (const [k, id] of cellId) {
+    if (!GROWN.has(id)) continue;
+    const i = k % NXC, j = (k - i) / NXC;
+    for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) { const o = cellId.get((j + dj) * NXC + i + di); if (o !== undefined && o !== id) close++; }
+  }
+  ok(close === 0, `enlarged islands (17 / 22 / 25 / 27 / 28 / 29) keep a gap of >= 100 m to every other island (close cells: ${close})`);
+}
 ok(outMap === 0, `all islands are >= 300 m inside the map edge (cells outside: ${outMap}; x ${minX}..${maxX}, z ${minZ}..${maxZ})`);
 
 // 3 old islands stay inside the old core (they must never touch the new sea): old island centres inside the old south rect
@@ -92,6 +106,11 @@ for (const d of SEA_ALL_ISLANDS) { const st = stat.get(d.id)!; console.log(`  ${
 ok(SEA_ALL_ISLANDS.every((d) => stat.get(d.id)!.land > 0), 'NO island is under water: every island has dry land above 0.6 m');
 ok(SEA_ALL_ISLANDS.every((d) => stat.get(d.id)!.peak >= 2), `every island rises at least 2 m above the sea (lowest peak ${Math.min(...SEA_ALL_ISLANDS.map((d) => stat.get(d.id)!.peak)).toFixed(1)} m)`);
 const km2 = (id: string): number => stat.get(id)!.land * 625 / 1e6;
+// S6-2b: bigger islands (target km2, 7 % tolerance: the shore wobbles)
+{
+  const wantArea: Record<string, number> = { island17: 6, island27: 5, island28: 6, island29: 4, island25: 5, island22: 3 };
+  for (const id of Object.keys(wantArea)) ok(km2(id) >= wantArea[id] * 0.93, `${id}: land ${km2(id).toFixed(2)} km2 (target ${wantArea[id]}, >= ${(wantArea[id] * 0.93).toFixed(2)})`);
+}
 const bigCity = ['island14', 'island18', 'island20', 'island26'].filter((id) => km2(id) >= 7);
 ok(bigCity.length >= 4, `4 big islands (>= 7 km2 land) for a city: ${['island14', 'island18', 'island20', 'island26'].map((id) => id + ' ' + km2(id).toFixed(1)).join(', ')}`);
 ok(['island18', 'island20', 'island26'].every((id) => stat.get(id)!.peak < 14), 'the 3 flat city islands stay flat (peak < 14 m)');
@@ -117,12 +136,42 @@ ok(steepest < 89, `no needle: steepest slope on the new islands ${steepest.toFix
     const q = slopeOf(id);
     ok(q.n > 0 && q.flat / q.n >= 0.9, `${id}: ${(100 * q.flat / q.n).toFixed(0)} % of the inland ground is flatter than 3 deg (city ground)`);
   }
-  const want: Record<string, number> = { island17: 200, island27: 150, island28: 260, island29: 115 };
+  const want: Record<string, number> = { island17: 220, island27: 165, island28: 285, island29: 130 };
   for (const id of Object.keys(want)) {
     const q = slopeOf(id);
     ok(q.peak >= want[id] && q.max >= 70, `${id}: rock mountain peak ${q.peak.toFixed(0)} m (>= ${want[id]}), sheer cliff ${q.max.toFixed(0)} deg (>= 70)`);
   }
   ok(slopeOf('island17').peak < slopeOf('island28').peak && slopeOf('island29').peak < slopeOf('island27').peak, 'rock mountains have different heights (28 highest, 17 > 27 > 29 order kept)');
+}
+
+// 5a2 S6-2b: the TOP of every rock mountain is walkable (gently rolling), the sheer wall stays sheer
+{
+  const slopeDeg = (x: number, z: number): number => Math.atan(Math.hypot(full(x + 25, z).h - full(x - 25, z).h, full(x, z + 25).h - full(x, z - 25).h) / 50) * 180 / Math.PI;
+  for (const id of ['island17', 'island27', 'island28', 'island29']) {
+    const d = SEA_ALL_ISLANDS.find((q) => q.id === id)!;
+    let b = Infinity, B = -Infinity, c = Infinity, C = -Infinity;
+    for (const pa of d.paths) for (const [x, z, r] of pa) { b = Math.min(b, x - r); B = Math.max(B, x + r); c = Math.min(c, z - r); C = Math.max(C, z + r); }
+    b -= 300; c -= 300; B += 300; C += 300;
+    const S = 25, W = Math.ceil((B - b) / S) + 1, H = Math.ceil((C - c) / S) + 1;
+    const hh = new Float32Array(W * H), top = new Uint8Array(W * H);
+    const topH = 0.6 * 0.8 * d.peak; // "top" = above the middle of the wall (the 0-1 m beach apron at the foot of the wall is NOT inland)
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const q = full(b + i * S, c + j * S).h; hh[j * W + i] = q; top[j * W + i] = q >= topH && seaAllIslandIdsAt(noise, b + i * S, c + j * S, seaAllTarget(noise, b + i * S, c + j * S)).includes(id) ? 1 : 0; }
+    // distance (m) to the nearest non-top cell: two-pass chamfer
+    const dist = new Float32Array(W * H);
+    for (let k = 0; k < W * H; k++) dist[k] = top[k] ? 1e9 : 0;
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const k = j * W + i; if (!top[k]) continue; let v = dist[k]; if (i === 0 || j === 0 || i === W - 1 || j === H - 1) v = 0; if (i > 0) v = Math.min(v, dist[k - 1] + S); if (j > 0) v = Math.min(v, dist[k - W] + S); if (i > 0 && j > 0) v = Math.min(v, dist[k - W - 1] + S * 1.414); if (i < W - 1 && j > 0) v = Math.min(v, dist[k - W + 1] + S * 1.414); dist[k] = v; }
+    for (let j = H - 1; j >= 0; j--) for (let i = W - 1; i >= 0; i--) { const k = j * W + i; if (!top[k]) continue; let v = dist[k]; if (i < W - 1) v = Math.min(v, dist[k + 1] + S); if (j < H - 1) v = Math.min(v, dist[k + W] + S); if (i < W - 1 && j < H - 1) v = Math.min(v, dist[k + W + 1] + S * 1.414); if (i > 0 && j < H - 1) v = Math.min(v, dist[k + W - 1] + S * 1.414); dist[k] = v; }
+    let n = 0, gentle = 0, maxSl = 0, nBand = 0, maxBand = 0, spike = 0;
+    for (let j = 1; j < H - 1; j++) for (let i = 1; i < W - 1; i++) {
+      const k = j * W + i; if (!top[k]) continue;
+      const x = b + i * S, z = c + j * S;
+      if (dist[k] >= 60) { const sl = slopeDeg(x, z); n++; if (sl < 20) gentle++; maxSl = Math.max(maxSl, sl); const s2 = slopeDeg(x + S, z); if (dist[k + 1] >= 60 && Math.abs(s2 - sl) > 25) spike++; }
+      else if (dist[k] >= 30) { nBand++; maxBand = Math.max(maxBand, slopeDeg(x, z)); }
+    }
+    ok(n > 0 && gentle / n >= 0.85, `${id}: ${(100 * gentle / Math.max(1, n)).toFixed(1)} % of the inland top (>= 60 m inside the wall) is flatter than 20 deg (>= 85 %)`);
+    ok(maxSl < 30, `${id}: steepest inland top slope ${maxSl.toFixed(1)} deg (< 30)`);
+    ok(spike === 0, `${id}: no sudden slope spike between wall and plateau / on the top (neighbour cells differing by > 25 deg: ${spike}; band 30-60 m max ${maxBand.toFixed(0)} deg, ${nBand} cells)`);
+  }
 }
 
 // 5b barrier chains: the inlets are really open (5 separate bars each), reef + stacks + chars are split pieces too
