@@ -16,6 +16,9 @@ Stack: TypeScript, Vite, three.js 0.186, Rapier physics. Entry: `src/main.ts`, m
 - Never overwrite `Engine.ts` from an old zip: merge hunks by hand (see merge notes).
 - Deliver the FULL project zip (with `.git`) at the end of each finished phase.
 
+## Big Water (30 Nov 2026): wider rivers + middle hill lake
+User: land beshi, pani barate hobe, shob thik rekhe; only the middle hill may be cut. `src/terrain/BigWater.ts` is a LATE layer at the end of `TerrainGenerator.sample()` (switch `Config.terrain.bigWater.enabled`): rivers widen where free land exists (clearance from roads / rail / pads / buildings / farms / eng areas / power lines >= 25 m), the middle hill gets a 0.6 km2 lake (level 54 m, `HILL_LAKE_POLY`). Headless test `npx tsx scripts/bigwater-test.ts` ALL OK (+0.51 km2 river water, roads / buildings unchanged). NOT seen in a running game, tsc not run in sandbox. Details: `CHANGES_BIG_WATER_BN.md`.
+
 ## Speedboat upgrade (29 Nov 2026): faster, prettier, easier, N-call from the water
 - Physics (`src/boats/BoatSpec.ts`, `Boat.ts`): 6.4 m sport bowrider, 1000 kg, 85 kW (turbo 145 kW) -> ~110 km/h, turbo ~120+; 0-50 km/h in ~2 s. Easy handling: speed-sensitive rudder (less lock + slower swing at speed), steering assist (target yaw rate from a turn radius `steerRadius`, gain `steerGain`), keel side force acts AFT of the COM (`keelAft`, directional stability, no spin-out), roll/pitch damping, faster throttle lever, S while moving fast = real brake (`brakeThrust`), Space anchor brake stronger.
 - Model (`BoatModel.ts`): fully new procedural lofted hull (V-bottom, rising sheer, navy bottom / red boot stripe / white topsides), teak cockpit, bucket seats + rear bench, dash with screens, windshield, chrome bow rail, sun pad, swim steps, big outboard with prop. Same API (`animate`, `root`, `dispose`). BOAT.look has new colours.

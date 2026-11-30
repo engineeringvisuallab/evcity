@@ -27,6 +27,12 @@ import { areaWeight } from './ResidentialAreas';
 const PLATEAU_M = 28;
 import { BUILDING_PLACEMENTS } from '../buildings/Placements';
 import { FILL_PLACEMENTS } from '../buildings/PlacementsFill';
+import { BigWater } from './BigWater';
+import { ENGINEERING_AREAS } from '../city/EngineeringZones';
+import { POWER_LINES } from '../power/PowerRoutesData';
+import { POLE_LINES } from '../power/PoleLinesData';
+import { CENTRE_ROADS } from '../roads/debug/RoadCentreData';
+import { HOUSING_STREETS } from '../roads/debug/HousingStreetData';
 
 const smoothstep = (a: number, b: number, x: number): number => {
   const t = x <= a ? 0 : x >= b ? 1 : (x - a) / (b - a);
@@ -99,6 +105,10 @@ export class TerrainGenerator {
   /** FLAT RESIDENTIAL STEP 2: the 6 flat residential zones are levelled (ResidentialFlat.ts). Applied in sample() after the natural ground and before the road earthworks; roads / rail are planned on natural ground and are not changed. */
   readonly residentialFlat = new ResidentialFlat((x, z, o) => { this.rivers.edgeDistance(x, z, o); this.lakes.edgeDistance(x, z, BANK_REACH, o); });
   private scratch: TerrainSample = { h: 0, water: NaN, fx: 0, fz: 0 };
+  /** BIG WATER (2026-11-30): wider rivers + the middle hill lake, a LATE layer applied at the very end of sample() (src/terrain/BigWater.ts, Config.terrain.bigWater). */
+  readonly bigWater: BigWater;
+  private bwMask = new Float32Array(2);
+  private bwObst = new Map<number, number[]>();
   /** The building pads (mall, evlab, library) only exist once their floor heights are known: roads + railway are planned on natural ground. */
   private padsReady = false;
   /** The SWTP (water treatment) and STP (sewage treatment) pads: each digs its own ground, see engineering/InfraSites.ts */
@@ -110,6 +120,7 @@ export class TerrainGenerator {
     this.sites = TerrainGenerator.makeSites(seed);
     const base = (x: number, z: number) => this.baseHeightAt(x, z);
     this.rivers = new RiverNetwork(base);
+    this.bigWater = new BigWater(this.rivers);
     this.lakes = new LakeSet(seed, base, this.sites, this.rivers);
     this.rivers.moveStpReach(); // STP reach: after the lakes (their RNG sees the old river), before roads / rail / pads
     // STEP HK-10a: the ponds inside the Hatikamrul loops (only with the switch ON; they are added AFTER every older lake)
@@ -256,6 +267,56 @@ export class TerrainGenerator {
       return this.scratch.h;
     });
     this.padsReady = true;
+    this.planBigWater(base);
+  }
+
+  /** BIG WATER: plans the wider rivers once everything else exists. `blocked` = something exists here (road, rail, pad, building, farm, engineering area, power line, residential zone). */
+  private planBigWater(base: (x: number, z: number) => number): void {
+    if (!this.bigWater.enabled) return;
+    const H = 100, key = (x: number, z: number): number => (Math.floor(x / H) + 100) * 1000 + (Math.floor(z / H) + 100);
+    const put = (x: number, z: number, r: number): void => {
+      const k = key(x, z);
+      let l = this.bwObst.get(k);
+      if (!l) this.bwObst.set(k, (l = []));
+      l.push(x, z, r);
+    };
+    const line = (pts: ReadonlyArray<ReadonlyArray<number | string>>, r: number): void => {
+      for (let i = 0; i < pts.length; i++) {
+        const px = pts[i][0] as number, pz = pts[i][1] as number;
+        put(px, pz, r);
+        if (i === 0) continue;
+        const ax = pts[i - 1][0] as number, az = pts[i - 1][1] as number, L = Math.hypot(px - ax, pz - az), n = Math.ceil(L / 15);
+        for (let q = 1; q < n; q++) put(ax + ((px - ax) * q) / n, az + ((pz - az) * q) / n, r);
+      }
+    };
+    for (const b of [...BUILDING_PLACEMENTS, ...FILL_PLACEMENTS]) put(b.x, b.z, Math.hypot(b.W, b.D) / 2 + 25);
+    const cls: Record<string, number> = { 6: 50, 4: 42, 2: 34, A: 34, C: 28, L: 25 };
+    for (const r of CENTRE_ROADS) line(r.pts, cls[String(r.cls)] ?? 40); // planned centrelines (not built yet): keep clear
+    for (const r of HOUSING_STREETS) line(r.pts, cls[r.cls] ?? 30);
+    for (const p of POWER_LINES) line(p.towers, 50);
+    for (const p of POLE_LINES) line(p.poles, 40);
+    const m = this.bwMask;
+    const blocked = (x: number, z: number): boolean => {
+      this.roads.vegMaskAt(x, z, 1, m);
+      if (m[0] > 0 || m[1] > 0.01) return true;
+      if (this.railForm.inCorridor(x, z, 50)) return true;
+      if (this.airport.near(x, z) || this.airportSea.near(x, z) || this.army.near(x, z) || this.mall.near(x, z) || this.evlab.near(x, z)
+        || this.library.near(x, z) || this.protoBuilding.near(x, z) || this.agro.near(x, z) || this.stationPads.near(x, z) || this.farmPads.near(x, z) || hkPadNear(x, z)) return true;
+      for (const s of this.infra) if (s.near(x, z)) return true;
+      for (const a of ENGINEERING_AREAS) if (x > a.x0 - 25 && x < a.x1 + 25 && z > a.z0 - 25 && z < a.z1 + 25) return true;
+      if (this.residentialFlat.weightAt(x, z) > 0.02) return true;
+      const cx = Math.floor(x / H), cz = Math.floor(z / H);
+      for (let j = -1; j <= 1; j++) {
+        for (let i = -1; i <= 1; i++) {
+          const l = this.bwObst.get((cx + i + 100) * 1000 + (cz + j + 100));
+          if (!l) continue;
+          for (let q = 0; q < l.length; q += 3) if (Math.hypot(x - l[q], z - l[q + 1]) < l[q + 2]) return true;
+        }
+      }
+      return false;
+    };
+    this.bigWater.plan(base, blocked);
+    this.bwObst.clear();
   }
 
   makeSample(): TerrainSample {
@@ -343,6 +404,12 @@ export class TerrainGenerator {
       this.roads.maskAt(x, z, 1, this.hkPadMask);
       const k = 1 - this.hkPadMask[1];
       if (k > 0) out.h = hkPadHeight(x, z, out.h, k);
+    }
+    // BIG WATER (LAST of all, gives way to roads / junction pads like the pads above): wider rivers + the middle hill lake
+    if (this.bigWater.active && this.bigWater.near(x, z)) {
+      this.roads.maskAt(x, z, 1, this.bwMask);
+      const k = 1 - this.bwMask[1];
+      if (k > 0) this.bigWater.apply(x, z, out, k);
     }
   }
 

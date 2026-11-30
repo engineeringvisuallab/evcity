@@ -61,6 +61,18 @@ export const Config = {
       maxCut: 22,
       maxLakes: 3,
     },
+    /**
+     * BIG WATER (2026-11-30, src/terrain/BigWater.ts): wider rivers + the middle hill lake, a LATE terrain layer (no road / rail / pad / building moves).
+     * enabled = false -> the old world exactly. river: half width of a node = min(maxHalfWidth, old * factor + add, land limit, clearance - bankMargin); `relief` = how far above the water
+     * the natural ground may be and still be flooded; `taper` = max change of the extra half width per metre along the river; `bank` = bank blend width (m);
+     * `deeper` = extra depth (m) per metre of extra half width (max `maxDeeper`); rivers below `minWaterLevel` (sea mouths) or south of `maxZ` stay as they are.
+     * hill: the lake that replaces the middle hill: water `level` (m), bowl `depth` (m), rock `wall` width (m) from the shore up to the natural hill.
+     */
+    bigWater: {
+      enabled: true as boolean,
+      river: { factor: 4.5, add: 15, maxHalfWidth: 170, relief: 20, bankMargin: 25, minExcess: 3, taper: 1.0, bank: 22, deeper: 0.02, maxDeeper: 3, minWaterLevel: 1.5, maxZ: 2600 },
+      hill: { level: 54, depth: 14, wall: 70 },
+    },
   },
 
   roads: {
