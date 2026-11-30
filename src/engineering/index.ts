@@ -14,6 +14,8 @@ import { textileDef } from './materials';
 import { nuclearDef } from './nuclear';
 import { gasFieldDef } from './resource';
 import { offshoreDef } from './offshore';
+import { campusDef } from './education';
+import { wasteDef } from './environmental';
 
 export * from './core/types';
 export { InfraTour, estimateSpeech } from './core/InfraTour';
@@ -40,5 +42,7 @@ export function registerBuiltinInfrastructure(): void {
   registerInfrastructure(nuclearDef);
   registerInfrastructure(gasFieldDef);
   registerInfrastructure(offshoreDef);
+  registerInfrastructure(campusDef);
+  registerInfrastructure(wasteDef);
   // registerInfrastructure(wtpGroundwaterDef);  // later ...
 }

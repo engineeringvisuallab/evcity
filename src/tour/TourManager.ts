@@ -30,6 +30,17 @@ export class TourManager {
     }
   }
 
+  /**
+   * Opens the engineering site list by itself (used by the "Real Site Visit" buttons of the 0-key box: the player has just arrived at a site).
+   * `firstId` = the site just visited: it is put at the top of the list, so its tour is one click away. Does nothing while a tour runs.
+   */
+  openMenu(firstId?: string): void {
+    if (this.d.infra.touring) return;
+    const list = this.d.infra.listTours().slice();
+    if (firstId) list.sort((a, b) => Number(b.id === firstId) - Number(a.id === firstId));
+    this.ui.showSites(list);
+  }
+
   private onButton(): void {
     if (this.d.infra.touring) {
       this.d.infra.stopTour();

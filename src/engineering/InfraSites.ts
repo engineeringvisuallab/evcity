@@ -9,7 +9,7 @@ const smoothstep = (a: number, b: number, x: number): number => {
 };
 
 export interface InfraPlacement {
-  id: 'swtp' | 'stp' | 'thermal' | 'grid' | 'mech' | 'dam' | 'chem' | 'auto' | 'renew' | 'vehicle' | 'tech' | 'aircraft' | 'textile' | 'pump' | 'mineload' | 'nuclear' | 'geotech' | 'gas' | 'offshore';
+  id: 'swtp' | 'stp' | 'thermal' | 'grid' | 'mech' | 'dam' | 'chem' | 'auto' | 'renew' | 'vehicle' | 'tech' | 'aircraft' | 'textile' | 'pump' | 'mineload' | 'nuclear' | 'geotech' | 'gas' | 'offshore' | 'campus' | 'waste';
   nameBn: string;
   /** site origin (the local (0,0) of the plant) and yaw: local +x maps to world (cos yaw, -sin yaw) */
   x: number;
@@ -36,6 +36,8 @@ export interface InfraPlacement {
    * the sea bed stays as it is and the structure stands on it (jacket legs, monopiles).
    */
   floorFixed?: number;
+  /** extra ground (local metres) that stays free of trees, rocks, grass and animals although it is not on the pad (the site's access drive) */
+  keep?: { x0: number; x1: number; z0: number; z1: number }[];
 }
 
 const d2r = Math.PI / 180;
@@ -92,6 +94,12 @@ export const INFRA_PLACEMENTS: InfraPlacement[] = [
   // Offshore oil, gas and wind site: inside the open-sea engineering area 'eng-offshore' (x 1500..2100, z 3600..4200), about 45 m of water over an almost flat sea bed (measured, 41..51 m).
   // NO pad: floorFixed 0 = the site's origin is the sea surface and the terrain is left alone. rect = the whole area (so the HUD / keep-out cover it). Gate (for boats) on the north edge.
   { id: 'offshore', nameBn: 'Offshore Oil, Gas & Wind Platform', x: 1800, z: 3900, yaw: 0, rect: { x0: -295, x1: 295, z0: -295, z1: 295 }, riverSide: 'none', color: '#ff7043', mark: 'O', deep: 0, blend: 0, riverBlend: 0, lift: 0, floorFixed: 0 },
+  // Engineering Institute (campus): inside the engineering area 'eng-campus' (x -2200..-1775, z -3450..-3000). Pad 280 x 180 m, OK'd by the user 2026-11-28 (C0, scripts/campus-site-check.ts):
+  // 62 m clear of the 6-lane road R6-7, dry, 6 m natural relief; the gate faces south.
+  { id: 'campus', nameBn: 'Engineering Institute', x: -1930, z: -3190, yaw: 0, rect: { x0: -140, x1: 140, z0: -90, z1: 90 }, riverSide: 'none', color: '#00e5ff', mark: 'I', deep: 1.5, blend: 35, riverBlend: 35, lift: 0, keep: [{ x0: -102, x1: -78, z0: 88, z1: 188 }] }, // keep = the access drive (campus/parts/drive.ts)
+  // Waste Management Complex: inside the engineering area 'eng-waste' (x 0..400, z -2900..-2600). Pad 320 x 210 m (W0, scripts/campus-site-check.ts AREA=eng-waste):
+  // flat (relief 1.2 m), 39 m clear of the 6-lane road R6-13 on its south side; the gate faces south.
+  { id: 'waste', nameBn: 'Waste Management Complex', x: 210, z: -2735, yaw: 0, rect: { x0: -160, x1: 160, z0: -105, z1: 105 }, riverSide: 'none', color: '#84cc16', mark: 'B', deep: 1.5, blend: 35, riverBlend: 35, lift: 0 },
   { id: 'textile', nameBn: 'Textile & Garments Factory', x: 775, z: -2425, yaw: 0, rect: { x0: -155, x1: 155, z0: -105, z1: 105 }, riverSide: 'none', color: '#ec4899', mark: 'F', deep: 1.5, blend: 26, riverBlend: 26, lift: 0 },
 ];
 
@@ -112,6 +120,7 @@ export class InfraSite {
   readonly lift: number;
   readonly floorFrom: InfraPlacement['floorFrom'];
   readonly floorFixed: number | undefined;
+  private readonly keep: NonNullable<InfraPlacement['keep']>;
   readonly riverSide: InfraPlacement['riverSide'];
   readonly color: string;
   readonly mark: string;
@@ -134,6 +143,7 @@ export class InfraSite {
     this.lift = p.lift;
     this.floorFrom = p.floorFrom;
     this.floorFixed = p.floorFixed;
+    this.keep = p.keep ?? [];
     if (p.floorFixed !== undefined) this.floorY = p.floorFixed;
     this.riverSide = p.riverSide;
     this.color = p.color;
@@ -177,7 +187,9 @@ export class InfraSite {
 
   /** True if (x, z) is on the pad (+ margin): no trees, rocks or grass here. */
   contains(x: number, z: number, margin = 0): boolean {
-    return this.dist(x, z).s <= margin + 6;
+    if (this.dist(x, z).s <= margin + 6) return true;
+    for (const k of this.keep) if (this.t.x > k.x0 - margin && this.t.x < k.x1 + margin && this.t.z > k.z0 - margin && this.t.z < k.z1 + margin) return true;
+    return false;
   }
 
   /** Inside the plant's fence line (+ margin). */

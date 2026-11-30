@@ -57,7 +57,7 @@ const E = (
 
 export const ENGINEERING_AREAS: readonly EngineeringArea[] = [
   // --- campus: the north-west satellite town, just north of its railway station
-  E('eng-campus', 'campus', 'land', ['foundation-science', 'all-branches-intro'], -2200, -3450, -1750, -3000),
+  E('eng-campus', 'campus', 'land', ['foundation-science', 'all-branches-intro'], -2200, -3450, -1775, -3000), // east edge -1775 (was -1750): keeps 13 m clear of the army camp safety rectangle (x0 -1762, z0 -3031)
   // --- civil
   E('eng-structures', 'civil', 'land', ['structural', 'construction', 'surveying', 'architecture-planning'], 1150, -1050, 1650, -650),
   E('eng-geotech', 'civil', 'hill', ['geotechnical'], -4400, -1550, -3800, -1050),
@@ -113,6 +113,10 @@ export const ENGINEERING_GATES: Readonly<Record<string, { side: 'N' | 'S' | 'E' 
   'eng-gasfield': { side: 'S', at: -3462, width: 30 },
   // offshore oil, gas and wind site: open sea, so the gate is a wide channel on the north edge (towards the coast and the seaport) for boats
   'eng-offshore': { side: 'N', at: 1800, width: 90 },
+  // Engineering Institute: gate on the south edge, in line with the pad's gate (pad centre x -1930, gate at local x -90)
+  'eng-campus': { side: 'S', at: -2020, width: 30 },
+  // Waste complex: gate on the south edge, in line with the pad's gate (pad centre x 210, gate at local x 0)
+  'eng-waste': { side: 'S', at: 210, width: 40 },
 };
 
 export const ENGINEERING_BY_ID: ReadonlyMap<string, EngineeringArea> = new Map(ENGINEERING_AREAS.map((a) => [a.id, a]));

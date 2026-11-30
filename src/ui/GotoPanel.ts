@@ -1,5 +1,16 @@
 import { UI_FONT } from './theme';
 
+/** A ready-made destination: a button in the box that takes the player straight to (x, z). */
+export interface GotoPlace {
+  label: string;
+  x: number;
+  z: number;
+  /** buttons with the same group name stand together under one heading */
+  group?: string;
+  /** runs after a successful jump (the Real Site Visit buttons open the tour menu here) */
+  after?: () => void;
+}
+
 /**
  * "0" key: a small box asks for X and Z (world metres, x = east, z = south) and `onGo(x, z)` takes the player there.
  * `onGo` returns null when it worked (the box closes) or a Bangla message when it could not (the box stays open and shows it).
@@ -24,6 +35,8 @@ export class GotoPanel {
     /** The text shown when the key is pressed while the player is not walking. */
     private blockedText: string,
     private toast: (text: string) => void,
+    /** Quick buttons above the X / Z boxes (the Engineering Institute campus ...). Optional. */
+    private places: GotoPlace[] = [],
   ) {
     Object.assign(this.overlay.style, {
       position: 'fixed', inset: '0', zIndex: '86', display: 'none', alignItems: 'center', justifyContent: 'center',
@@ -84,7 +97,44 @@ export class GotoPanel {
     };
     btns.append(mk('বন্ধ করুন', false, () => this.close()), mk('যান', true, () => this.go()));
 
-    this.panel.append(title, sub, row, this.note, btns);
+    this.panel.append(title, sub);
+    if (this.places.length) {
+      const quick = document.createElement('div');
+      quick.style.cssText = 'display:flex;flex-direction:column;gap:6px;margin-bottom:16px;max-height:42vh;overflow-y:auto;padding-right:4px;';
+      const groups: string[] = [];
+      for (const p of this.places) if (!groups.includes(p.group ?? '')) groups.push(p.group ?? '');
+      for (const gname of groups) {
+        if (gname) {
+          const qt = document.createElement('div');
+          qt.textContent = gname;
+          qt.style.cssText = 'font-size:13px;font-weight:700;color:rgba(255,255,255,.8);margin-top:6px;';
+          quick.appendChild(qt);
+        }
+        const grid = document.createElement('div');
+        grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px;';
+        for (const p of this.places.filter((q) => (q.group ?? '') === gname)) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.textContent = p.label;
+          Object.assign(b.style, {
+            border: '1px solid rgba(0,229,255,.6)', borderRadius: '10px', padding: '10px 12px', textAlign: 'left',
+            background: 'rgba(0,229,255,.14)', color: '#fff', font: `700 14px ${UI_FONT}`, cursor: 'pointer',
+          });
+          b.addEventListener('click', () => {
+            const err = this.onGo(p.x, p.z);
+            if (err) this.fail(err);
+            else {
+              this.close(true);
+              p.after?.();
+            }
+          });
+          grid.appendChild(b);
+        }
+        quick.appendChild(grid);
+      }
+      this.panel.appendChild(quick);
+    }
+    this.panel.append(row, this.note, btns);
     this.overlay.appendChild(this.panel);
     this.overlay.addEventListener('click', (e) => { if (e.target === this.overlay) this.close(); });
     parent.appendChild(this.overlay);

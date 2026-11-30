@@ -112,6 +112,7 @@ import { PLAY_BOX, insidePlayable } from '../world/WorldGrid';
 import { EventBus, type Bus, type EngineEvents } from './EventBus';
 import { GameLoop } from './GameLoop';
 import { Time } from './Time';
+import { infraArrival } from '../engineering/InfraArrival';
 
 
 /** Minimap marker size per vehicle kind. */
@@ -880,6 +881,7 @@ export class Engine {
       },
       '📍 এই সুবিধা শুধু হেঁটে চলার সময় কাজ করে — আগে যানবাহন/ভবন থেকে বেরিয়ে আসুন।',
       (t) => this.toast.show(t, 3400),
+      this.gotoPlaces(),
     );
 
     // --- the always-on site map (top-right) ---
@@ -1703,6 +1705,34 @@ export class Engine {
       kind: w.area ? bn.worldZones.names[w.id] : w.kind === 'engineering' ? bn.worldZones.engineeringGroup[ENGINEERING_BY_ID.get(w.id)?.group ?? ''] ?? bn.worldZones.kind[w.kind] : bn.worldZones.kind[w.kind],
       color: worldZoneHitColor(w),
     });
+  }
+
+  /** Quick buttons of the 0-key box: the Engineering Institute campus (arrive inside its gate) and a "Real Site Visit" button for every engineering site (arrive on dry ground just outside its pad). */
+  private gotoPlaces(): { label: string; x: number; z: number; group?: string; after?: () => void }[] {
+    const t = this.world.terrain;
+    const out: { label: string; x: number; z: number; group?: string; after?: () => void }[] = [];
+    // after the jump the engineering tour menu opens by itself, the site just visited on top
+    const openTours = (id: string) => (): void => {
+      window.setTimeout(() => this.tour.openMenu(id), 600);
+    };
+    const campus = t.infra.find((s) => s.id === 'campus');
+    if (campus) {
+      const p = { x: 0, z: 0 };
+      campus.toWorld(-90, 70, p);
+      out.push({ label: '🏛️ ইঞ্জিনিয়ারিং ইনস্টিটিউট — বড় ক্যাম্পাসে যান', x: p.x, z: p.z, group: '🎓 ক্যাম্পাস', after: openTours('campus') });
+    }
+    const s = { h: 0, water: NaN, fx: 0, fz: 0 };
+    const free = (x: number, z: number): boolean => {
+      t.sample(x, z, s);
+      const wet = !Number.isNaN(s.water) && s.h <= s.water + 0.5;
+      return !wet && !t.infra.some((o) => o.contains(x, z, 2));
+    };
+    for (const site of t.infra) {
+      if (site.id === 'campus' || site.floorFixed !== undefined) continue; // open-sea site (offshore): no dry ground to arrive on, a boat goes there
+      const p = infraArrival(site, free);
+      out.push({ label: '🏭 ' + site.nameBn, x: p.x, z: p.z, group: '🏭 বাস্তব সাইট ভিজিট (Real Site Visit)', after: openTours(site.id) });
+    }
+    return out;
   }
 
   /** Put the boats on water: the nearest deep water to the spawn point, and the first big lake (if it is a different place). */
