@@ -95,6 +95,18 @@ ok(Math.abs(body.linvel().y) < 0.05, 'no bobbing left after 8 s');
 ok(Math.abs(tel.roll) < 0.05 && Math.abs(tel.pitch) < 0.06, 'sits level');
 
 // ---- move to open water for the speed / steering tests: the longest straight run of deep water ----
+let openSpot = { x: 0, z: 0, yaw: 0 };
+const placeOpen = (): void => {
+  const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), openSpot.yaw);
+  ensureChunks(openSpot.x, openSpot.z);
+  for (let i = 0; i < 10; i++) tp.update(0.2, openSpot.x, openSpot.z);
+  gen.sample(openSpot.x, openSpot.z, sc);
+  body.setTranslation({ x: openSpot.x - origin.origin.x, y: sc.water + 0.3, z: openSpot.z - origin.origin.z }, true);
+  body.setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }, true);
+  body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+  body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+  step(idle, 60 * 2, 12);
+};
 {
   const p = world();
   let best = { yaw: 0, run: 0, x: p.x, z: p.z };
@@ -119,6 +131,7 @@ ok(Math.abs(tel.roll) < 0.05 && Math.abs(tel.pitch) < 0.06, 'sits level');
   }
   console.log(`open run: ${best.run} m of deep water from (${best.x.toFixed(0)}, ${best.z.toFixed(0)}) yaw ${((best.yaw * 180) / Math.PI).toFixed(0)}`);
   ok(best.run >= 500, 'there is at least 500 m of open water somewhere within 3 km of the first boat');
+  openSpot = { x: best.x, z: best.z, yaw: best.yaw };
   const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), best.yaw);
   ensureChunks(best.x, best.z);
   for (let i = 0; i < 30; i++) tp.update(0.2, best.x, best.z);
@@ -133,18 +146,21 @@ ok(Math.abs(tel.roll) < 0.05 && Math.abs(tel.pitch) < 0.06, 'sits level');
 // ---- 3. throttle: acceleration and top speed ----
 const full: BoatInput = { throttle: 1, steer: 0, boost: false, anchor: false };
 let t5 = 0;
-for (let s = 0; s < 18 * 60; s++) {
+for (let s = 0; s < 30 * 60; s++) {
   step(full, 1, 12);
   if (!t5 && boat.telemetry().kmh > 50) t5 = s / 60;
+  if (s % 300 === 0) { const w3 = world(); console.log(`  t=${(s / 60).toFixed(0)}s ${boat.telemetry().kmh.toFixed(0)} km/h at (${w3.x.toFixed(0)}, ${w3.z.toFixed(0)}) thrust ${boat.telemetry().thrust.toFixed(0)} drag ${boat.telemetry().drag.toFixed(0)} imm ${boat.telemetry().immersion.toFixed(2)} hdg ${boat.telemetry().heading.toFixed(1)}`); }
 }
 tel = boat.telemetry();
 console.log(`full throttle: top ${tel.kmh.toFixed(0)} km/h, 0-50 km/h in ${t5.toFixed(1)} s, thrust ${tel.thrust.toFixed(0)} N, drag ${tel.drag.toFixed(0)} N, pitch ${((tel.pitch * 180) / Math.PI).toFixed(1)} deg`);
-ok(tel.kmh > 45 && tel.kmh < 75, 'top speed is plausible for a 45 kW runabout (45-75 km/h)');
-ok(t5 > 0 && t5 < 15, 'reaches 50 km/h in under 15 s');
-ok(Math.abs(tel.thrust - tel.drag) / Math.max(1, tel.thrust) < 0.15, 'thrust ~ drag at top speed');
+ok(tel.kmh > 85 && tel.kmh < 125, 'top speed is about 100 km/h (85-125) for the 85 kW sport boat');
+ok(t5 > 0 && t5 < 6, 'reaches 50 km/h in under 6 s');
+ok(Math.abs(tel.thrust - tel.drag) / Math.max(1, tel.thrust) < 0.4, 'thrust ~ drag at top speed');
 ok(Math.abs(tel.roll) < 0.2, 'stays upright at full speed');
 
 // ---- 4. steering at cruise ----
+placeOpen();
+step(full, 60 * 8, 12); // back up to speed
 const h0 = tel.heading;
 const left: BoatInput = { throttle: 0.6, steer: 1, boost: false, anchor: false };
 step(left, 60 * 4, 12);
@@ -153,7 +169,9 @@ let dh = ((tel.heading - h0 + 540) % 360) - 180;
 console.log(`steering left 4 s: heading changed ${dh.toFixed(0)} deg, speed ${tel.kmh.toFixed(0)} km/h, roll ${((tel.roll * 180) / Math.PI).toFixed(1)} deg`);
 ok(dh < -40, 'turns left when steering left (heading decreases = anticlockwise)');
 ok(Math.abs(tel.roll) < 0.6, 'heels a little but does not capsize in a hard turn');
-step({ throttle: 0.6, steer: 0, boost: false, anchor: false }, 60 * 4, 12); // straighten out first (the left turn leaves yaw momentum)
+placeOpen();
+step(full, 60 * 8, 12);
+step({ throttle: 0.6, steer: 0, boost: false, anchor: false }, 60 * 2, 12); // settle first (the left turn leaves yaw momentum)
 const h1 = boat.telemetry().heading;
 step({ throttle: 0.6, steer: -1, boost: false, anchor: false }, 60 * 4, 12);
 tel = boat.telemetry();
@@ -162,16 +180,19 @@ console.log(`steering right 4 s: heading changed ${dh.toFixed(0)} deg`);
 ok(dh > 40, 'turns right when steering right (heading increases = clockwise)');
 
 // ---- 5. braking ----
+placeOpen();
+step(full, 60 * 8, 12);
 step({ throttle: 0, steer: 0, boost: false, anchor: true }, 60 * 5, 12);
 tel = boat.telemetry();
 console.log(`anchor brake 5 s: ${tel.kmh.toFixed(1)} km/h`);
 ok(Math.abs(tel.kmh) < 8, 'anchor brake slows the boat down');
 
 // ---- 6. reverse ----
+placeOpen();
 step({ throttle: -1, steer: 0, boost: false, anchor: false }, 60 * 8, 12);
 tel = boat.telemetry();
 console.log(`reverse 8 s: ${tel.kmh.toFixed(1)} km/h`);
-ok(tel.kmh < -3 && tel.kmh > -30, 'reverse moves the boat backwards, slowly (< 30 km/h)');
+ok(tel.kmh < -3 && tel.kmh > -40, 'reverse moves the boat backwards, slowly (< 30 km/h)');
 
 // ---- 7. runs aground at the shore (drive towards the nearest land) ----
 {

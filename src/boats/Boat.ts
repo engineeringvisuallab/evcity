@@ -111,6 +111,8 @@ export class Boat implements OrbitTarget {
   private f = new THREE.Vector3();
   private tq = new THREE.Vector3();
   private pt = new THREE.Vector3();
+  private bowPt = new THREE.Vector3();
+  private sidePt = new THREE.Vector3();
   private sc;
   private sp;
 
@@ -150,8 +152,8 @@ export class Boat implements OrbitTarget {
     );
     const col = (hx: number, hy: number, hz: number, x: number, y: number, z: number) =>
       d.physics.world.createCollider(R.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z).setDensity(0).setFriction(0.15).setRestitution(0.1), this.body);
-    col(0.95, 0.2, 2.0, 0, BOAT.keelY + 0.2, -0.7); // main hull
-    col(0.55, 0.2, 0.7, 0, BOAT.keelY + 0.2, 2.0); // bow
+    col(1.0, 0.22, 2.2, 0, BOAT.keelY + 0.22, -0.8); // main hull
+    col(0.6, 0.22, 0.8, 0, BOAT.keelY + 0.22, 2.3); // bow
     this.body.setAdditionalMassProperties(
       BOAT.mass,
       { x: BOAT.com.x, y: BOAT.com.y, z: BOAT.com.z },
@@ -330,11 +332,13 @@ export class Boat implements OrbitTarget {
 
     // ---- engine ----
     const target = input ? clamp(inp.throttle, -1, 1) : 0;
-    this.lever += clamp(target - this.lever, -2.2 * dt, 1.8 * dt);
+    this.lever += clamp(target - this.lever, -BOAT.leverDown * dt, BOAT.leverUp * dt);
+    // steering: easy at low speed, calmer at speed (less lock, slower swing) so the boat does not spin out or trip over its own hull
     const vMax = Math.abs(this.fSpeed);
-    const lim = clamp(vMax / 14, 0, 1);
+    const lim = clamp(vMax / BOAT.rudderSpeed, 0, 1);
     const rudderMax = BOAT.rudderLow + (BOAT.rudderHigh - BOAT.rudderLow) * lim;
-    this.rudder += clamp((input ? inp.steer : 0) * rudderMax - this.rudder, -1.8 * dt, 1.8 * dt);
+    const rudderRate = BOAT.rudderRate.low + (BOAT.rudderRate.high - BOAT.rudderRate.low) * lim;
+    this.rudder += clamp((input ? inp.steer : 0) * rudderMax - this.rudder, -rudderRate * dt, rudderRate * dt);
     this.boosting = inp.boost && this.lever > 0.2;
     this.anchored = inp.anchor;
 
@@ -348,7 +352,9 @@ export class Boat implements OrbitTarget {
     const tStat = BOAT.thrustStatic * (this.boosting ? BOAT.boostThrust : 1);
     const power = BOAT.power * (this.boosting ? BOAT.boostPower : 1);
     const tAvail = Math.min(tStat, power / Math.max(this.rel.z, 3.5));
-    const thrust = (this.lever >= 0 ? this.lever * tAvail : this.lever * BOAT.reverseShare * BOAT.thrustStatic) * propK;
+    // S while moving forward fast = a proper brake (strong reverse thrust); at a standstill reverse is gentle
+    const revThrust = this.rel.z > 2 ? BOAT.brakeThrust : BOAT.reverseShare * BOAT.thrustStatic;
+    const thrust = (this.lever >= 0 ? this.lever * tAvail : this.lever * revThrust) * propK;
     this.thrustN = thrust;
     // thrust direction: the outboard swings by `rudder` (+ = left turn: the stern is pushed to the right)
     this.f.set(-Math.sin(this.rudder) * thrust, 0, Math.cos(this.rudder) * thrust).applyQuaternion(this.q);
@@ -364,18 +370,30 @@ export class Boat implements OrbitTarget {
     const fz = -(dF.quad * Math.abs(this.rel.z) + dF.lin) * this.rel.z * imm * brake * back;
     const fx = -(dS.quad * Math.abs(this.rel.x) + dS.lin) * this.rel.x * imm * (this.anchored ? 2 : 1);
     this.dragN = Math.abs(fz);
-    this.f.set(fx, 0, fz).applyQuaternion(this.q);
-    this.off.set(0, BOAT.com.y - 0.04, 0).applyQuaternion(this.q); // just under the centre of mass: a hard turn heels the boat only a little
+    // just under the centre of mass: a hard turn heels the boat only a little
+    this.f.set(0, 0, fz).applyQuaternion(this.q);
+    this.off.set(0, BOAT.com.y - 0.04, 0).applyQuaternion(this.q);
+    body.addForceAtPoint({ x: this.f.x, y: this.f.y, z: this.f.z }, { x: t.x + this.off.x, y: t.y + this.off.y, z: t.z + this.off.z }, true);
+    // the keel / skeg side force acts AFT of the centre of mass (like the fins of an arrow): the bow follows the direction of travel (directional stability, no spin-outs at speed)
+    this.f.set(fx, 0, 0).applyQuaternion(this.q);
+    this.off.set(0, BOAT.com.y - 0.04, -BOAT.keelAft).applyQuaternion(this.q);
     body.addForceAtPoint({ x: this.f.x, y: this.f.y, z: this.f.z }, { x: t.x + this.off.x, y: t.y + this.off.y, z: t.z + this.off.z }, true);
 
     // yaw damping (water resists the boat turning)
     const yd = -(BOAT.yawDamp.lin * wlY + BOAT.yawDamp.quad * Math.abs(wlY) * wlY) * imm;
-    this.tq.set(0, yd, 0).applyQuaternion(this.q);
+    // roll / pitch damping: the hull settles after a wave or a hard turn instead of rocking (easier to drive)
+    // steering assist: the hull is helped to the turn rate the rudder asks for (radius grows with speed^2), so turning feels the same at 20 and at 100 km/h
+    const u = rudderMax > 1e-6 ? clamp(this.rudder / rudderMax, -1, 1) : 0;
+    const vs = this.rel.z;
+    const wantYaw = (u * vs) / (BOAT.steerRadius.base + BOAT.steerRadius.v2 * vs * vs);
+    const grip = clamp(this.immersion / 0.12, 0, 1); // the hull still bites while it skips over a wave
+    const assist = BOAT.steerGain * (wantYaw - wlY) * grip * clamp(Math.abs(vs) / 5, 0, 1);
+    this.tq.set(-BOAT.pitchDamp * wl.x * imm, yd + assist, -BOAT.rollDamp * wl.z * imm).applyQuaternion(this.q);
     body.addTorque({ x: this.tq.x, y: this.tq.y, z: this.tq.z }, true);
 
     // ---- safety nets ----
     // Self-righting (the boat is a foam-filled unsinkable hull): a gentle torque when it is nearly on its side.
-    if (this.up.y < 0.35) {
+    if (this.up.y < 0.5) {
       this.tq.copy(this.up).cross(UP);
       if (this.tq.lengthSq() < 0.04) this.tq.copy(this.fwd); // exactly upside down: any roll direction will do
       this.tq.multiplyScalar(9000 * (1 - this.up.y));
@@ -414,7 +432,9 @@ export class Boat implements OrbitTarget {
     this.syncModel(alpha, dt);
     if (this.enabled && dt > 0) {
       this.pt.set(BOAT.stern.x, 0, BOAT.stern.z - 0.2).applyQuaternion(this.renderQuat).add(this.renderPos);
-      this.wake.update(dt, this.pt, this.waterY, Math.abs(this.fSpeed), this.propWet && Math.abs(this.lever) > 0.05);
+      this.bowPt.set(0, 0, BOAT.length * 0.5 - 0.5).applyQuaternion(this.renderQuat).add(this.renderPos);
+      this.sidePt.set(1, 0, 0).applyQuaternion(this.renderQuat);
+      this.wake.update(dt, this.pt, this.waterY, Math.abs(this.fSpeed), this.propWet && Math.abs(this.lever) > 0.05, this.bowPt, this.sidePt);
     }
   }
 

@@ -106,6 +106,61 @@ export class BoatManager {
     return b;
   }
 
+  /** Boats called with the N key (the world boats stay where they are). At most two; older empty ones are removed. */
+  private called: Boat[] = [];
+
+  /**
+   * N key: a new speedboat on the water next to (x, z), heading the way (fx, fz) points. Looks for wet ground 4.5 m ahead / right / left / behind
+   * (then 8 m ahead); returns null if there is no water there.
+   */
+  callNear(x: number, z: number, fx: number, fz: number): Boat | null {
+    const T = this.d.boat.terrain;
+    const sc = T.makeSample();
+    const wet = (px: number, pz: number, d: number): boolean => {
+      T.sample(px, pz, sc);
+      return !Number.isNaN(sc.water) && sc.water - sc.h >= d;
+    };
+    const rx = -fz, rz = fx;
+    const spots: [number, number][] = [[4.5, 0], [0, 4.5], [0, -4.5], [-4.5, 0], [8, 0], [0, 8], [0, -8]];
+    for (const minD of [1.0, 0.5]) {
+      for (const [a, r] of spots) {
+        const px = x + fx * a + rx * r, pz = z + fz * a + rz * r;
+        if (!wet(px, pz, minD) || !wet(px + fx * 2.5, pz + fz * 2.5, minD) || !wet(px - fx * 2.5, pz - fz * 2.5, minD)) continue;
+        T.sample(px, pz, sc);
+        return this.addCalled(px, pz, sc.water, Math.atan2(fx, fz));
+      }
+    }
+    return null;
+  }
+
+  /** N key from the shore: a boat on the nearest open water within `radius` m. Returns the boat and its distance, or null. */
+  callFromShore(x: number, z: number, radius = 120): { boat: Boat; dist: number } | null {
+    const spot = findWaterSpot(this.d.boat.terrain, x, z, radius, 1.5);
+    if (!spot) return null;
+    return { boat: this.addCalled(spot.x, spot.z, spot.level, spot.yaw), dist: Math.hypot(spot.x - x, spot.z - z) };
+  }
+
+  private addCalled(x: number, z: number, level: number, yaw: number): Boat {
+    const b = this.spawn(x, z, level, yaw);
+    this.called.push(b);
+    while (this.called.length > 2) {
+      const old = this.called.shift()!;
+      if (old.occupied) {
+        this.called.push(old);
+        break;
+      }
+      const i = this.boats.indexOf(old);
+      if (i >= 0) this.boats.splice(i, 1);
+      old.dispose();
+    }
+    return b;
+  }
+
+  /** Get into a boat from anywhere (used right after it was called while swimming). */
+  board(b: Boat): void {
+    if (!this.skipper) this.enter(b);
+  }
+
   setMuted(m: boolean): void {
     this.audio.setMuted(m);
   }

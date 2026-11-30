@@ -13,7 +13,7 @@ import { setTrainViewer } from '../trains/TrainView';
 import { StationSignLayer } from '../rail/StationSignLayer';
 import { Player } from '../characters';
 import { HELI, HelicopterManager } from '../aircraft';
-import { BoatManager, findWaterSpot } from '../boats';
+import { BOAT, BoatManager, findWaterSpot } from '../boats';
 import { LakeTree } from '../vegetation/LakeTree';
 import { PolicePursuitManager } from '../people/PolicePursuitManager';
 import { TourManager } from '../tour/TourManager';
@@ -854,10 +854,10 @@ export class Engine {
         { id: 'sedan', icon: '🚗' }, { id: 'jeep', icon: '🚙' }, { id: 'hypercar', icon: '🏎️' }, { id: 'evhypar', icon: '🚘' }, { id: 'suprim', icon: '🛸' },
         { id: 'bus', icon: '🚌' }, { id: 'tank', icon: '🪖' },
         { id: 'tractor', icon: '🚜' }, { id: 'combine', icon: '🌾' }, { id: 'pickup', icon: '🛻' }, { id: 'truck', icon: '🚚' }, { id: 'tanker', icon: '⛽' },
-      ].map((v) => ({ ...v, label: SPECS[v.id as keyof typeof SPECS].nameBn })).concat([{ id: 'heli', icon: '🚁', label: HELI.nameBn }]),
+      ].map((v) => ({ ...v, label: SPECS[v.id as keyof typeof SPECS].nameBn })).concat([{ id: 'heli', icon: '🚁', label: HELI.nameBn }, { id: 'speedboat', icon: '🚤', label: BOAT.nameBn }]),
       (id) => this.summonVehicle(id),
       this.renderer.domElement,
-      () => !!this.vehicles.driver?.spec.amphibious, // N = flight mode while driving the Suprim
+      () => !!this.vehicles.driver?.spec.amphibious || (this.player.swimming && !this.player.inVehicle), // N = flight mode while driving the Suprim; N = speedboat while swimming (handled in the key code)
     );
 
     bootMark('N menu');
@@ -1166,6 +1166,11 @@ export class Engine {
     }
 
     // V: switch between the player camera and the free-fly debug camera. T (free-fly): bring the player here.
+    // N while swimming: a speedboat comes and the player is behind the wheel (no menu)
+    if (this.input.wasPressed('KeyN') && this.player.swimming && !this.player.inVehicle && !this.vehicleMenu.isOpen) {
+      const err = this.callSpeedboat();
+      if (err) this.toast.show(err, 4000);
+    }
     this.input.enterAsF = !this.race.startPromptShown; // Enter = F (get in / out), except at the race start where Enter starts the race
     if (!this.trainRider.handleKeys() && !this.playerJet.handleKeys() && !this.planeRider.handleKeys() && !this.boats.handleKeys() && !this.helis.handleKeys()) this.vehicles.handleKeys();
     // P (while driving): camera at the driver's real eye position, P again: back to the chase camera. P (on foot): the player's own eyes (first person), P again: back to the orbit camera
@@ -1710,10 +1715,36 @@ export class Engine {
     return null;
   }
 
+  /**
+   * N while swimming (or "Speedboat" in the N menu): a new speedboat appears on the water next to the player.
+   * Swimming: the player is put behind the wheel at once. On the shore: the boat is put on the nearest open water (within 120 m) and F gets in.
+   */
+  private callSpeedboat(): string | null {
+    const m = bn.vehicleMenu;
+    if (!this.player.ready) return m.notReady;
+    if (this.player.inVehicle || this.vehicles.driver || this.helis.pilot || this.boats.skipper) return m.busyDriving;
+    if (this.mall.inside || this.agro.inside) return m.busyInside;
+    const pw = this.player.getWorldPosition(new THREE.Vector3());
+    const yaw = this.orbit.yaw;
+    const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+    if (this.player.swimming) {
+      const boat = this.boats.callNear(pw.x, pw.z, fx, fz);
+      if (!boat) return bn.boat.noWater;
+      this.boats.board(boat);
+      this.toast.show(bn.boat.calledBoarded, 5000);
+      return null;
+    }
+    const r = this.boats.callFromShore(pw.x, pw.z);
+    if (!r) return bn.boat.noWater;
+    this.toast.show(bn.boat.calledShore(Math.round(r.dist)), 5000);
+    return null;
+  }
+
   private summonVehicle(id: string): string | null {
     const m = bn.vehicleMenu;
     if (!this.player.ready) return m.notReady;
     if (this.player.inVehicle || this.helis.pilot || this.boats.skipper) return m.busyDriving;
+    if (id === 'speedboat') return this.callSpeedboat();
     if (this.player.swimming) return m.busySwimming;
     if (this.mall.inside || this.agro.inside) return m.busyInside;
     const heli = id === 'heli';
