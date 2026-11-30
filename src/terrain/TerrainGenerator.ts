@@ -109,6 +109,8 @@ export class TerrainGenerator {
   readonly bigWater: BigWater;
   private bwMask = new Float32Array(2);
   private bwObst = new Map<number, number[]>();
+  /** BIG WATER: true where something exists (road, rail, pad, building, farm, eng area, power line, residential zone). Set by planBigWater(). */
+  bwBlocked: ((x: number, z: number) => boolean) | null = null;
   /** The building pads (mall, evlab, library) only exist once their floor heights are known: roads + railway are planned on natural ground. */
   private padsReady = false;
   /** The SWTP (water treatment) and STP (sewage treatment) pads: each digs its own ground, see engineering/InfraSites.ts */
@@ -315,8 +317,8 @@ export class TerrainGenerator {
       }
       return false;
     };
+    this.bwBlocked = blocked; // kept for the bridge step (B1/B2): 'does something exist here'
     this.bigWater.plan(base, blocked);
-    this.bwObst.clear();
   }
 
   makeSample(): TerrainSample {
