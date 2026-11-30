@@ -74,8 +74,8 @@ export const Config = {
       hill: { level: 54, depth: 14, wall: 70 },
       /** STEP B2: bridges made LONGER (`extend` m each side) and HIGHER (`raise` m) so the river under them can be widened (RoadNetwork.liftBridges). Matched by road name + the bridge centre. */
       bridges: [
-        { road: 'M8', x: -543, z: 2322, extend: 70, raise: 6 },
-        { road: 'R4-20', x: -107, z: 1613, extend: 70, raise: 6 },
+        // M8 (-543, 2322) is NOT lifted: the ring has its own daylight embankments, piers and checks (ring-drive-check failed with it: step 1.53 m, pavement hanging over lower ground). Needs its own ring step.
+        // R4-20 (-107, 1613) is NOT lifted: its climb (560 m) reaches the ring and ring-drive-check gets 3 more samples over 0.25 m (83 -> 86); the river there gains no water anyway. Enable only after a ring check.
         { road: 'R2-19', x: 2417, z: -1118, extend: 70, raise: 6 },
         { road: 'R6-11', x: 1625, z: -1280, extend: 70, raise: 6 },
       ] as { road: string; x: number; z: number; extend: number; raise: number; fall?: number }[],

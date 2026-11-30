@@ -3313,10 +3313,22 @@ export class RoadNetwork {
       const n = r.xs.length, step = r.step;
       const ext = Math.ceil(t.extend / step);
       const grade = (r.maxGrade > 0 ? r.maxGrade : 0.06) * 0.8;
-      const fall = Math.ceil(Math.max(t.fall ?? 0, (t.raise * 1.5) / grade) / step);
       let a = b.i0, e = b.i1;
-      for (let q = 1; q <= ext; q++) { const k = b.i0 - q; if (k < 0 || r.bridgeOf[k] >= 0) break; a = k; }
-      for (let q = 1; q <= ext; q++) { const k = b.i1 + q; if (k >= n || r.bridgeOf[k] >= 0) break; e = k; }
+      for (let q = 1; q <= ext; q++) { const k = b.i0 - q; if (k < 0 || r.bridgeOf[k] >= 0 || r.hNat[k] > r.ys[k] + t.raise - 3.5) break; a = k; } // never over a road cut / hill
+      for (let q = 1; q <= ext; q++) { const k = b.i1 + q; if (k >= n || r.bridgeOf[k] >= 0 || r.hNat[k] > r.ys[k] + t.raise - 3.5) break; e = k; }
+      // the climb back to the old level: start from the grade rule (0.8 x maxGrade), then lengthen it until NO step of the new profile is steeper than max(maxGrade, the old step)
+      const raised = (k: number, fall: number): number => { const out = k < a ? a - k : k > e ? k - e : 0; return r.ys[k] + t.raise * (out === 0 ? 1 : 1 - sm(0, fall, out)); };
+      let fall = Math.ceil(Math.max(t.fall ?? 0, (t.raise * 1.5) / grade) / step);
+      const maxFall = Math.ceil(700 / step);
+      for (; fall <= maxFall; fall += 2) {
+        let okFall = true;
+        for (let k = Math.max(1, a - fall - 1); k <= Math.min(n - 1, e + fall + 1) && okFall; k++) {
+          const ng = Math.abs(raised(k, fall) - raised(k - 1, fall)) / step, og = Math.abs(r.ys[k] - r.ys[k - 1]) / step;
+          if (ng > Math.max(r.maxGrade, og) + 1e-9) okFall = false;
+        }
+        if (okFall) break;
+      }
+      if (fall > maxFall) { log.push(`${t.road} (${t.x}, ${t.z}): skipped, the road is too steep beside the bridge to climb ${t.raise} m within 700 m`); continue; }
       const lo = Math.max(0, a - fall), hi = Math.min(n - 1, e + fall);
       let why = '';
       for (let k = lo; k <= hi && !why; k++) {
