@@ -19,8 +19,8 @@ const same = (a: S, b: S): boolean => a.h === b.h && (a.water === b.water || (Nu
 
 // 1 ids / names
 const ids = SEA_ALL_ISLANDS.map((d) => d.id);
-ok(ids.length === 12 && new Set(ids).size === 12, `12 new islands, unique ids (${ids.join(', ')})`);
-ok(SEA_ALL_ISLANDS.every((d, i) => d.nameEn === `Island ${14 + i}` && /^দ্বীপ /.test(d.nameBn)), 'names are Island 14 .. 25 (no real names)');
+ok(ids.length === 16 && new Set(ids).size === 16, `16 new islands, unique ids (${ids.join(', ')})`);
+ok(SEA_ALL_ISLANDS.every((d, i) => d.nameEn === `Island ${14 + i}` && /^দ্বীপ /.test(d.nameBn)), 'names are Island 14 .. 29 (no real names)');
 ok(!SEA_ISLANDS.some((d) => ids.includes(d.id)), 'no id clash with the old Island 1..13');
 
 // 2 grid scan: where does each island change the ground?
@@ -60,7 +60,7 @@ const rnd = (): number => { s = (s * 1664525 + 1013904223) >>> 0; return s / 429
 const pts: [number, number][] = [];
 for (let i = 0; i < 4000; i++) pts.push([(rnd() * 2 - 1) * 5000, -5000 + rnd() * 10000]);
 for (let i = 0; i < 3000; i++) pts.push([SS.x0 + rnd() * (SS.x1 - SS.x0), SS.z0 + rnd() * (SS.z1 - SS.z0)]);
-for (let i = 0; i < 1500; i++) { const t = rnd() * 700; pts.push([5000 + t, -5000 + rnd() * 20000], [-5000 - t, -5000 + rnd() * 20000], [(rnd() * 2 - 1) * 10000, -5000 - t], [(rnd() * 2 - 1) * 10000, 15000 + t]); } // the blend zone
+for (let i = 0; i < 1500; i++) { const t = rnd() * 700; pts.push([5000 + t, -5000 + rnd() * 20000], [-5000 - t, -5000 + rnd() * 20000], [(rnd() * 2 - 1) * 5700, -5000 - t], [(rnd() * 2 - 1) * 5700, 15000 + t]); } // the blend zone (round the core only: x -5700..5700 on the north / south side)
 const on = pts.map(([x, z]) => full(x, z));
 SA.islands = false;
 const off = pts.map(([x, z]) => full(x, z));
@@ -89,12 +89,41 @@ for (const d of SEA_ALL_ISLANDS) {
   }
 }
 for (const d of SEA_ALL_ISLANDS) { const st = stat.get(d.id)!; console.log(`  ${d.nameEn.padEnd(10)} ${d.kind.padEnd(8)} land ${(st.land * 625 / 1e6).toFixed(2)} km2  shallow(<6 m) ${(st.shallow * 625 / 1e6).toFixed(2)} km2  peak ${st.peak.toFixed(1)} m`); }
-const landOk = SEA_ALL_ISLANDS.filter((d) => d.id !== 'island17').every((d) => stat.get(d.id)!.land > 0);
-ok(landOk, 'every island except the reef (Island 17) has dry land above 0.6 m');
-ok(stat.get('island17')!.land > 0 && stat.get('island17')!.shallow * 625 / 1e6 > 2, 'Island 17: reef ring is shallow (> 2 km2 under 6 m) with some coral islets above water');
-ok(stat.get('island14')!.peak > 80 && stat.get('island21')!.peak > 60, `big hilly islands are hilly (Island 14 peak ${stat.get('island14')!.peak.toFixed(0)} m, Island 21 ${stat.get('island21')!.peak.toFixed(0)} m)`);
+ok(SEA_ALL_ISLANDS.every((d) => stat.get(d.id)!.land > 0), 'NO island is under water: every island has dry land above 0.6 m');
+ok(SEA_ALL_ISLANDS.every((d) => stat.get(d.id)!.peak >= 2), `every island rises at least 2 m above the sea (lowest peak ${Math.min(...SEA_ALL_ISLANDS.map((d) => stat.get(d.id)!.peak)).toFixed(1)} m)`);
+const km2 = (id: string): number => stat.get(id)!.land * 625 / 1e6;
+const bigCity = ['island14', 'island18', 'island20', 'island26'].filter((id) => km2(id) >= 7);
+ok(bigCity.length >= 4, `4 big islands (>= 7 km2 land) for a city: ${['island14', 'island18', 'island20', 'island26'].map((id) => id + ' ' + km2(id).toFixed(1)).join(', ')}`);
+ok(['island18', 'island20', 'island26'].every((id) => stat.get(id)!.peak < 14), 'the 3 flat city islands stay flat (peak < 14 m)');
+ok(stat.get('island14')!.peak > 100 && stat.get('island21')!.peak > 150, `hilly islands are hilly / high (Island 14 peak ${stat.get('island14')!.peak.toFixed(0)} m, Island 21 ${stat.get('island21')!.peak.toFixed(0)} m)`);
 ok(stat.get('island16')!.peak > 20, `rock stacks are tall (Island 16 peak ${stat.get('island16')!.peak.toFixed(0)} m)`);
-ok(steepest < 75, `no needle / wall: steepest slope on the new islands ${steepest.toFixed(0)} deg`);
+ok(steepest < 89, `no needle: steepest slope on the new islands ${steepest.toFixed(0)} deg`);
+// 5a city islands are really flat, rock mountains really have sheer cliffs
+{
+  const slopeOf = (id: string): { flat: number; n: number; max: number; peak: number } => {
+    const d = SEA_ALL_ISLANDS.find((q) => q.id === id)!;
+    let b = Infinity, B = -Infinity, c = Infinity, C = -Infinity;
+    for (const pa of d.paths) for (const [x, z] of pa) { b = Math.min(b, x); B = Math.max(B, x); c = Math.min(c, z); C = Math.max(C, z); }
+    let flat = 0, n = 0, max = 0, peak = -Infinity;
+    for (let z = c - 1500; z <= C + 1500; z += 25) for (let x = b - 1500; x <= B + 1500; x += 25) {
+      if (!seaAllIslandIdsAt(noise, x, z, seaAllTarget(noise, x, z)).includes(id)) continue;
+      const h = full(x, z).h; if (h < 3) continue; // inland ground only (not the beach)
+      const sl = Math.atan(Math.hypot(full(x + 25, z).h - h, full(x, z + 25).h - h) / 25) * 180 / Math.PI;
+      n++; if (sl < 3) flat++; max = Math.max(max, sl); peak = Math.max(peak, h);
+    }
+    return { flat, n, max, peak };
+  };
+  for (const id of ['island18', 'island20', 'island26']) {
+    const q = slopeOf(id);
+    ok(q.n > 0 && q.flat / q.n >= 0.9, `${id}: ${(100 * q.flat / q.n).toFixed(0)} % of the inland ground is flatter than 3 deg (city ground)`);
+  }
+  const want: Record<string, number> = { island17: 200, island27: 150, island28: 260, island29: 115 };
+  for (const id of Object.keys(want)) {
+    const q = slopeOf(id);
+    ok(q.peak >= want[id] && q.max >= 70, `${id}: rock mountain peak ${q.peak.toFixed(0)} m (>= ${want[id]}), sheer cliff ${q.max.toFixed(0)} deg (>= 70)`);
+  }
+  ok(slopeOf('island17').peak < slopeOf('island28').peak && slopeOf('island29').peak < slopeOf('island27').peak, 'rock mountains have different heights (28 highest, 17 > 27 > 29 order kept)');
+}
 
 // 5b barrier chains: the inlets are really open (5 separate bars each), reef + stacks + chars are split pieces too
 {

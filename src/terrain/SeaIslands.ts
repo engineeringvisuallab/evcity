@@ -10,7 +10,7 @@ import { SEA_ALL_ISLAND_DEFS } from './SeaAllIslands';
  *   sea    : a shallow shelf that slopes down to the natural sea floor (shallow, bright water round every island: boats run aground there)
  * Shapes are natural island shapes (long ribbon, hilly ridge, crescent, hook, atoll, scatter ...) fitted into the 10 km x 10 km sea. No real names: the islands are called Island 1, 2, 3 ...
  */
-export type IslandKind = 'flat' | 'hilly' | 'dune' | 'coral' | 'rock' | 'mangrove';
+export type IslandKind = 'flat' | 'hilly' | 'dune' | 'coral' | 'rock' | 'mangrove' | 'cliff';
 type Spine = ReadonlyArray<readonly [number, number, number]>;
 type Disc = readonly [number, number, number, number]; // x, z, radius, floor height
 
@@ -30,6 +30,8 @@ export interface IslandDef {
   beachH: number;
   /** inland distance (m) at which the ground reaches its full height */
   coreW: number;
+  /** kind 'cliff' only: horizontal width (m) of the sheer rock wall at the coast (default 26 m: a 190 m wall is about 82 degrees) */
+  wallW?: number;
   /** width (m) of the underwater shelf round the island */
   shelf: number;
   /** shallow flats (tidal flats, lagoons): [x, z, r, floor] - the sea floor is RAISED to `floor` (m) there */
@@ -308,11 +310,23 @@ function evalIsland(noise: Noise2D, p: Prepared, x: number, z: number, h: number
     // underwater shelf: from the shore down to the natural sea floor (it only ever RAISES the floor)
     if (sd >= d.shelf) return h;
     const k = smoothstep(0, d.shelf, sd);
-    return Math.max(h, SHORE + (Math.min(h, -2) - SHORE) * Math.pow(k, 2.6)); // gentle at the shore, steeper further out
+    return Math.max(h, SHORE + (Math.min(h, -2) - SHORE) * Math.pow(k, d.kind === 'cliff' ? 0.7 : 2.6)); // gentle at the shore, steeper further out (a cliff plunges straight into deep water)
   }
 
   // land
   const s = -sd; // inland distance (m)
+  if (d.kind === 'cliff') {
+    // REAL ROCK MOUNTAIN (limestone sea cliff): a sheer wall rises straight out of the sea (wallW m wide), the lip of the wall wavers along the coast,
+    // behind it the top rolls on as rocky hills up to `peak`. No beach, no creeks: the foot of the wall is in deep water (see the shelf above).
+    const wallW = d.wallW ?? 26;
+    const edgeH = d.peak * 0.8;
+    const wall = smoothstep(0, wallW, s);
+    const lip = edgeH * (0.88 + 0.12 * noise.fbm(x * 0.03 + p.ox, z * 0.03 - p.oz, 2));
+    const plateau = smoothstep(wallW, d.coreW, s);
+    const top = noise.ridged(lx * 0.0035 + p.ox, lz * 0.0035 + p.oz, 4);
+    const ledge = noise.fbm(x * 0.06, z * 0.06, 2) * 3.5 * wall * (1 - plateau); // small ledges and grooves on the wall
+    return Math.max(h, SHORE + (lip - SHORE) * Math.pow(wall, 0.55) + (d.peak - edgeH) * plateau * top + ledge);
+  }
   const beach = smoothstep(0, d.beachW, s);
   const core = smoothstep(d.beachW * 0.45, d.coreW, s);
   let hill: number;

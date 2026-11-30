@@ -135,3 +135,6 @@ Ki bodlalam:
 - NEW scripts/map-limit-test.ts; EDIT scripts/sea-minimap-check.ts (whole-map picture check).
 Test (shotti run): tsc PASS; npm run build built; map-limit-test ALL PASS (shob edge + kone + onek dure, floating origin, 1500 m ceiling, bhitorer dike speed thake); sea-minimap-check ALL PASS (whole picture 550 x 800 in 1.4 s headless, Island 14 / 21 sobuj, notun sagor nil); sea-all-islands-test, sea-all-test, sea-south-check ALL PASS.
 Jante hobe: deyal invisible (dekha jay na; minimap e laal rekha). Gari / heli / boat deyal e thekle slow hoye slide kore. Free camera 1500 m uporer jete pare na. NOT verified: game e dekha (heli / Suprim / boat deyal e thekano), minimap game e, FPS / phone.
+
+## 12. Step S6-1 (30 Nov) - island upgrade
+Details: CHANGES_ISLANDS_S6_1_BN.md. Island 14..29 (16 ta), notun kind `'cliff'` (SeaIslands.ts), 3 city island (18, 20, 26), 4 rock mountain (17, 27, 28, 29), reef ring (Island 17) BAD. Porer step: cliff rong (limestone tint), city island er upor vegetation / land use, pore bridge.

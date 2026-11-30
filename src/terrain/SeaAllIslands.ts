@@ -6,12 +6,16 @@ import type { IslandDef } from './SeaIslands';
  * Every island keeps its whole influence (shore + shelf + wobble) at least 750 m away from the old core (old square + old south sea; the 700 m blend zone stays untouched)
  * and away from every other island: scripts/sea-all-islands-test.ts checks that.
  *
- *   Island 14  big hilly island (north)             Island 20  long lens island with a lagoon (west)
- *   Island 15  barrier island chain + lagoon (NE)   Island 21  big hilly island (south)
- *   Island 16  rock stack, five sea stacks (east)   Island 22  mangrove island with creeks (south-west corner)
- *   Island 17  shallow reef ring + 3 coral islets   Island 23  sand spit (south)
- *   Island 18  flat island with a creek (south-east) Island 24  sand chars (south)
- *   Island 19  barrier island chain + lagoon (west) Island 25  small hilly island (north-west)
+ *   Island 14  BIG hilly island, 12 km2 (north)        Island 22  mangrove island with creeks (south-west corner)
+ *   Island 15  barrier island chain + lagoon (NE)      Island 23  sand spit (south)
+ *   Island 16  rock stack, five sea stacks (east)      Island 24  sand chars (south)
+ *   Island 17  ROCK MOUNTAIN, sheer cliffs (east)      Island 25  small hilly island (north-west)
+ *   Island 18  CITY island, flat (south-east)          Island 26  CITY island, flat (east)
+ *   Island 19  barrier island chain + lagoon (west)    Island 27  ROCK MOUNTAIN, sheer cliffs (west)
+ *   Island 20  CITY island, flat, with a lake (west)   Island 28  ROCK MOUNTAIN, highest, sheer cliffs (south-west)
+ *   Island 21  HIGH hilly island (south)               Island 29  ROCK MOUNTAIN, sheer cliffs (south-east corner)
+ * Step S6-1 (island upgrade): no island is under water any more (the old reef ring of Island 17 is gone), Islands 14 / 18 / 20 / 26 are big enough for a city,
+ * Islands 17 / 27 / 28 / 29 are real rock mountains with sheer cliffs (kind 'cliff'). Bridges to the city come in a later step.
  */
 type Disc = readonly [number, number, number, number];
 
@@ -27,10 +31,10 @@ function reefRing(cx: number, cz: number, R: number, n: number, r: number, floor
 
 export const SEA_ALL_ISLAND_DEFS: ReadonlyArray<IslandDef> = [
   {
-    // Island 14: the BIG island of the north: a long ridge of green hills, bays and headlands
+    // Island 14: the BIG island of the north (about 12 km2): a long ridge of green hills, bays and headlands, a bit higher than before
     id: 'island14', nameBn: 'দ্বীপ ১৪', nameEn: 'Island 14', kind: 'hilly',
-    paths: [[[-4300, -7900, 520], [-3300, -7750, 800], [-2100, -7950, 900], [-900, -7700, 720], [0, -7950, 380]]],
-    wobble: 240, peak: 120, beachW: 110, beachH: 1.3, coreW: 650, shelf: 700,
+    paths: [[[-4300, -7800, 620], [-3300, -7650, 930], [-2100, -7850, 1000], [-900, -7600, 860], [0, -7850, 470]]],
+    wobble: 240, peak: 140, beachW: 110, beachH: 1.3, coreW: 650, shelf: 700,
   },
   {
     // Island 15: barrier island chain (north-east): five thin sand bars with wide inlets (about 400-650 m) between them, a shallow lagoon behind
@@ -52,18 +56,17 @@ export const SEA_ALL_ISLAND_DEFS: ReadonlyArray<IslandDef> = [
     wobble: 25, peak: 42, beachW: 12, beachH: 1.4, coreW: 55, shelf: 260,
   },
   {
-    // Island 17: shallow reef: a ring of reef flats (1.4 m under water, boats run aground) round a lagoon, three small coral islets on the ring
-    id: 'island17', nameBn: 'দ্বীপ ১৭', nameEn: 'Island 17', kind: 'coral',
-    paths: [[[9034, 7576, 70]], [[7047, 7750, 95]], [[7809, 6117, 60]]],
-    wobble: 40, peak: 2.4, beachW: 35, beachH: 0.9, coreW: 90, shelf: 400,
-    shallows: [...reefRing(8000, 7200, 1100, 16, 340, -1.4), [8000, 7200, 950, -4]],
+    // Island 17: ROCK MOUNTAIN (was a reef ring under water): a long limestone ridge with sheer cliffs, 260 m high, rocky hills on top
+    id: 'island17', nameBn: 'দ্বীপ ১৭', nameEn: 'Island 17', kind: 'cliff',
+    paths: [[[7700, 5500, 420], [8000, 6300, 520], [8250, 7200, 470]]],
+    wobble: 70, peak: 260, beachW: 10, beachH: 0.5, coreW: 420, shelf: 220, wallW: 28,
   },
   {
-    // Island 18: a flat green island with a creek (south-east)
+    // Island 18: CITY ISLAND (south-east, about 8 km2): flat green ground (peak 11 m) with a creek, room for a whole city
     id: 'island18', nameBn: 'দ্বীপ ১৮', nameEn: 'Island 18', kind: 'flat',
-    paths: [[[7300, 12000, 420], [8000, 12500, 520], [8600, 13200, 380]]],
-    wobble: 120, peak: 10, beachW: 80, beachH: 1.2, coreW: 320, shelf: 520,
-    creeks: [[[7500, 12000], [7900, 12400], [8000, 12800]]], creekW: 45,
+    paths: [[[7400, 11100, 800], [7800, 12300, 1100], [7900, 13600, 950]]],
+    wobble: 120, peak: 11, beachW: 80, beachH: 1.2, coreW: 520, shelf: 520,
+    creeks: [[[7600, 11800], [8000, 12300], [8000, 12900]]], creekW: 45,
   },
   {
     // Island 19: barrier island chain (west): five sand bars along a north-south line, lagoon on the east side
@@ -79,17 +82,17 @@ export const SEA_ALL_ISLAND_DEFS: ReadonlyArray<IslandDef> = [
     shallows: [[-7950, 6100, 900, -1.2], [-7950, 8800, 1000, -1.5], [-7650, 11600, 800, -1.2]],
   },
   {
-    // Island 20: a long lens-shaped island of the west with a lagoon (a lake) inside
+    // Island 20: CITY ISLAND (west, about 12 km2): a long flat island (peak 10 m) with a lake in the middle
     id: 'island20', nameBn: 'দ্বীপ ২০', nameEn: 'Island 20', kind: 'flat',
-    paths: [[[-8500, -100, 420], [-8100, 800, 560], [-7800, 1900, 520], [-7900, 2900, 380]]],
-    wobble: 130, peak: 9, beachW: 80, beachH: 1.2, coreW: 300, shelf: 520,
-    lakes: [[-8000, 1500, 160, -1.6]],
+    paths: [[[-7800, -700, 1000], [-7700, 700, 1200], [-7650, 2000, 1150], [-7800, 3000, 850]]],
+    wobble: 130, peak: 10, beachW: 80, beachH: 1.2, coreW: 520, shelf: 520,
+    lakes: [[-7700, 1300, 200, -1.6]],
   },
   {
-    // Island 21: the BIG island of the south: hills, bays and a long beach
+    // Island 21: the HIGH island of the south: steep green hills (peak 230 m), bays and a long beach
     id: 'island21', nameBn: 'দ্বীপ ২১', nameEn: 'Island 21', kind: 'hilly',
     paths: [[[1800, 17700, 520], [2900, 17500, 800], [4100, 17800, 850], [5300, 17600, 640], [6200, 17900, 350]]],
-    wobble: 240, peak: 95, beachW: 110, beachH: 1.3, coreW: 600, shelf: 700,
+    wobble: 240, peak: 230, beachW: 110, beachH: 1.3, coreW: 600, shelf: 700,
   },
   {
     // Island 22: a low island of mangrove forest with creeks and a mud flat (south-west corner)
@@ -115,6 +118,31 @@ export const SEA_ALL_ISLAND_DEFS: ReadonlyArray<IslandDef> = [
     // Island 25: a small hilly island (north-west)
     id: 'island25', nameBn: 'দ্বীপ ২৫', nameEn: 'Island 25', kind: 'hilly',
     paths: [[[-8200, -7400, 300], [-7600, -7200, 420], [-6900, -7500, 330]]],
-    wobble: 130, peak: 48, beachW: 90, beachH: 1.2, coreW: 380, shelf: 560,
+    wobble: 130, peak: 80, beachW: 90, beachH: 1.2, coreW: 380, shelf: 560,
+  },
+  {
+    // Island 26: CITY ISLAND (east, about 9 km2): long flat island (peak 11 m) with a creek, between the rock stacks (south) and the barrier chain (north)
+    id: 'island26', nameBn: 'দ্বীপ ২৬', nameEn: 'Island 26', kind: 'flat',
+    paths: [[[7500, -3950, 850], [7800, -2450, 1050], [7700, -950, 1000], [7600, 350, 800]]],
+    wobble: 120, peak: 11, beachW: 80, beachH: 1.2, coreW: 520, shelf: 480,
+    creeks: [[[7600, -3200], [7900, -2500], [7850, -1700]]], creekW: 45,
+  },
+  {
+    // Island 27: ROCK MOUNTAIN (north-west of the west city island): limestone cliffs 190 m high
+    id: 'island27', nameBn: 'দ্বীপ ২৭', nameEn: 'Island 27', kind: 'cliff',
+    paths: [[[-8100, -4700, 380], [-7700, -3900, 460]]],
+    wobble: 60, peak: 190, beachW: 10, beachH: 0.5, coreW: 360, shelf: 220, wallW: 26,
+  },
+  {
+    // Island 28: the HIGHEST ROCK MOUNTAIN (south-west): 320 m, sheer cliffs all round
+    id: 'island28', nameBn: 'দ্বীপ ২৮', nameEn: 'Island 28', kind: 'cliff',
+    paths: [[[-8500, 14000, 380], [-8100, 14700, 480]]],
+    wobble: 70, peak: 320, beachW: 10, beachH: 0.5, coreW: 380, shelf: 220, wallW: 30,
+  },
+  {
+    // Island 29: ROCK MOUNTAIN (south-east corner): 150 m, a lower limestone ridge with sheer cliffs
+    id: 'island29', nameBn: 'দ্বীপ ২৯', nameEn: 'Island 29', kind: 'cliff',
+    paths: [[[8500, 16900, 350], [8700, 17800, 430]]],
+    wobble: 60, peak: 150, beachW: 10, beachH: 0.5, coreW: 330, shelf: 220, wallW: 24,
   },
 ];
