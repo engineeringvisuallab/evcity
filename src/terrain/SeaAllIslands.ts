@@ -17,18 +17,6 @@ import type { IslandDef } from './SeaIslands';
  * Step S6-1 (island upgrade): no island is under water any more (the old reef ring of Island 17 is gone), Islands 14 / 18 / 20 / 26 are big enough for a city,
  * Islands 17 / 27 / 28 / 29 are real rock mountains with sheer cliffs (kind 'cliff'). Bridges to the city come in a later step.
  */
-type Disc = readonly [number, number, number, number];
-
-/** A ring of overlapping shallow discs (a reef ring): the sea floor is raised to `floor` along the circle. */
-function reefRing(cx: number, cz: number, R: number, n: number, r: number, floor: number): Disc[] {
-  const out: Disc[] = [];
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2;
-    out.push([Math.round(cx + R * Math.cos(a)), Math.round(cz + R * Math.sin(a)), r, floor]);
-  }
-  return out;
-}
-
 export const SEA_ALL_ISLAND_DEFS: ReadonlyArray<IslandDef> = [
   {
     // Island 14: the BIG island of the north (about 12 km2): a long ridge of green hills, bays and headlands, a bit higher than before
