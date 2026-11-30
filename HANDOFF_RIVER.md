@@ -23,7 +23,7 @@ Update: 30 Nov 2026. Project: evcity.zip. Niyom: ek ek choto step, protibar chan
 | R2a | Bhanga jayga er karon (`scripts/river-r2a.ts`, `docs/river_r2a.json`) | DONE |
 | R2b | `RiverReconnect`: pad er niche chapa nodi abar kata (late layer) | DONE |
 | R2c | R2-64 road er embankment (d ~4071-4160, ~90 m) nodi ke dam er moto atkay: road bridge / culvert (road bodlano lagbe, user er onumoti) | TODO |
-| R3 | North pahar e water lake (BigWater hill lake er moto, free outline, rock wall) | TODO, pahar confirm lagbe |
+| R3 | North pahar e water lake (BigWater hill lake er moto, free outline, rock wall) | DONE (pahar (-1000, -3540) dhorechi, user confirm korbe) |
 | R4 | Smooth width curve (12 -> 70 m) main nodi te, BigWater ar STP reach er bump bad (main nodi lock) | TODO |
 | R5 | Even pani level (R1b profile) + north dike + dike er upor jayga e road / bridge uchu | TODO |
 | R6 | Last check: headless tests, road-bridges-check, ring checks, user er game e dekha | TODO |
@@ -35,13 +35,18 @@ Update: 30 Nov 2026. Project: evcity.zip. Niyom: ek ek choto step, protibar chan
 - Test: `npx tsx scripts/river-reconnect-test.ts` ALL OK: 4 stretch, road centre point 0 of 21411 change (13 ta lifted deck er niche, allowed), building 0 of 487, main nodi centre 613 point e dry 6 (ager ~118), 6 tai R2-64 embankment (road er jomi). Ager test: `bigwater-test` ALL OK, `bigwater-lift-test` ALL OK, `tsc --noEmit` ok.
 - NOT verified: game e dekha (gorge look, farm / airport er kinare, gach ghash gorge e porche kina, FPS, minimap), `road-bridges-check`, ring checks (R2b er por chalano hoyni; ager same fail gulo thakar kotha: ring-drive-check 2, ring-bridge-mesh-check 8). Nijer PC te `npm run build` chalaio.
 
-## 5. R3 plan: north pahar lake
-- Pahar kon ta? `scripts/north-hill-scan.ts`: uttorer pahar: (-1000, -3500) h 339 m (ekla pahar, middle hill er moto, sobcheye possible), (3800, -3600) h 419 m (nodir source er kache), (4200, -2500) h 453 m, (3200, -2500) h 362 m. Middle hill (-400, -1300) e lake ager theke ache (`BigWater` `HILL_LAKE_POLY`, level 54 m, depth 14 m). Default: (-1000, -3500) dhorbo, user confirm korbe.
-- Kaj: free outline (road theke >= 75 m dure) ber kore notun lake polygon, level / depth / rock wall (`Config.terrain.bigWater.hill` er moto alada config), late layer, road / building change nai test.
+## 5. R3 (done): north pahar lake
+- Pahar: uttorer ekla pahar, peak (-1000, -3540) 348 m (`scripts/north-hill-scan.ts`; onno option: (3800, -3600) 419 m nodir source er kache, user ke confirm korte bola hoyeche, na bolle eta thakbe). Middle hill (-400, -1300) e lake ager theke ache.
+- Lake: `NORTH_LAKE_POLY` (24 vertex, `BigWater.ts`, `scripts/north-lake-poly.ts` diye bana: star shape, protyek edge e 100 m e kono existing jinish nai (wall 70 + 30 margin), rim natural jomi water er >= 25 m upore: pahar er BHITORE lake, dam na). Water level 170 m, bowl 14 m, rock wall 70 m (`Config.terrain.bigWater.northLake`), area 0.14 km2. Pahar er matha (348 m) 170 m porjonto kata.
+- Kaj: `BigWater.applyHill` ekhon polygon + config parameter nei, middle hill ar north hill dutoi eta diye. Late layer, road / junction pad er upor kaj kore na (`keep`).
+- Switch: `Config.terrain.bigWater.northLake.enabled = false` dile north lake nai (ager world).
+- Test: `npx tsx scripts/north-lake-test.ts` ALL OK (lake 0.14 km2, 345/345 lake point wet, kono existing jinish er ground bodlay nai (1260 grid point er moddhe 670 change, 0 blocked)). `bigwater-test` ALL OK (road 0/21411, building 0/487), `river-reconnect-test` ALL OK, `tsc --noEmit` ok.
+- NOT verified: game e dekha (lake look, rock wall, gach ghash pani te porche kina, FPS, minimap), lake er bhitore bondhu / animal / bird, boat lake e namano jay kina.
 
 ## 6. R4 / R5 plan
 - R4: main nodi segments er width (`hwA`, `hwB`) ek curve: 6 m theke 35 m, 6 km e linear, tarpor 35. `RiverSegment` e `uniform` flag, `BigWater.plan` e lockedSeg e shamil (main nodi widen korbe na), STP reach (user er 2026-11-25 bank line) er sathe conflict: oi jayga e x = -400 west bank + diagonal east bank user er nijer line, tai oi 270 m alada kore dekhbo / user ke jiggesh korbo. Base level (`RiverNetwork` constructor, `moveStpReach` er moto) bodlale road / rail notun kore plan hoy (precedent: `moveHkRiver`), tai ring / road checks lagbe, ba late layer e (R2b er moto) kora (road er niche kichu nore na).
 - R5: pani level `docs/river_r1b.json` `wsNew2`; dike jayga list upore; dike er upor road / bridge thakle `RoadNetwork.liftBridges` er moto lift.
 
 ## 7. File list (R2b)
-Notun: `src/terrain/RiverReconnect.ts`, `scripts/river-reconnect-test.ts`, `scripts/river-r1.ts`, `scripts/river-r1b.ts`, `scripts/river-r2a.ts`, `scripts/north-hill-scan.ts`, `docs/river_r1.json`, `docs/river_r1b.json`, `docs/river_r2a.json`, `HANDOFF_RIVER.md`, `CHANGES_RIVER_BN.md`. Changed: `src/core/Config.ts` (`terrain.river.reconnect`), `src/terrain/TerrainGenerator.ts` (import, field, plan call, sample() hook).
+R3 changed: `src/terrain/BigWater.ts` (NORTH_LAKE_POLY, applyHill parameter), `src/core/Config.ts` (`terrain.bigWater.northLake`); notun `scripts/north-lake-poly.ts`, `scripts/north-lake-test.ts`.
+R2b: Notun: `src/terrain/RiverReconnect.ts`, `scripts/river-reconnect-test.ts`, `scripts/river-r1.ts`, `scripts/river-r1b.ts`, `scripts/river-r2a.ts`, `scripts/north-hill-scan.ts`, `docs/river_r1.json`, `docs/river_r1b.json`, `docs/river_r2a.json`, `HANDOFF_RIVER.md`, `CHANGES_RIVER_BN.md`. Changed: `src/core/Config.ts` (`terrain.river.reconnect`), `src/terrain/TerrainGenerator.ts` (import, field, plan call, sample() hook).

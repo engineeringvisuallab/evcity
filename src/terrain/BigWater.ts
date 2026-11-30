@@ -29,6 +29,15 @@ export const HILL_LAKE_POLY: readonly (readonly [number, number])[] = [
   [-855, -1410], [-785, -1690], [-710, -1719], [-450, -1719], [-390, -1701], [-290, -1564], [-89, -1450], [89, -1250], [247, -1170], [255, -1030],
 ];
 
+/**
+ * RIVER STEP R3 (2026-11-30, user: "north paharer vitore water lake thakbe"): the lake INSIDE the north hill (peak 348 m near x -1000, z -3540). Same recipe as the middle hill lake:
+ * the hill is cut down inside this outline to the water level (Config.terrain.bigWater.northLake), a deep bowl is dug, a rock wall rises from the shore to the natural hill.
+ * Outline (scripts/north-lake-poly.ts): star shape round the peak, every vertex >= 100 m from anything that exists (wall 70 m + 30 m margin) and with the natural rim at least 25 m above the water (a lake INSIDE the hill, no dam).
+ */
+export const NORTH_LAKE_POLY: readonly (readonly [number, number])[] = [
+  [-780, -3540], [-816, -3491], [-835, -3445], [-772, -3312], [-830, -3246], [-928, -3270], [-1000, -3335], [-1040, -3390], [-1035, -3479], [-1078, -3462], [-1104, -3480], [-1121, -3508], [-1160, -3540], [-1237, -3603], [-1281, -3702], [-1239, -3779], [-1125, -3757], [-1047, -3714], [-1000, -3710], [-964, -3675], [-935, -3653], [-887, -3653], [-853, -3625], [-778, -3600],
+];
+
 /** Something that exists and must stay dry: roads, rail, pads, buildings ... (answered by TerrainGenerator). */
 export type BlockedFn = (x: number, z: number) => boolean;
 
@@ -50,11 +59,12 @@ const GMIN = -5200;
 export class BigWater {
   readonly enabled: boolean;
   /** Info for the test / debug panel. */
-  readonly stats = { nodes: 0, widenedParts: 0, extraAreaM2: 0, lakeAreaM2: 0 };
+  readonly stats = { nodes: 0, widenedParts: 0, extraAreaM2: 0, lakeAreaM2: 0, northLakeAreaM2: 0 };
   private parts: Part[] = [];
   private cellsIdx = new Map<number, number[]>();
   private readonly GC = 160;
   private hx0 = 0; private hx1 = 0; private hz0 = 0; private hz1 = 0;
+  private nx0 = 0; private nx1 = 0; private nz0 = 0; private nz1 = 0;
   private planned = false;
 
   constructor(private readonly rivers: RiverNetwork) {
@@ -64,6 +74,12 @@ export class BigWater {
       for (const [x, z] of HILL_LAKE_POLY) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
       const m = Config.terrain.bigWater.hill.wall + 20;
       this.hx0 = x0 - m; this.hx1 = x1 + m; this.hz0 = z0 - m; this.hz1 = z1 + m;
+      if (Config.terrain.bigWater.northLake.enabled) {
+        let a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9;
+        for (const [x, z] of NORTH_LAKE_POLY) { a0 = Math.min(a0, x); a1 = Math.max(a1, x); b0 = Math.min(b0, z); b1 = Math.max(b1, z); }
+        const mn = Config.terrain.bigWater.northLake.wall + 20;
+        this.nx0 = a0 - mn; this.nx1 = a1 + mn; this.nz0 = b0 - mn; this.nz1 = b1 + mn;
+      }
     }
   }
 
@@ -251,6 +267,7 @@ export class BigWater {
     }
     this.stats.widenedParts = this.parts.length;
     this.stats.lakeAreaM2 = polyArea(HILL_LAKE_POLY);
+    this.stats.northLakeAreaM2 = Config.terrain.bigWater.northLake.enabled ? polyArea(NORTH_LAKE_POLY) : 0;
 
     // 6. spatial index
     this.parts.forEach((q, idx) => {
@@ -273,6 +290,7 @@ export class BigWater {
   near(x: number, z: number): boolean {
     if (!this.planned) return false;
     if (x > this.hx0 && x < this.hx1 && z > this.hz0 && z < this.hz1) return true;
+    if (x > this.nx0 && x < this.nx1 && z > this.nz0 && z < this.nz1) return true;
     return this.cellsIdx.has((Math.floor(x / this.GC) + 200) * 1000 + (Math.floor(z / this.GC) + 200));
   }
 
@@ -280,7 +298,8 @@ export class BigWater {
   apply(x: number, z: number, out: TerrainSample, keep: number): void {
     if (!this.planned || keep <= 0) return;
     this.applyRiver(x, z, out, keep);
-    if (x > this.hx0 && x < this.hx1 && z > this.hz0 && z < this.hz1) this.applyHill(x, z, out, keep);
+    if (x > this.hx0 && x < this.hx1 && z > this.hz0 && z < this.hz1) this.applyHill(x, z, out, keep, HILL_LAKE_POLY, Config.terrain.bigWater.hill);
+    if (x > this.nx0 && x < this.nx1 && z > this.nz0 && z < this.nz1) this.applyHill(x, z, out, keep, NORTH_LAKE_POLY, Config.terrain.bigWater.northLake);
   }
 
   private applyRiver(x: number, z: number, out: TerrainSample, keep: number): void {
@@ -324,12 +343,10 @@ export class BigWater {
     }
   }
 
-  private applyHill(x: number, z: number, out: TerrainSample, keep: number): void {
-    const H = Config.terrain.bigWater.hill;
+  private applyHill(x: number, z: number, out: TerrainSample, keep: number, P: readonly (readonly [number, number])[], H: { level: number; depth: number; wall: number }): void {
     // signed distance to the outline: < 0 inside
     let inside = false;
     let dmin = Infinity;
-    const P = HILL_LAKE_POLY;
     for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
       const ax = P[j][0], az = P[j][1], bx = P[i][0], bz = P[i][1];
       if ((az > z) !== (bz > z) && x < ((bx - ax) * (z - az)) / (bz - az) + ax) inside = !inside;

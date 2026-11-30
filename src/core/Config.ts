@@ -74,6 +74,8 @@ export const Config = {
       enabled: true as boolean,
       river: { factor: 4.5, add: 15, maxHalfWidth: 170, relief: 20, bankMargin: 25, minExcess: 3, taper: 1.0, bank: 22, deeper: 0.02, maxDeeper: 3, minWaterLevel: 1.5, maxZ: 2600, boostMargin: 8, boostTaper: 3 },
       hill: { level: 54, depth: 14, wall: 70 },
+      /** RIVER STEP R3: the lake inside the NORTH hill (peak 348 m, x -1000, z -3540), outline NORTH_LAKE_POLY in BigWater.ts. enabled = false -> no north lake. */
+      northLake: { enabled: true as boolean, level: 170, depth: 14, wall: 70 },
       /** STEP B2: bridges made LONGER (`extend` m each side) and HIGHER (`raise` m) so the river under them can be widened (RoadNetwork.liftBridges). Matched by road name + the bridge centre. */
       bridges: [
         // M8 (-543, 2322) is NOT lifted: the ring has its own daylight embankments, piers and checks (ring-drive-check failed with it: step 1.53 m, pavement hanging over lower ground). Needs its own ring step.
