@@ -4,6 +4,7 @@ import type { SectionId } from '../roads/RoadSection';
 import type { UTurnOpening } from '../roads/UTurns';
 import { RoadGraph, type GraphUnit, type RoadPoint } from './RoadGraph';
 import { UT, UT_XC } from '../roads/UTurnUnits';
+import { ringTurnSpeedCap } from '../roads/junction/RingUTurnAI';
 import type { VisitState } from './StationStops';
 import { J1_ROAD_START, type J1Link, type J1Move } from './J1Link';
 import type { RteMove } from './RteLink';
@@ -97,6 +98,10 @@ export class RouteBuilder {
   private skipOp = -1;
   /** STEP 4c: the last U-turn unit the driver has decided about (never twice), and the unit he has decided to turn in (he moves into the inner lane and turns when the route gets to its start). */
   private unitSeen = '';
+  /** RING U-TURN Step 6: smooth drift into the inner lane (lane offset at the decision, arc position at the decision, length of the drift) */
+  private driftFrom = 0;
+  private driftS0 = 0;
+  private driftLen = 1;
   private utUnit: GraphUnit | null = null;
   private tmp: RoadPoint = { x: 0, z: 0, y: 0, hx: 0, hz: 0 };
   private tmp2: RoadPoint = { x: 0, z: 0, y: 0, hx: 0, hz: 0 };
@@ -280,8 +285,10 @@ export class RouteBuilder {
     }
     this.s = next;
     // the lane offset moves towards the wanted lane by at most 0.45 m per point (5 m): a change of lane (towards the kerb lane of a station) is a gentle drift
-    const want = this.utUnit && this.utUnit.roadId === this.roadId ? this.g.laneOffset(this.roadId, 1) : this.laneOff(this.roadId); // STEP 4c: a driver who is going to turn round in a unit moves into the inner lane
+    const want = this.utUnit && this.utUnit.roadId === this.roadId ? this.g.laneOffset(this.roadId, this.utUnit.ring ? this.utUnit.ring.inner : 1) : this.laneOff(this.roadId); // STEP 4c: a driver who is going to turn round in a unit moves into the inner lane
+    const ringDrift = !!this.utUnit && !!this.utUnit.ring && this.utUnit.roadId === this.roadId;
     if (this.laneCur === null || this.laneRoad !== this.roadId || this.laneDirOf !== this.dir) this.laneCur = want;
+    else if (ringDrift) { const q = Math.max(0, Math.min(1, ((this.s - this.driftS0) * this.dir) / this.driftLen)); this.laneCur = this.driftFrom + (want - this.driftFrom) * q * q * (3 - 2 * q); } // RING U-TURN Step 6: smooth S drift, no kink
     else this.laneCur += Math.max(-0.45, Math.min(0.45, want - this.laneCur));
     this.laneRoad = this.roadId;
     this.laneDirOf = this.dir;
@@ -294,7 +301,15 @@ export class RouteBuilder {
       this.terminal = true;
       return;
     }
-    this.push(p.x, p.z, p.y, this.cruise());
+    // RING U-TURN Step 6: a driver who is going to turn round in a ring unit brakes in good time (the speed of every route point comes down to the turn speed at the start of the turn)
+    let vm = this.cruise();
+    const ru = this.utUnit && this.utUnit.roadId === this.roadId ? this.utUnit : null;
+    if (ru && ru.ring) {
+      const toTurn = (ru.s - this.dir * ru.ring.xc - this.s) * this.dir;
+      if (toTurn < -STEP) this.utUnit = null; // missed it: no more braking
+      else vm = ringTurnSpeedCap(vm, ru.ring.turnSpeed, ru.ring.decel, toTurn);
+    }
+    this.push(p.x, p.z, p.y, vm);
     this.giveWayMarks();
     // a pad we already passed is forgotten once we are well beyond it
     if (this.skipPad >= 0) {
@@ -335,16 +350,23 @@ export class RouteBuilder {
    */
   private unitAhead(): boolean {
     const A = Config.roads.uturnUnit.ai;
-    if (!A.enabled || this.fast || this.plan || this.target || !this.rule?.unitOk) return false;
+    if (this.fast || this.plan || this.target || !this.rule?.unitOk) return false;
     const units = this.g.unitsOf(this.roadId);
     if (units.length === 0) return false;
     for (const u of units) {
-      const sT = u.s - this.dir * UT_XC; // arc position where the U-turn of THIS travel direction starts (x = -UT_XC for +s, +UT_XC for -s)
+      // RING U-TURN Step 6: a lane-drop unit of the ring brings its own numbers (u.ring); a unit of an R4 arterial uses Config.roads.uturnUnit.ai as before
+      const ai = u.ring ?? A;
+      if (!u.ring && !A.enabled) continue;
+      if (u.ring && this.g.isBigHighway(this.roadId) && this.lane > 0) continue; // a fast-lane car never turns round (same rule as the median openings)
+      const sT = u.s - this.dir * (u.ring ? u.ring.xc : UT_XC); // arc position where the U-turn of THIS travel direction starts (x = -xc for +s, +xc for -s)
       const ahead = (sT - this.s) * this.dir;
       if (u.id !== this.unitSeen) {
-        if (ahead > 0 && ahead <= A.decideDist) {
+        if (ahead > 0 && ahead <= ai.decideDist) {
           this.unitSeen = u.id;
-          if (ahead >= A.minDist && this.rule.unitOk() && this.rnd() < A.chanceMin + this.rnd() * (A.chanceMax - A.chanceMin)) this.utUnit = u;
+          if (ahead >= ai.minDist && this.rule.unitOk() && this.rnd() < ai.chanceMin + this.rnd() * (ai.chanceMax - ai.chanceMin)) {
+            this.utUnit = u;
+            if (u.ring) { this.driftFrom = this.laneCur ?? this.laneOff(this.roadId); this.driftS0 = this.s; this.driftLen = Math.max(60, ahead * 0.7); }
+          }
         }
         continue;
       }
@@ -357,16 +379,16 @@ export class RouteBuilder {
   }
 
   private unitTurn(u: GraphUnit, sT: number): void {
-    const vTurn = Math.min(Config.city.uturn.turnSpeed, this.cruise());
+    const vTurn = Math.min(u.ring ? u.ring.turnSpeed : Config.city.uturn.turnSpeed, this.cruise());
     const path = this.dir > 0 ? u.turns[0] : u.turns[1];
     this.s = sT;
     // the start of the half circle (the driver waits here for a gap, AIDriver) and the half circle itself; ur = its radius for the gap check
-    this.push(path[0].x, path[0].z, path[0].y, vTurn, true, 1, UT.rc);
+    this.push(path[0].x, path[0].z, path[0].y, vTurn, true, 1, u.ring ? u.ring.rc : UT.rc);
     for (let i = 1; i < path.length; i++) this.push(path[i].x, path[i].z, path[i].y, vTurn, true, 2);
     // from here on we drive the other way, in the inner lane of the other carriageway (the lane drift takes us back to the kerb lane)
     this.dir = (this.dir > 0 ? -1 : 1) as 1 | -1;
     this.utUnit = null;
-    this.laneCur = this.g.laneOffset(this.roadId, 1);
+    this.laneCur = this.g.laneOffset(this.roadId, u.ring ? u.ring.inner : 1);
     this.laneRoad = this.roadId;
     this.laneDirOf = this.dir;
     const h = this.g.at(this.roadId, sT, this.dir, this.laneCur, this.tmp);

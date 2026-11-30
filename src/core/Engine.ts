@@ -85,6 +85,7 @@ import { GroundJ1Layer } from '../roads/junction/GroundJ1Layer';
 import { AutoPadLayer } from '../roads/junction/AutoPadLayer';
 import { RteLayer } from '../roads/junction/RteLayer';
 import { J300Layer } from '../roads/junction/J300Layer';
+import { RingUTurnLayer } from '../roads/junction/RingUTurnLayer';
 import { RingStructurePhysics } from '../roads/ring/RingStructurePhysics';
 import { SignPhysics } from '../signs/SignPhysics';
 import { RoadSignLayer } from '../signs/RoadSignLayer';
@@ -191,6 +192,7 @@ export class Engine {
   private autoPads: AutoPadLayer;
   private rteLayer: RteLayer;
   private j300Layer: J300Layer;
+  private ringUTurnLayer: RingUTurnLayer;
   /** STEP 5.3c-6: colliders of the ring structures (bodies only near the player). */
   private ringStructurePhysics: RingStructurePhysics;
   /** STEP 3: colliders of the fuel stations / charge points (same class as the road signs' physics: bodies only near the player). */
@@ -436,6 +438,7 @@ export class Engine {
     this.autoPads = new AutoPadLayer(this.world.root, this.world.terrain.roads.autoPads); // A-5: empty while Config.roads.autoJunction.enabled is false
     this.rteLayer = new RteLayer(this.world.root, Config.roads.junctionRte.enabled, roads);
     this.j300Layer = new J300Layer(this.world.root, Config.roads.junctionJ300.enabled); // J7-C: empty unless the Config flag or ?j300=1
+    this.ringUTurnLayer = new RingUTurnLayer(this.world.root, Config.roads.ringUTurn.enabled, roads, Config.roads.ringUTurn.stations, (x, z) => this.world.terrain.heightAt(x, z)); // RING U-TURN Step 5: empty unless the Config flag or ?ringuturn=1
     this.stackJ1 = new StackInterchangeLayer(this.world.root, Config.roads.interchangeJ1, (x, z) => this.world.terrain.heightAt(x, z));
     this.hkInterchange = new HkInterchangeLayer(this.world.root, roads, (x, z) => this.world.terrain.heightAt(x, z)); // STEP HK-9b: empty unless Config.roads.hatikamrul.enabled
     this.rail = this.world.terrain.rail;
@@ -2010,6 +2013,7 @@ export class Engine {
     this.autoPads.dispose();
     this.rteLayer.dispose();
     this.j300Layer.dispose();
+    this.ringUTurnLayer.dispose();
     this.stationPhysics.dispose();
     this.roadSignPhysics.dispose();
     this.ringStructurePhysics.dispose();

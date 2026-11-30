@@ -1,0 +1,104 @@
+RING U-TURN STEP 6: AI CHECK (headless, real RoadGraph + RouteBuilder, no game physics)
+Config.roads.ringUTurn.ai: {"enabled":true,"chanceMin":0.03,"chanceMax":0.06,"decideDist":400,"minDist":360,"decel":1.8,"turnSpeed":3}; switch default enabled = false
+  PASS  the ring switch is OFF by default                                              false
+  PASS  switch OFF: no unit on the ring (traffic code unchanged)                       ring road index 0, units 0
+
+A. GRAPH (switch ON)
+  PASS  one GraphUnit per station on the ring, with ring AI numbers                    RU4800, RU10410, RU17350
+  PASS  road index is used as the road id like the R4 units do                         index 0, id 0
+  PASS  unitShift is 0 through a ring unit (the lane-drop unit moves no lane; the R4 shift is skipped) 0 m
+
+B. U-TURN PATHS (world coordinates, 25 points each)
+  INFO  centre path radius on the ground (min .. max, flat distance to the circle centre on the ring centreline) 6.40 .. 6.40 m (design 6.4)
+  PASS  RU4800 turn left (traffic +s): 25 points on a half circle of R 6.4 m (ring curvature within 0.12 m) R 6.40 .. 6.40
+  PASS  RU4800 turn 0: start and end are 2 x R apart (opposite inner lanes)            12.80 m vs 12.80 m
+  PASS  RU4800 turn right (traffic -s): 25 points on a half circle of R 6.4 m (ring curvature within 0.12 m) R 6.40 .. 6.40
+  PASS  RU4800 turn 1: start and end are 2 x R apart (opposite inner lanes)            12.80 m vs 12.80 m
+  PASS  RU10410 turn left (traffic +s): 25 points on a half circle of R 6.4 m (ring curvature within 0.12 m) R 6.39 .. 6.41
+  PASS  RU10410 turn 0: start and end are 2 x R apart (opposite inner lanes)           12.80 m vs 12.80 m
+  PASS  RU10410 turn right (traffic -s): 25 points on a half circle of R 6.4 m (ring curvature within 0.12 m) R 6.37 .. 6.43
+  PASS  RU10410 turn 1: start and end are 2 x R apart (opposite inner lanes)           12.80 m vs 12.80 m
+  PASS  RU17350 turn left (traffic +s): 25 points on a half circle of R 6.4 m (ring curvature within 0.12 m) R 6.40 .. 6.40
+  PASS  RU17350 turn 0: start and end are 2 x R apart (opposite inner lanes)           12.80 m vs 12.80 m
+  PASS  RU17350 turn right (traffic -s): 25 points on a half circle of R 6.4 m (ring curvature within 0.12 m) R 6.40 .. 6.40
+  PASS  RU17350 turn 1: start and end are 2 x R apart (opposite inner lanes)           12.80 m vs 12.80 m
+  PASS  WATER: no U-turn path point on wet natural ground (sc.water > sc.h)            0 of 150
+
+C. ROUTES (real RouteBuilder, car allowed, kerb lane)
+  PASS  RU4800 dir +s: a car that wants to turn gets 1 start point + 24 half-circle points start index 94, circle points 24
+  PASS  RU4800 dir +s: a car that does not want to turn (rnd 0.99) drives straight through 0 turn points
+  PASS  RU4800 dir +s: the start point is the first point of the unit path             0.000 m
+  PASS  RU4800 dir +s: gap-check radius ur = 6.4 m                                     6.4
+  INFO  RU4800 dir +s: cruise 36.1 m/s, ramp 360 m long, turn speed 3.00 m/s; planned braking inside the ramp 1.80 m/s2; biggest dip before the ramp 0.0 m/s (same road, no turn: 0.0 m/s) 
+  PASS  RU4800 dir +s: speed at the turn start = turn speed (the curvature rule never goes under 3.5 m/s) 3.00 m/s
+  PASS  RU4800 dir +s: planned braking inside the ramp is comfortable (<= 2.25 m/s2)   1.80 m/s2
+  PASS  RU4800 dir +s: before the ramp the speeds stay near cruise (dips at most 5 m/s over what the road has without a turn) (limit ASSUMED) 0.0 vs 0.0 m/s
+  PASS  RU4800 dir +s: no route point in the last 360 m is faster than the braking ramp + 0.3 m/s (the ramp is planned on the road arc, this check measures the polyline: ring curve and drift make it 0.5 % longer or shorter) worst 0.00 m/s over the ramp
+  PASS  RU4800 dir +s: 10 m before the turn the car is in the inner lane (lane 1) of its own carriageway v 6.33 m (lane 1 centre 6.325)
+  PASS  RU4800 dir +s: after the turn the car is in the inner lane of the OTHER carriageway v -6.77 m
+  PASS  RU4800 dir +s: the car leaves in the opposite direction (heading dot < -0.95)  -0.996
+  PASS  RU4800 dir -s: a car that wants to turn gets 1 start point + 24 half-circle points start index 94, circle points 24
+  PASS  RU4800 dir -s: a car that does not want to turn (rnd 0.99) drives straight through 0 turn points
+  PASS  RU4800 dir -s: the start point is the first point of the unit path             0.000 m
+  PASS  RU4800 dir -s: gap-check radius ur = 6.4 m                                     6.4
+  INFO  RU4800 dir -s: cruise 36.1 m/s, ramp 360 m long, turn speed 3.00 m/s; planned braking inside the ramp 1.80 m/s2; biggest dip before the ramp 0.0 m/s (same road, no turn: 0.0 m/s) 
+  PASS  RU4800 dir -s: speed at the turn start = turn speed (the curvature rule never goes under 3.5 m/s) 3.00 m/s
+  PASS  RU4800 dir -s: planned braking inside the ramp is comfortable (<= 2.25 m/s2)   1.80 m/s2
+  PASS  RU4800 dir -s: before the ramp the speeds stay near cruise (dips at most 5 m/s over what the road has without a turn) (limit ASSUMED) 0.0 vs 0.0 m/s
+  PASS  RU4800 dir -s: no route point in the last 360 m is faster than the braking ramp + 0.3 m/s (the ramp is planned on the road arc, this check measures the polyline: ring curve and drift make it 0.5 % longer or shorter) worst 0.00 m/s over the ramp
+  PASS  RU4800 dir -s: 10 m before the turn the car is in the inner lane (lane 1) of its own carriageway v -6.32 m (lane 1 centre -6.325)
+  PASS  RU4800 dir -s: after the turn the car is in the inner lane of the OTHER carriageway v 6.78 m
+  PASS  RU4800 dir -s: the car leaves in the opposite direction (heading dot < -0.95)  -0.996
+  PASS  RU10410 dir +s: a car that wants to turn gets 1 start point + 24 half-circle points start index 94, circle points 24
+  PASS  RU10410 dir +s: a car that does not want to turn (rnd 0.99) drives straight through 0 turn points
+  PASS  RU10410 dir +s: the start point is the first point of the unit path            0.000 m
+  PASS  RU10410 dir +s: gap-check radius ur = 6.4 m                                    6.4
+  INFO  RU10410 dir +s: cruise 36.1 m/s, ramp 323 m long, turn speed 3.00 m/s; planned braking inside the ramp 1.81 m/s2; biggest dip before the ramp 4.6 m/s (same road, no turn: 0.0 m/s) 
+  PASS  RU10410 dir +s: speed at the turn start = turn speed (the curvature rule never goes under 3.5 m/s) 3.00 m/s
+  PASS  RU10410 dir +s: planned braking inside the ramp is comfortable (<= 2.25 m/s2)  1.81 m/s2
+  PASS  RU10410 dir +s: before the ramp the speeds stay near cruise (dips at most 5 m/s over what the road has without a turn) (limit ASSUMED) 4.6 vs 0.0 m/s
+  PASS  RU10410 dir +s: no route point in the last 360 m is faster than the braking ramp + 0.3 m/s (the ramp is planned on the road arc, this check measures the polyline: ring curve and drift make it 0.5 % longer or shorter) worst 0.01 m/s over the ramp
+  PASS  RU10410 dir +s: 10 m before the turn the car is in the inner lane (lane 1) of its own carriageway v 6.31 m (lane 1 centre 6.325)
+  PASS  RU10410 dir +s: after the turn the car is in the inner lane of the OTHER carriageway v -6.78 m
+  PASS  RU10410 dir +s: the car leaves in the opposite direction (heading dot < -0.95) -0.996
+  PASS  RU10410 dir -s: a car that wants to turn gets 1 start point + 24 half-circle points start index 94, circle points 24
+  PASS  RU10410 dir -s: a car that does not want to turn (rnd 0.99) drives straight through 0 turn points
+  PASS  RU10410 dir -s: the start point is the first point of the unit path            0.000 m
+  PASS  RU10410 dir -s: gap-check radius ur = 6.4 m                                    6.4
+  INFO  RU10410 dir -s: cruise 36.1 m/s, ramp 357 m long, turn speed 3.00 m/s; planned braking inside the ramp 1.83 m/s2; biggest dip before the ramp 0.0 m/s (same road, no turn: 0.0 m/s) 
+  PASS  RU10410 dir -s: speed at the turn start = turn speed (the curvature rule never goes under 3.5 m/s) 3.00 m/s
+  PASS  RU10410 dir -s: planned braking inside the ramp is comfortable (<= 2.25 m/s2)  1.83 m/s2
+  PASS  RU10410 dir -s: before the ramp the speeds stay near cruise (dips at most 5 m/s over what the road has without a turn) (limit ASSUMED) 0.0 vs 0.0 m/s
+  PASS  RU10410 dir -s: no route point in the last 360 m is faster than the braking ramp + 0.3 m/s (the ramp is planned on the road arc, this check measures the polyline: ring curve and drift make it 0.5 % longer or shorter) worst 0.15 m/s over the ramp
+  PASS  RU10410 dir -s: 10 m before the turn the car is in the inner lane (lane 1) of its own carriageway v -6.34 m (lane 1 centre -6.325)
+  PASS  RU10410 dir -s: after the turn the car is in the inner lane of the OTHER carriageway v 6.75 m
+  PASS  RU10410 dir -s: the car leaves in the opposite direction (heading dot < -0.95) -0.996
+  PASS  RU17350 dir +s: a car that wants to turn gets 1 start point + 24 half-circle points start index 94, circle points 24
+  PASS  RU17350 dir +s: a car that does not want to turn (rnd 0.99) drives straight through 0 turn points
+  PASS  RU17350 dir +s: the start point is the first point of the unit path            0.000 m
+  PASS  RU17350 dir +s: gap-check radius ur = 6.4 m                                    6.4
+  INFO  RU17350 dir +s: cruise 36.1 m/s, ramp 360 m long, turn speed 3.00 m/s; planned braking inside the ramp 1.80 m/s2; biggest dip before the ramp 0.0 m/s (same road, no turn: 0.0 m/s) 
+  PASS  RU17350 dir +s: speed at the turn start = turn speed (the curvature rule never goes under 3.5 m/s) 3.00 m/s
+  PASS  RU17350 dir +s: planned braking inside the ramp is comfortable (<= 2.25 m/s2)  1.80 m/s2
+  PASS  RU17350 dir +s: before the ramp the speeds stay near cruise (dips at most 5 m/s over what the road has without a turn) (limit ASSUMED) 0.0 vs 0.0 m/s
+  PASS  RU17350 dir +s: no route point in the last 360 m is faster than the braking ramp + 0.3 m/s (the ramp is planned on the road arc, this check measures the polyline: ring curve and drift make it 0.5 % longer or shorter) worst 0.00 m/s over the ramp
+  PASS  RU17350 dir +s: 10 m before the turn the car is in the inner lane (lane 1) of its own carriageway v 6.33 m (lane 1 centre 6.325)
+  PASS  RU17350 dir +s: after the turn the car is in the inner lane of the OTHER carriageway v -6.77 m
+  PASS  RU17350 dir +s: the car leaves in the opposite direction (heading dot < -0.95) -0.996
+  PASS  RU17350 dir -s: a car that wants to turn gets 1 start point + 24 half-circle points start index 94, circle points 24
+  PASS  RU17350 dir -s: a car that does not want to turn (rnd 0.99) drives straight through 0 turn points
+  PASS  RU17350 dir -s: the start point is the first point of the unit path            0.000 m
+  PASS  RU17350 dir -s: gap-check radius ur = 6.4 m                                    6.4
+  INFO  RU17350 dir -s: cruise 36.1 m/s, ramp 274 m long, turn speed 3.00 m/s; planned braking inside the ramp 1.82 m/s2; biggest dip before the ramp 4.1 m/s (same road, no turn: 4.1 m/s) 
+  PASS  RU17350 dir -s: speed at the turn start = turn speed (the curvature rule never goes under 3.5 m/s) 3.00 m/s
+  PASS  RU17350 dir -s: planned braking inside the ramp is comfortable (<= 2.25 m/s2)  1.82 m/s2
+  PASS  RU17350 dir -s: before the ramp the speeds stay near cruise (dips at most 5 m/s over what the road has without a turn) (limit ASSUMED) 4.1 vs 4.1 m/s
+  PASS  RU17350 dir -s: no route point in the last 360 m is faster than the braking ramp + 0.3 m/s (the ramp is planned on the road arc, this check measures the polyline: ring curve and drift make it 0.5 % longer or shorter) worst 0.11 m/s over the ramp
+  PASS  RU17350 dir -s: 10 m before the turn the car is in the inner lane (lane 1) of its own carriageway v -6.32 m (lane 1 centre -6.325)
+  PASS  RU17350 dir -s: after the turn the car is in the inner lane of the OTHER carriageway v 6.78 m
+  PASS  RU17350 dir -s: the car leaves in the opposite direction (heading dot < -0.95) -0.996
+  PASS  ringTurnSpeedCap: turn speed at distance 0, cruise far away                    ok
+
+NOT RUN: the real AIDriver following these points, other cars behind a slowing car (the inner lane is also the fast lane for through cars: they have to brake behind it), fast-lane cars (lane > 0, they never turn), the game.
+
+ALL PASS (this script only; tsc of the edited traffic files: no error inside them, errors only in files that need the missing 'three'; npm run build and the game: NOT RUN)

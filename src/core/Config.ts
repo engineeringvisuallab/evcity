@@ -103,6 +103,10 @@ export const Config = {
     junctionRte: { enabled: true as boolean },
     /** J7-C: the 300 ft junction (Purbachal style) solid preview mesh (J300Layer). Default OFF. Look without editing: open the game with ?j300=1. Junction centre world (-1659.9, -2410.4), deck 35.3 m. */
     junctionJ300: { enabled: ((): boolean => { try { return !(typeof location !== 'undefined' && new URLSearchParams(location.search).get('j300') === '0'); } catch { return true; } })() as boolean }, // 2026-11-25 (user): ON by default on the main link; add ?j300=0 to see the old roads (kill switch)
+    /** RING U-TURN (Step 5, 2026-11-29): lane-drop U-turn units on the 8-lane ring M8 as flat decals (RingUTurnLayer, no change of the ring itself). Default OFF. Look without editing: open the game with ?ringuturn=1. stations = metres along M8 (docs/RING_UTURN_d.txt: X -2580.7 Z -287.5 / X 806.0 Z -3802.4 / X 1875.0 Z 1674.1). */
+    ringUTurn: { enabled: false as boolean, stations: [4800, 10410, 17350] as number[],
+      /** RING U-TURN Step 6 (values ASSUMED): AI cars (cars / pickups, kerb-lane drivers only) that turn round in a ring unit. The driver decides decideDist m before the turn start (the route is built 100+ m ahead of the car, so about 500 m for the car), moves into the inner lane with a smooth S-shaped drift over 70 % of the distance left (the linear 0.45 m / 5 m drift of the R4 unit makes a kink at 36 m/s that the curvature rule turns into a dip to 11 m/s), brakes at `decel` m/s2 down to turnSpeed (the 6.4 m path allows 3.0 m/s = 11 km/h). Only while the ring switch is on. */
+      ai: { enabled: true as boolean, chanceMin: 0.03, chanceMax: 0.06, decideDist: 400, minDist: 360, decel: 1.8, turnSpeed: 3.0 } },
     /** RE-9 ground-level slip lanes RTE-A2S / RTE-S2A as one-way ramp roads (outside the arm viaduct window). */
     junctionRteLanes: { enabled: true as boolean },
     /** RE-9 (user 2026-11-22: 'bridge remove, ground e road'): the J1-E arm viaduct at stem d 160..271 (2 .. 5 m above a shallow dip) becomes a normal road on an embankment; the road profile is NOT changed. false = old viaduct. */

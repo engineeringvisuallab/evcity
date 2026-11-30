@@ -1,0 +1,29 @@
+RING U-TURN STEP 5: DECAL MESH CHECK (headless, no three.js)
+Config.roads.ringUTurn: enabled false (default must be false), stations 4800, 10410, 17350
+  PASS  the switch is OFF by default                                               false
+
+Mesh: 3 units, 3252 vertices, 1776 triangles (opening 312, solid line pieces 462, dashed 48, taper 222)
+
+0. WATER (first): sc.water > sc.h under every decal vertex
+  PASS  no decal vertex on wet natural ground                                      0 of 3252
+
+1. MESH
+  PASS  no NaN / Infinity in positions and colours                                 9756 floats
+  PASS  every index points at a vertex                                             5328 indices
+  PASS  every triangle faces up (normal +y)                                        0 of 1776 face down
+  PASS  total decal area = openings + lines (within 4 %)                           941 m2 vs 941 m2
+  PASS  triangle count is small (the layer is cheap)                               1776 (limit 20000)
+
+2. HEIGHT: the decal must lie on the road
+  PASS  every vertex is exactly 0.03 m over the height field                       0.0300 .. 0.0300
+  INFO  site 4800: max |height field - ring centreline y| at the decal vertices    0.067 m
+  INFO  site 10410: max |height field - ring centreline y| at the decal vertices   0.105 m
+  INFO  site 17350: max |height field - ring centreline y| at the decal vertices   0.075 m
+  PASS  height field and ring centreline y agree within 0.15 m (decals do not float / sink in the LOD that uses ys) (limit ASSUMED) 0.105 m
+
+3. EXTENT: inside the ring pavement and the unit
+  PASS  every vertex is within 22.1 m (+1.5 m) of the ring centreline inside the unit length 0 outside
+
+NOT RUN: three.js layer, game look, collision (decals are flat), AI U-turns, markings other than white lines, shader yellow edge line still runs through the openings and the merge tapers.
+
+ALL PASS (this script only; the layer / Engine / Config edits: tsc and npm run build NOT RUN)

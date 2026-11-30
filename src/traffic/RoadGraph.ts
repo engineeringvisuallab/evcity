@@ -4,6 +4,8 @@ import type { RoadSpec } from '../roads';
 import { isDivided, isDual, laneCentre, lanesPerDir, passShift } from '../roads/RoadSection';
 import { planMedians } from '../roads/MedianPlan';
 import { utShift, unitTurnPoints } from '../roads/UTurnUnits';
+import { ringUnitAI, ringUnitTurnPoints, type RingUnitAI } from '../roads/junction/RingUTurnAI';
+import { ringUTurnOn } from '../roads/junction/RingUTurnSwitch';
 import type { UTurnOpening } from '../roads/UTurns';
 import { J1Link } from './J1Link';
 import { RteLink } from './RteLink';
@@ -22,7 +24,7 @@ export interface RoadPoint {
 
 const NO_UTURNS: readonly UTurnOpening[] = [];
 /** STEP 4c: one built U-turn unit as the traffic sees it. turns[0] = the left U-turn (cars coming from -s), turns[1] = the right one (cars coming from +s): the car-centre path with road height, `along` = arc position. */
-export interface GraphUnit { id: string; roadId: number; s: number; turns: [Array<{ x: number; y: number; z: number; along: number }>, Array<{ x: number; y: number; z: number; along: number }>] }
+export interface GraphUnit { id: string; roadId: number; s: number; /** RING U-TURN Step 6: set for a lane-drop unit of the ring (own xc / rc / inner lane / AI numbers, no R4 lane shift) */ ring?: RingUnitAI; turns: [Array<{ x: number; y: number; z: number; along: number }>, Array<{ x: number; y: number; z: number; along: number }>] }
 const NO_UNITS: readonly GraphUnit[] = [];
 
 export interface Station {
@@ -205,6 +207,20 @@ export class RoadGraph {
       }
       for (const l of this.unitsByRoad.values()) l.sort((a, b) => a.s - b.s);
     }
+    // RING U-TURN Step 6: the lane-drop units of the 8-lane ring M8 (only while the ring switch is on; nothing changes when it is off)
+    if (ringUTurnOn() && Config.roads.ringUTurn.ai.enabled) {
+      const ri = this.roads.findIndex((q) => q.name === 'M8');
+      if (ri >= 0) {
+        const r = this.roads[ri];
+        for (const S0 of Config.roads.ringUTurn.stations) {
+          const gu: GraphUnit = { id: 'RU' + S0, roadId: ri, s: S0, turns: [ringUnitTurnPoints(r, S0, 0), ringUnitTurnPoints(r, S0, 1)], ring: ringUnitAI(Config.roads.ringUTurn.ai) };
+          const l = this.unitsByRoad.get(ri);
+          if (l) l.push(gu); else this.unitsByRoad.set(ri, [gu]);
+        }
+        const l = this.unitsByRoad.get(ri);
+        if (l) l.sort((a, b) => a.s - b.s);
+      }
+    }
     this.buildEndLinks();
     this.buildCrossLinks();
     let acc = 0;
@@ -362,7 +378,7 @@ export class RoadGraph {
     const l = this.unitsByRoad.get(roadId);
     if (!l) return 0;
     let sh = 0;
-    for (const u of l) { if (s > u.s - 80 && s < u.s + 80) sh = Math.max(sh, utShift(s - u.s)); }
+    for (const u of l) { if (u.ring) continue; /* the ring lane-drop unit moves no lane */ if (s > u.s - 80 && s < u.s + 80) sh = Math.max(sh, utShift(s - u.s)); }
     return sh;
   }
 

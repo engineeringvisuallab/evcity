@@ -1,0 +1,56 @@
+RING U-TURN STEP 4: LANE-DROP UNIT GEOMETRY CHECK (DATA ONLY, not in the game)
+Unit: turning centres +-22.42 m, lane 1 = turn lane (v 4.50 .. 8.15, centre 6.325 m), ring pavement does NOT move, decel pocket 152 m + approach 91.3 m, accel pocket 228 m + merge taper 182.5 m, half length 433 m, whole unit 867 m
+
+A. TURN, VEHICLE, LANES
+  PASS  U-turn starts / ends within 0.1 m of the two lane 1 centres (limit ASSUMED) 0.075 m (2.1 % of a lane)
+  PASS  hollow island end clears the outer wheel (R 8.0 against 7.3)             0.70 m
+  PASS  island horns lie on the hollow circle                                    horn 7.42 m along, 3 m across
+  PASS  median nose tip is on the approach side of the turning centre            25.42 m > 22.42 m
+  PASS  centre path radius allows the design turn speed (friction 0.15, flat)    11.0 km/h
+  PASS  decel / accel pocket lengths from Standards.ts (aDecel 2.5, aAccel 1.2)  decel 152.5 m, accel 228.4 m
+  PASS  approach taper flatter than 1:15, merge taper 1:50 or flatter            1:25, 1:50
+  PASS  through lanes left inside the unit (lane 1 is the turn lane)             3 of 4
+  PASS  lane 1 edges are the SECTION_M8 values (nothing moves)                   4.5 .. 8.15 m
+  PASS  no polygon crosses itself                                                13 polygons
+  PASS  L-A-decel: pocket area = length x lane, zone area = full lane            556 / 333 m2
+  PASS  L-B-accel: pocket area = length x lane, zone area = half taper triangle  834 / 333 m2
+  PASS  R-B-decel: pocket area = length x lane, zone area = full lane            556 / 333 m2
+  PASS  R-A-accel: pocket area = length x lane, zone area = half taper triangle  834 / 333 m2
+  PASS  the two median openings are equal and not empty                          68.8 m2 each
+  PASS  median openings do not overlap the island or the thin medians            0 overlaps
+  PASS  opening length on the centreline (nose tip to island end) is 8 .. 14 m (the round nose adds up to 3 m at the sides) 11.0 m on the centreline, 14.0 / 14.0 m at the sides
+
+B. SITE: ring station 4800, unit 4367 .. 5233 (867 m)
+  PASS  WATER (first): no wet natural ground in the footprint (sc.water > sc.h)  0 of 783 samples wet
+  INFO  middle                                                                   X -2580.7 Z -287.5 y 20.99
+  INFO  max grade, road above / below ground                                     2.17 %, +5.4 / -3.9 m
+  PASS  grade within the motorway limit 4 % (+0.05 % tolerance)                  2.170 %
+  PASS  road not more than 12 m above / below the ground (ASSUMED)               +5.4 / -3.9 m
+  INFO  heading change over the unit                                             0.0 deg
+  PASS  no junction node within 100 m of the unit                                nearest 101 m
+  PASS  no bridge / viaduct inside the unit                                      0 stations on a structure
+
+B. SITE: ring station 10410, unit 9977 .. 10843 (867 m)
+  PASS  WATER (first): no wet natural ground in the footprint (sc.water > sc.h)  0 of 783 samples wet
+  INFO  middle                                                                   X 806.0 Z -3802.4 y 34.08
+  INFO  max grade, road above / below ground                                     2.81 %, +3.8 / -8.1 m
+  PASS  grade within the motorway limit 4 % (+0.05 % tolerance)                  2.808 %
+  PASS  road not more than 12 m above / below the ground (ASSUMED)               +3.8 / -8.1 m
+  INFO  heading change over the unit                                             24.6 deg
+  PASS  no junction node within 100 m of the unit                                nearest 110 m
+  PASS  no bridge / viaduct inside the unit                                      0 stations on a structure
+
+B. SITE: ring station 17350, unit 16917 .. 17783 (867 m)
+  PASS  WATER (first): no wet natural ground in the footprint (sc.water > sc.h)  0 of 783 samples wet
+  INFO  middle                                                                   X 1875.0 Z 1674.1 y 33.50
+  INFO  max grade, road above / below ground                                     2.26 %, +7.0 / -10.0 m
+  PASS  grade within the motorway limit 4 % (+0.05 % tolerance)                  2.263 %
+  PASS  road not more than 12 m above / below the ground (ASSUMED)               +7.0 / -10.0 m
+  INFO  heading change over the unit                                             14.1 deg
+  PASS  no junction node within 100 m of the unit                                nearest 102 m
+  PASS  no bridge / viaduct inside the unit                                      0 stations on a structure
+  PASS  no two units closer than 1000 m (also across the ring start)             min 5610 m
+
+NOT checked: buildings / plots near the ring; the game drawing; markings; AI path; swept path; barrier / lamp / sign positions at the opening; how the ring shader draws lane 1 in the unit.
+
+ALL PASS (this script only; tsc of the new file, npm run build, game look: NOT RUN)

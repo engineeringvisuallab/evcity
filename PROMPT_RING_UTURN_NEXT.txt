@@ -1,0 +1,34 @@
+PROMPT (copy into a new chat together with evcity.zip + ring_uturn_all_changed.zip)
+=====================================================================================
+Ami evcity game er dev. Tumi amar engineer, decision tumi nao. Reply Banglish, short. Rules (amar standing rules, evcity road work):
+- src change er age plain kothay bolo ki change hobe. Kono check run na hole NOT RUN likho; "ALL PASS" shudhu headless run er pore.
+- Age water check chalao (sc.water > sc.h).
+- Rail plan, ring (M8) er pavement ar J1 arm change korba na. Config.ts / RoadNetwork.ts shudhu dorkar hole, ar age bole.
+- Step by step koro, proti step e changed file er zip dao, ar message e bolo game e ki dekha jabe ar kothay.
+
+KAJ: 8-lane ring road M8 e U-turn unit (decision: LANE-DROP variant). Pura history: HANDOFF.md er shesh (29 Nov, RING U-TURN Step 1..6) ar docs/RING_UTURN_a..f.txt.
+
+DESIGN (done):
+- Lane 1 (inner lane, centre 6.325 m) unit er moddhe turn lane; through traffic lane 2-4. Ring pavement soray na. Median opening 11 m (centreline), turning centres +-22.42 m, car path R 6.4 m (11 km/h).
+- Decel pocket 152 m + approach 91 m (1:25), accel pocket 228 m + merge taper 182.5 m (1:50). Unit 867 m.
+- 3 site (ring station): 4800 (X -2580.7 Z -287.5), 10410 (X 806.0 Z -3802.4), 17350 (X 1875.0 Z 1674.1). Limits ASSUMED: junction clear 100 m beyond unit, grade 4 %, road to ground +-12 m.
+- Step 3 variant ("carriageway 3.65 m bahire") BATIL (docs/RING_UTURN_c.*): unit 27 deg ghure, R4 pad system sojha leg dhore.
+
+DONE (Step 1-6):
+ 1-2 site sheet + design sheet (scripts/ring-uturn-site.ts, docs/RING_UTURN_a/b).
+ 3-4 geometry data (src/roads/junction/RingUTurnGeometry.ts, scripts/ring-uturn-geom-check.ts, docs/RING_UTURN_d + png).
+ 5   game decal layer, default OFF: RingUTurnMesh.ts (pure), RingUTurnLayer.ts (three), Config.roads.ringUTurn {enabled false, stations}, Engine.ts +4 line. Switch: Config enabled=true ba URL ?ringuturn=1. Dekha jay: 2 median opening (asphalt patch), solid sada line (lane1|2) pocket e, dashed approach e, tirjok line merge taper e.
+ 6   AI U-turn: RingUTurnAI.ts, RingUTurnSwitch.ts, RoadGraph.ts (GraphUnit.ring), Route.ts (unitAhead/unitTurn/smooth S drift/speed ramp), Config.roads.ringUTurn.ai. Switch OFF e route hash ager moto (460 routes sha1 28464bf2...).
+Headless checks: node --experimental-transform-types --import ./scripts/reg.mjs scripts/<name>.ts docs  (ring-uturn-site / geom-check / mesh-check / ai-check). Sob ALL PASS (script only). tsc strict: RingUTurnMesh/Geometry/AI/Switch PASS; Layer/Engine NOT RUN (three type nai). npm run build NOT RUN. Game look NOT RUN.
+
+BAKI STEP (ei order e koro):
+ S7  Build + game look fix: npm run build, tsc; ?ringuturn=1 diye 3 site dekho. Jodi decal jhilmil kore (far LOD: ribbon ys, decal heightAt) RU_LIFT 0.03 -> ~0.12 (RingUTurnMesh.ts). z-fighting, opening patch er color, line er width thik koro. Amar screenshot/feedback onujayi.
+ S8  Marking complete: shader er holud median edge line opening ar merge taper er moddhe cholche (cover/remove: decal diye ba ring shader row e unit zone); turn arrow + "U" legend lane 1 e; approach e hatch/chevron; opening er edge line. (section/ShaderSection.ts, RoadMaterial; ring shader row = SHADER_ROW_M8)
+ S9  Sign + lamp: gantry/side sign "U-TURN 1 km / lane 1 turn only" (RoadSignLayer), StreetLights unit er kache, ring median e jodi barrier/planting/collider ase opening e kete dao (Roadside, MedianPhysics: ring M8 DIVIDED_SECTIONS e nai, check koro).
+ S10 AI polish: (a) through AI lane 1 (lane index 3) unit zone e na use kore (lane-drop rule), (b) turn er pore accel pocket (228 m) porjonto inner lane e thako tarpor merge, ekhon sathe sathe kerb lane e drift kore, (c) real AIDriver headless test (scripts/giveway-check.ts er moto stub three) + AIDriver uturnBlocked gap check opening e, (d) bus/truck bad (unitOk), fast-lane car turn na.
+ S11 Collision/physics: decal flat, kono collider nai; player gari U-turn test; opening e median collider thakle remove.
+ S12 Site clearance: 3 site er kache building/plot/terrain (PlotLayer, shapefile plots, EVLab/mall) overlap check (NOT checked ekhon); sloper cut/fill (3.8-10 m cut ase 10410 / 17350).
+ S13 Limits recheck: ASSUMED number gulo (junction clear, grade, cut/fill, turn speed 11 km/h, 1:25 / 1:50 taper) amar sathe confirm; chaile aro site (limit dhilo) ba kom site.
+ S14 Cleanup: Config.roads.ringUTurn.enabled default ON korbo kina, docs RING_UTURN_c.* (batil) remove, handoff ke HANDOFF_RING_UTURN_BN.md te gather (amar rule: onek md file chai na, tai 1 ta), ring-uturn-*.ts script gulo regression list e.
+
+Prothom kaj: S7. Age HANDOFF.md er shesh 3 ta entry poRo, tarpor water check, tarpor kaj shuru koro.
