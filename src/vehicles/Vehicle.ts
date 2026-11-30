@@ -22,6 +22,7 @@ import { waveHeight, waveScale } from '../water/WaterWaves';
 import { buoyancyForce, guardWaterVelocity, waterDrag } from './CarWater';
 import type { VehicleFx } from './VehicleFx';
 import { RailLock, type RailPoint } from './RailLock';
+import { enforceMapLimit } from '../world/MapLimit';
 import type { RailNetwork } from '../rail/RailNetwork';
 
 export interface DriveInput {
@@ -713,6 +714,7 @@ export class Vehicle implements OrbitTarget {
       if (this.state === 'wrecked' && this.mode !== 'drive') this.leaveAmphibious('drive');
       if (this.mode !== 'drive') {
         this.amphibiousStep(dt, input, lv);
+        enforceMapLimit(this.body, this.d.origin.origin.x, this.d.origin.origin.z); // wall round the map + 1500 m ceiling (flying Suprim)
         return;
       }
     }
@@ -834,6 +836,7 @@ export class Vehicle implements OrbitTarget {
       this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
       this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
     }
+    enforceMapLimit(this.body, this.d.origin.origin.x, this.d.origin.origin.z); // wall round the map
   }
 
   // ------------------------------------------------------------------ Suprim: fly / float / dive

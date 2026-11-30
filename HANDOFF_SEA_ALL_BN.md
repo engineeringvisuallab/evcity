@@ -1,6 +1,6 @@
 # HANDOFF_SEA_ALL_BN.md - POYRA MAP ER CHARDIKE 5 KM SAGOR (20 km x 30 km)
 
-Update: 30 Nov 2026. Ekhon porjonto: S5-0 (plan), S5-1 (bounds + flat sagor), S5-2 (seabed), S5-3 (dwip + dike) DONE. Porer step S5-4.
+Update: 30 Nov 2026. Ekhon porjonto: S5-0 (plan), S5-1 (bounds + flat sagor), S5-2 (seabed), S5-3 (dwip + dike) DONE, S5-4 (minimap + deyal + 1500 m) DONE. Porer step: S5-4b (HorizonSea / boat / fish check, game e dekha).
 
 ## 1. Ki bujhechi
 - Notun total area: x -10000..10000 (20 km), z -10000..20000 (30 km). Notun shob area SAGOR.
@@ -68,7 +68,8 @@ Test plan (S5-1): `npx tsc --noEmit`; `npx tsx scripts/sea-all-test.ts` (enabled
 - S5-0: DONE (shudhu poro + plan). User OK dilo: ager sagor x -5000..5000, pahar-er pa ~700 m dhal, export land-only.
 - S5-1: DONE, niche §8.
 - S5-2: DONE, niche §9.
-- S5-3: DONE, niche §10. Porer step S5-4 (HorizonSea, Minimap, boat / fish check), user er OK er por.
+- S5-3: DONE, niche §10.
+- S5-4 (minimap + deyal + height limit, user er notun kotha): DONE, niche §11. Baki: HorizonSea / water chunk / boat / fish check (S5-4b).
 
 ## 8. Step S5-1 (30 Nov) - notun bounds + switch + flat sagor
 Ki bodlalam:
@@ -123,3 +124,14 @@ Ki bodlalam:
 Test (shotti run, ei session e): `npx tsc --noEmit` PASS; `npm run build` built; sea-all-islands-test ALL PASS (12 island, naam, core theke min 1050 m = blend e kono island na, 2 ta dwip er cell shared na, map edge theke >= 300 m, ager dwip gulo ager sagor e, ager square + ager south sea + 700 m blend e 13000 random point full sample() islands on / off IDENTICAL, chain 5 / 5 bar, steepest 63 deg, pure function); sea-all-test ALL PASS; sea-south-check ALL PASS; sea-minimap-check ALL PASS; bigwater-test, river-reconnect-test, north-lake-test ALL OK; road-bridges-check 10 PASS 0 FAIL; island-bridge-ground-check ALL PASS; sea-airport-test ALL OK.
 Jante hobe: 63 deg slope shudhu rock stack e. Shob dwip er jonno game e dekha HOYNI (shore rong, gach / ghas, boat shallow e atke jay kina, FPS, phone). Dwip e gach / ghas / bonno jibon / lighthouse ekhon-o nai (alada step lagbe). Minimap e notun dwip nai (S5-4). Notun dwip er upor vegetation: kono vegetation layer notun sagor e bosay ni.
 NOT verified: game e dekha, FPS, phone, minimap.
+
+## 11. Step S5-4 (30 Nov) - minimap + puro map er DEYAL + 1500 m height limit
+User bollo: "mini map change koro" + "full area er akta berier thakbe, baire kisu jete parbe na, kono kisui na, hight er o same, 1500 m er upore jawa jabe na".
+Ki bodlalam:
+- NEW src/world/MapLimit.ts: `enforceMapLimit(body, originX, originZ, margin = 40)` + `maxAltitude()`. Body ke map er bhitore + 1500 m er niche fire ane; shudhu BAIRE jawa velocity kate (deyal er gaye slide, bounce na).
+- EDIT src/core/Config.ts: `world.maxAltitude = 1500`. Deyal = `world.seaAll` bounds (x -10000..10000, z -10000..20000), 40 m bhitore.
+- EDIT Helicopter.ts + Boat.ts: ager nijer deyal block e `enforceMapLimit` (heli e 1500 m ceiling o). Vehicle.ts: gari (fixedUpdate er shesh + Suprim flight/amphibious step er shesh) e deyal + ceiling (ager gari te kono deyal chilo na). WorldManager.ts: free camera 1500 m er niche. Player.ts ager moto (insidePlayable, bhitore thake). Ager deyal e shob kichu "bhitore" tai AI / fish / ship bairer dike jay na.
+- Minimap: src/workers/minimap.worker.ts (`id` echo), src/ui/Minimap.ts: 3rd picture = puro 20 x 30 km (40 m / pixel, 550 x 800 px, worker e sobar SHESHE, ager 2 picture age dekhay), U (full map) e deyal er outline (komla laal rekha), zoom out 32000 m porjonto. Roads ager base picture e (old square) jemon chilo temon.
+- NEW scripts/map-limit-test.ts; EDIT scripts/sea-minimap-check.ts (whole-map picture check).
+Test (shotti run): tsc PASS; npm run build built; map-limit-test ALL PASS (shob edge + kone + onek dure, floating origin, 1500 m ceiling, bhitorer dike speed thake); sea-minimap-check ALL PASS (whole picture 550 x 800 in 1.4 s headless, Island 14 / 21 sobuj, notun sagor nil); sea-all-islands-test, sea-all-test, sea-south-check ALL PASS.
+Jante hobe: deyal invisible (dekha jay na; minimap e laal rekha). Gari / heli / boat deyal e thekle slow hoye slide kore. Free camera 1500 m uporer jete pare na. NOT verified: game e dekha (heli / Suprim / boat deyal e thekano), minimap game e, FPS / phone.

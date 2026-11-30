@@ -82,6 +82,13 @@ const SOUTH_PICTURE = (m: number): { x0: number; z0: number; x1: number; z1: num
   const x0 = SS.x0 - m, x1 = SS.x1 + m, z0 = Config.world.size / 2 + m, z1 = SS.z1 + m;
   return { x0, z0, x1, z1, w: Math.round((x1 - x0) / 12.5), h: Math.round((z1 - z0) / 12.5) };
 };
+/** S5-4 whole-map picture: the whole 20 km x 30 km game (new sea included, + margin ring), 40 m per pixel, painted last as the backdrop under the sharper pictures. */
+const ALL_PICTURE = (m: number): { x0: number; z0: number; x1: number; z1: number; w: number; h: number } => {
+  const SA = Config.world.seaAll;
+  const x0 = SA.x0 - m, x1 = SA.x1 + m, z0 = SA.z0 - m, z1 = SA.z1 + m;
+  return { x0, z0, x1, z1, w: Math.round((x1 - x0) / 40), h: Math.round((z1 - z0) / 40) };
+};
+const seaAllMap = (): boolean => Config.world.seaAll.enabled && Config.world.southSea.enabled;
 const ZOOM_SPANS = [600, 1000, 6000, 10600]; // metres across: close (300 m each side of you) / 1000 m (500 m each side) / medium / whole world
 
 /**
@@ -95,6 +102,8 @@ export class Minimap {
   private base: HTMLCanvasElement | null = null;
   /** SOUTH SEA picture (see SOUTH_PICTURE) */
   private south: HTMLCanvasElement | null = null;
+  /** the whole-map backdrop picture (see ALL_PICTURE) */
+  private all: HTMLCanvasElement | null = null;
   private zoom = 0;
   /** Zoom level used for marker sizes: = zoom, or derived from the span while the full map (U) is open. */
   private zl = 0;
@@ -181,9 +190,17 @@ export class Minimap {
       b.width = bw;
       b.height = bh;
       b.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(e.data.rgba.buffer as ArrayBuffer), bw, bh), 0, 0);
-      if (e.data.width) { // the south sea picture (second request): done
+      if (e.data.width) { // a rect picture (2nd / 3rd request)
+        if (e.data.id === 'all') {
+          this.all = b;
+          this.worker.terminate();
+          return;
+        }
         this.south = b;
-        this.worker.terminate();
+        if (seaAllMap()) { // S5-4: the third picture = the whole 20 km x 30 km map as the backdrop (new sea + islands), same worker
+          const seed3 = Config.world.seed;
+          this.worker.postMessage({ seed: seed3, size: BASE_SIZE, half: 0, j300: j300Active(), rect: ALL_PICTURE(Config.world.chunkMargin * Config.world.chunkSize), id: 'all' } satisfies MinimapRequest);
+        } else this.worker.terminate();
         return;
       }
       this.base = b;
@@ -192,7 +209,7 @@ export class Minimap {
         // SOUTH SEA: a second picture of the 20 km x 10 km sea (+ margin ring), painted by the same worker (it keeps the generator)
         const m = Config.world.chunkMargin * Config.world.chunkSize;
         const rc = SOUTH_PICTURE(m);
-        this.worker.postMessage({ seed, size: BASE_SIZE, half: 0, j300: j300Active(), rect: rc } satisfies MinimapRequest);
+        this.worker.postMessage({ seed, size: BASE_SIZE, half: 0, j300: j300Active(), rect: rc, id: 'south' } satisfies MinimapRequest);
       } else this.worker.terminate();
     };
     const half = Config.world.size / 2 + Config.world.chunkMargin * Config.world.chunkSize;
@@ -295,7 +312,7 @@ export class Minimap {
     const k = this.fullSpan / r.width;
     const wx = this.fullCx + ox * k;
     const wz = this.fullCz + oy * k;
-    this.fullSpan = Math.max(300, Math.min(Config.world.southSea.enabled ? 24000 : 12000, this.fullSpan * factor));
+    this.fullSpan = Math.max(300, Math.min(seaAllMap() ? 32000 : Config.world.southSea.enabled ? 24000 : 12000, this.fullSpan * factor));
     const k2 = this.fullSpan / r.width;
     this.fullCx = wx - ox * k2;
     this.fullCz = wz - oy * k2;
@@ -578,6 +595,12 @@ export class Minimap {
     c.fillRect(0, 0, S, S);
 
     if (this.base) {
+      // S5-4: whole-map backdrop (new sea + islands) under the sharper pictures
+      if (this.all) {
+        const ap = ALL_PICTURE(Config.world.chunkMargin * Config.world.chunkSize);
+        c.imageSmoothingEnabled = true;
+        c.drawImage(this.all, X(ap.x0), Z(ap.z0), (ap.x1 - ap.x0) * ppm, (ap.z1 - ap.z0) * ppm);
+      }
       // map picture: world [-half, half] -> base [0, BASE_SIZE]
       const k = BASE_SIZE / (2 * half);
       c.imageSmoothingEnabled = true;
@@ -594,7 +617,14 @@ export class Minimap {
       c.strokeStyle = 'rgba(255,255,255,0.45)';
       c.lineWidth = Math.max(1, this.dpr);
       c.setLineDash([6 * this.dpr, 5 * this.dpr]);
-      if (Config.world.southSea.enabled) {
+      if (seaAllMap()) {
+        // S5-4: the WALL round the whole map: nothing goes outside this rectangle
+        const SA = Config.world.seaAll;
+        c.setLineDash([]);
+        c.strokeStyle = 'rgba(255,120,90,0.85)';
+        c.lineWidth = Math.max(2, 2 * this.dpr);
+        c.strokeRect(X(SA.x0), Z(SA.z0), (SA.x1 - SA.x0) * ppm, (SA.z1 - SA.z0) * ppm);
+      } else if (Config.world.southSea.enabled) {
         // the playable outline = old square + south sea (one polygon)
         const SS = Config.world.southSea;
         c.beginPath();

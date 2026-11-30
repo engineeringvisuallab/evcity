@@ -29,6 +29,25 @@ ok(land[1] > land[2] && land2[1] > land2[2], `island land is not blue (${land.ma
 let nonSea = 0;
 for (let k = 0; k < w * h; k++) if (got!.rgba[k * 4 + 1] > got!.rgba[k * 4 + 2]) nonSea++;
 ok(nonSea > w * h * 0.05 && nonSea < w * h * 0.35, `land + sand share ${(100 * nonSea / (w * h)).toFixed(1)} % of the picture (5..35 %)`);
+
+// S5-4: the whole-map backdrop picture (id 'all', 40 m per pixel, the whole 20 km x 30 km + margin ring)
+{
+  const SA = Config.world.seaAll;
+  const ax0 = SA.x0 - m, ax1 = SA.x1 + m, az0 = SA.z0 - m, az1 = SA.z1 + m;
+  const aw = Math.round((ax1 - ax0) / 40), ah = Math.round((az1 - az0) / 40);
+  const t1 = Date.now();
+  got = null;
+  fake.onmessage!({ data: { seed: Config.world.seed, size: 1024, half: 0, rect: { x0: ax0, z0: az0, x1: ax1, z1: az1, w: aw, h: ah }, id: 'all' } });
+  console.log(`all picture ${aw} x ${ah} px in ${((Date.now() - t1) / 1000).toFixed(1)} s`);
+  const g = got as unknown as { rgba: Uint8ClampedArray; width?: number; height?: number; id?: string } | null;
+  ok(!!g && g.width === aw && g.height === ah && g.rgba.length === aw * ah * 4 && g.id === 'all', 'whole-map picture has the asked size and echoes its id');
+  const pa = (x: number, z: number): number[] => { const i = Math.floor((x - ax0) / 40), j = Math.floor((z - az0) / 40), k = (j * aw + i) * 4; return [g!.rgba[k], g!.rgba[k + 1], g!.rgba[k + 2]]; };
+  const { SEA_ALL_ISLANDS } = await import('../src/terrain/SeaIslands');
+  const c = (id: string): number[] => { const q = SEA_ALL_ISLANDS.find((d) => d.id === id)!.paths[0][1] ?? SEA_ALL_ISLANDS.find((d) => d.id === id)!.paths[0][0]; return pa(q[0], q[1]); };
+  const i14 = c('island14'), i21 = c('island21'), sea = pa(-9000, -2000);
+  ok(i14[1] > i14[2] && i21[1] > i21[2], `Island 14 / 21 are land (green) on the whole-map picture (${i14.map(Math.round)} / ${i21.map(Math.round)})`);
+  ok(sea[2] > sea[1] && sea[2] > sea[0], `new open sea is blue (${sea.map(Math.round)})`);
+}
 writeFileSync(`${outDir}/sea_minimap_south.rgba`, Buffer.from(got!.rgba.buffer, got!.rgba.byteOffset, got!.rgba.byteLength));
 writeFileSync(`${outDir}/sea_minimap_south.json`, JSON.stringify({ w, h }));
 console.log(fails === 0 ? 'ALL PASS' : `${fails} FAIL`);

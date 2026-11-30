@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { OrbitTarget } from '../camera/OrbitCamera';
-import { playableOvershoot } from '../world/WorldGrid';
+import { enforceMapLimit } from '../world/MapLimit';
 import type { Bus } from '../core/EventBus';
 import type { PhysicsWorld } from '../physics/PhysicsWorld';
 import { PhysicsConfig } from '../physics/PhysicsConfig';
@@ -80,7 +80,6 @@ const G = -PhysicsConfig.gravity;
  *  - the terrain collider is the river / lake / sea bed and the shore: the hull runs aground there.
  */
 export class Boat implements OrbitTarget {
-  private boundTmp = { x: 0, z: 0 };
   readonly model = new BoatModel();
   readonly body: RAPIER.RigidBody;
   private wake: BoatWake;
@@ -404,18 +403,8 @@ export class Boat implements OrbitTarget {
       body.setTranslation({ x: t.x, y: this.sc.water + 0.3, z: t.z }, true);
       body.setLinvel({ x: lv.x, y: Math.max(lv.y, 0), z: lv.z }, true);
     }
-    // Invisible wall at the map edge.
-    const wx = t.x + ox;
-    const wz = t.z + oz;
-    const bo = playableOvershoot(wx, wz, 40, this.boundTmp);
-    const bx = bo.x;
-    const bz = bo.z;
-    if (bx !== 0 || bz !== 0) {
-      const cur = body.translation();
-      body.setTranslation({ x: cur.x - bx, y: cur.y, z: cur.z - bz }, true);
-      const l2 = body.linvel();
-      body.setLinvel({ x: bx !== 0 && Math.sign(l2.x) === Math.sign(bx) ? 0 : l2.x, y: l2.y, z: bz !== 0 && Math.sign(l2.z) === Math.sign(bz) ? 0 : l2.z }, true);
-    }
+    // Invisible wall round the whole map.
+    enforceMapLimit(body, ox, oz);
   }
 
   /** After the physics world stepped. */

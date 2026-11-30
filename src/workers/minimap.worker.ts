@@ -18,6 +18,8 @@ export interface MinimapRequest {
    * The generator of the first request is kept, so the second request does not build the road network again.
    */
   rect?: { x0: number; z0: number; x1: number; z1: number; w: number; h: number };
+  /** S5-4: which rect picture this is ('south' / 'all'), echoed back in the result */
+  id?: string;
 }
 export interface MinimapResult {
   rgba: Uint8ClampedArray;
@@ -25,6 +27,7 @@ export interface MinimapResult {
   /** set for the south-sea picture */
   width?: number;
   height?: number;
+  id?: string;
 }
 
 const ctx = self as unknown as Worker;
@@ -78,13 +81,13 @@ function paintRect(gen: TerrainGenerator, rc: NonNullable<MinimapRequest['rect']
 }
 
 ctx.onmessage = (e: MessageEvent<MinimapRequest>) => {
-  const { seed, size, half, j300, rect } = e.data;
+  const { seed, size, half, j300, rect, id } = e.data;
   if (j300 && !Config.roads.junctionJ300.enabled) Config.roads.junctionJ300.enabled = true; // before the generator (road network) is built
   const gen = keptGen ?? new TerrainGenerator(seed);
   keptGen = gen;
   if (rect) {
     const rgba = paintRect(gen, rect);
-    ctx.postMessage({ rgba, size: rect.w, width: rect.w, height: rect.h } satisfies MinimapResult, [rgba.buffer]);
+    ctx.postMessage({ rgba, size: rect.w, width: rect.w, height: rect.h, id } satisfies MinimapResult, [rgba.buffer]);
     return;
   }
   const mpp = (2 * half) / size;

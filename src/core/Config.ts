@@ -23,6 +23,8 @@ export const Config = {
      * `blend` = metres over which the old mountain rim / sea floor slopes down to `flatFloor` (m, S5-1: flat deep sea). S5-2: `seabed` = true -> the floor outside is the real seabed (SeaAll.ts seabedHeight: shelf, bank, ridge, trench, sandbar), false -> the flat floor. enabled = false (or southSea.enabled = false) -> the old world exactly.
      */
     seaAll: { enabled: true as boolean, x0: -10_000, x1: 10_000, z0: -10_000, z1: 20_000, blend: 700, flatFloor: -80, seabed: true as boolean, islands: true as boolean },
+    /** THE WALL (S5-4): nothing goes above this height (m): helicopter, flying car, free camera. The side wall is the whole map (seaAll bounds), see src/world/MapLimit.ts. */
+    maxAltitude: 1500,
   },
 
   terrain: {

@@ -15,6 +15,7 @@ import { FloatingOrigin } from './FloatingOrigin';
 import { LOD_COUNT } from './LOD';
 import { Seed } from './Seed';
 import { playableOvershoot, worldToChunkCoord } from './WorldGrid';
+import { maxAltitude } from './MapLimit';
 
 /** Owns everything that makes up "the world": seed, terrain, floating origin, chunk streaming, terrain physics. */
 export class WorldManager {
@@ -79,6 +80,7 @@ export class WorldManager {
       const surface = Math.max(this.sampleScratch.h, Number.isNaN(this.sampleScratch.water) ? -Infinity : this.sampleScratch.water, Config.terrain.seaLevel);
       const minY = surface + Config.camera.groundClearance;
       if (camera.position.y < minY) camera.position.y = minY;
+      if (camera.position.y > maxAltitude()) camera.position.y = maxAltitude(); // the 1500 m ceiling
       this.origin.toWorld(camera.position, this.playerWorld);
     }
 
