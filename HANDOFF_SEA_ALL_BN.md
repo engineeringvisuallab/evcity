@@ -1,6 +1,6 @@
 # HANDOFF_SEA_ALL_BN.md - POYRA MAP ER CHARDIKE 5 KM SAGOR (20 km x 30 km)
 
-Update: 30 Nov 2026. Ekhon porjonto: Step S5-0 (shudhu poro + plan, KONO CODE BODLANO HOYNI).
+Update: 30 Nov 2026. Ekhon porjonto: S5-0 (plan), S5-1 (bounds + flat sagor), S5-2 (seabed), S5-3 (dwip + dike) DONE. Porer step S5-4.
 
 ## 1. Ki bujhechi
 - Notun total area: x -10000..10000 (20 km), z -10000..20000 (30 km). Notun shob area SAGOR.
@@ -67,7 +67,8 @@ Test plan (S5-1): `npx tsc --noEmit`; `npx tsx scripts/sea-all-test.ts` (enabled
 ## 7. Status
 - S5-0: DONE (shudhu poro + plan). User OK dilo: ager sagor x -5000..5000, pahar-er pa ~700 m dhal, export land-only.
 - S5-1: DONE, niche §8.
-- S5-2: DONE, niche §9. Porer step S5-3 (dwip + dike), user er OK er por.
+- S5-2: DONE, niche §9.
+- S5-3: DONE, niche §10. Porer step S5-4 (HorizonSea, Minimap, boat / fish check), user er OK er por.
 
 ## 8. Step S5-1 (30 Nov) - notun bounds + switch + flat sagor
 Ki bodlalam:
@@ -97,3 +98,28 @@ Pura 20 x 30 km (core er baire) e 100 m grid: gobhirota <5 m 4.4 %, <15 m 13.1 %
 Test (shotti run): tsc PASS. sea-all-test ALL PASS (ager square + ager sagor 7500 point identical, seabed range / bands / no single slope / no cliff, seabed=false flat). Ager test: sea-south-check ALL PASS (39), bigwater-test, river-reconnect-test, north-lake-test ALL OK, road-bridges-check 10 PASS 0 FAIL, island-bridge-ground-check ALL PASS, sea-airport-test ALL OK, ring-road-check ALL CHECKS PASS.
 Jante hobe: Core er shimana e (700 m blend) ager floor theke notun talar e nambe. Ekhon-o game e dekha hoyni (jol er rong depth onujayi, boat shallow e atke jay kina), tai S5-4. Per-vertex noise cost: ~15 noise call, shudhu core er baire chunk e (core e 0 cost); FPS mapa hoyni.
 NOT verified: game e dekha, FPS, phone, `npm run build`.
+
+## 10. Step S5-3 (30 Nov) - notun sagor er dwip (Island 14 .. 25)
+Ki bodlalam:
+- NEW src/terrain/SeaAllIslands.ts: 12 ta notun IslandDef (final coordinate, LAYOUT scale na). Id / naam: Island 14 .. 25 (ager Island 1..13 er por theke, kono real naam na; user er message e "29, 30" chilo, kintu code e ager 13 ta, tai 14 theke dhorlam - bodlate chaile shudhu nameEn / nameBn).
+- EDIT src/terrain/SeaIslands.ts: `prepareIslands(defs, seedShift)` (ager PREPARED hubohu ager moto, seedShift 0), notun `SEA_ALL_ISLANDS`, `nearSeaAllIslands`, `seaAllIslandsHeight`, `seaAllIslandIdsAt` (test helper). Ager `z < 5500` guard + ager 13 dwip er kono line bodlayni.
+- EDIT src/terrain/TerrainGenerator.ts: `applySeaAllIslands` (sampleGround e applySeaAll er PORE). Switch: `Config.world.seaAll.islands` (true), false => S5-2 er sagor.
+- EDIT src/core/Config.ts: `seaAll.islands`.
+- NEW scripts/sea-all-islands-test.ts; EDIT scripts/sea-all-test.ts (shurute islands off, ota shudhu bare seabed er test); NEW docs/sea_all_plan.png (shotti function theke ankha, ager map er jaygay "OLD MAP" likha).
+| Island | Dhoron | Kothay | Land |
+|---|---|---|---|
+| 14 | boro pahari dwip (peak 121 m) | uttor | 9.3 km2 |
+| 15 | barrier island chain, 5 ta bar + inlet + lagoon | uttor-purob | 2.8 km2 |
+| 16 | rock stack (4-5 ta, 42 m) | purob | 0.3 km2 |
+| 17 | shallow reef ring (1.4 m niche) + 3 coral islet | purob | 0.5 km2 |
+| 18 | shamoton dwip + creek | dokkhin-purob | 2.9 km2 |
+| 19 | barrier island chain (5 bar) + lagoon | poshchim | 3.3 km2 |
+| 20 | lomba lens dwip + lake | poshchim | 4.8 km2 |
+| 21 | boro pahari dwip (peak 96 m) | dokkhin | 9.1 km2 |
+| 22 | mangrove dwip + creek + mud flat | dokkhin-poshchim kone | 3.1 km2 |
+| 23 | baluchor spit | dokkhin | 0.9 km2 |
+| 24 | char (sand bank) 5 ta | dokkhin | 0.6 km2 |
+| 25 | chhoto pahari dwip (peak 48 m) | uttor-poshchim | 2.2 km2 |
+Test (shotti run, ei session e): `npx tsc --noEmit` PASS; `npm run build` built; sea-all-islands-test ALL PASS (12 island, naam, core theke min 1050 m = blend e kono island na, 2 ta dwip er cell shared na, map edge theke >= 300 m, ager dwip gulo ager sagor e, ager square + ager south sea + 700 m blend e 13000 random point full sample() islands on / off IDENTICAL, chain 5 / 5 bar, steepest 63 deg, pure function); sea-all-test ALL PASS; sea-south-check ALL PASS; sea-minimap-check ALL PASS; bigwater-test, river-reconnect-test, north-lake-test ALL OK; road-bridges-check 10 PASS 0 FAIL; island-bridge-ground-check ALL PASS; sea-airport-test ALL OK.
+Jante hobe: 63 deg slope shudhu rock stack e. Shob dwip er jonno game e dekha HOYNI (shore rong, gach / ghas, boat shallow e atke jay kina, FPS, phone). Dwip e gach / ghas / bonno jibon / lighthouse ekhon-o nai (alada step lagbe). Minimap e notun dwip nai (S5-4). Notun dwip er upor vegetation: kono vegetation layer notun sagor e bosay ni.
+NOT verified: game e dekha, FPS, phone, minimap.

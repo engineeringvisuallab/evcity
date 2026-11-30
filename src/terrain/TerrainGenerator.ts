@@ -8,7 +8,7 @@ import { RoadNetwork } from '../roads/RoadNetwork';
 import { RailNetwork } from '../rail/RailNetwork';
 import { RailFormation } from '../rail/RailFormation';
 import { islandHeight } from './Island';
-import { nearSeaIslands, seaIslandsHeight, southSeaFloor } from './SeaIslands';
+import { nearSeaAllIslands, nearSeaIslands, seaAllIslandsHeight, seaIslandsHeight, southSeaFloor } from './SeaIslands';
 import { seaAllActive, seaAllTarget, seaAllWeight } from './SeaAll';
 import { AirportSite, SEA_AIRPORT_DEF } from '../airport/AirportSite';
 import { ArmySite } from '../army/ArmySite';
@@ -437,6 +437,7 @@ export class TerrainGenerator {
     this.applyIsland(x, z, out);
     this.applySeaIslands(x, z, out);
     this.applySeaAll(x, z, out);
+    this.applySeaAllIslands(x, z, out);
   }
 
   /**
@@ -450,6 +451,13 @@ export class TerrainGenerator {
     const target = seaAllTarget(this.noise, x, z);
     out.h = w >= 1 ? target : out.h + (target - out.h) * w;
     if (w > 0.25 && out.water !== Config.terrain.seaLevel) { out.water = NaN; out.fx = 0; out.fz = 0; }
+    if (Number.isNaN(out.water) && out.h < 0.6) out.water = Config.terrain.seaLevel;
+  }
+
+  /** SEA ALL ISLANDS (S5-3, SeaAllIslands.ts): islands, barrier chains, rock stacks and reefs in the new sea. They stay outside the old core and its 700 m blend, so the old ground is never touched. */
+  private applySeaAllIslands(x: number, z: number, out: TerrainSample): void {
+    if (!seaAllActive() || !Config.world.seaAll.islands || !nearSeaAllIslands(x, z)) return;
+    out.h = seaAllIslandsHeight(this.noise, x, z, out.h);
     if (Number.isNaN(out.water) && out.h < 0.6) out.water = Config.terrain.seaLevel;
   }
 

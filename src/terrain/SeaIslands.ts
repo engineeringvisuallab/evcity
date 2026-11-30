@@ -1,4 +1,5 @@
 import type { Noise2D } from './Noise';
+import { SEA_ALL_ISLAND_DEFS } from './SeaAllIslands';
 
 /**
  * THE SOUTH SEA ISLANDS (HANDOFF_SEA_SOUTH_BN.md). Pure functions of (x, z) like the rest of the terrain, so chunks, LODs, colliders and workers agree.
@@ -219,7 +220,9 @@ interface Prepared {
   oz: number;
 }
 
-const PREPARED: Prepared[] = SEA_ISLANDS.map((def, i) => {
+function prepareIslands(defs: ReadonlyArray<IslandDef>, seedShift: number): Prepared[] {
+  return defs.map((def, k) => {
+  const i = k + seedShift;
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
   const grow = def.wobble + def.shelf + 60;
   for (const path of def.paths) for (const [x, z, r] of path) {
@@ -238,7 +241,10 @@ const PREPARED: Prepared[] = SEA_ISLANDS.map((def, i) => {
   const bz = (minZ + maxZ) / 2;
   const R = Math.hypot(maxX - minX, maxZ - minZ) / 2;
   return { def, bx, bz, r2: R * R, ox: 37.1 * (i + 1), oz: -21.7 * (i + 3) };
-});
+  });
+}
+
+const PREPARED: Prepared[] = prepareIslands(SEA_ISLANDS, 0);
 
 /** Quick test: could this point be near any island? (used to skip all the work over open sea) */
 export function nearSeaIslands(x: number, z: number): boolean {
@@ -359,4 +365,39 @@ export function southSeaFloor(noise: Noise2D, x: number, z: number, floor: numbe
   const bank = smoothstep(0.3, 0.5, noise.fbm(x * 0.0007 + 50.2, z * 0.0007 - 30.7, 3));
   f += (-14 - f) * bank * 0.9;
   return floor + (f - floor) * w;
+}
+
+/**
+ * SEA ALL ISLANDS (S5-3, SeaAllIslands.ts): the islands of the NEW sea. Same island code as above, no z guard, own noise offsets (index + 100).
+ * Called after the new sea floor is laid (TerrainGenerator.applySeaAllIslands), so they stand on the seabed of S5-2.
+ */
+export const SEA_ALL_ISLANDS: ReadonlyArray<IslandDef> = SEA_ALL_ISLAND_DEFS;
+const PREPARED_ALL: Prepared[] = prepareIslands(SEA_ALL_ISLANDS, 100);
+
+export function nearSeaAllIslands(x: number, z: number): boolean {
+  for (const p of PREPARED_ALL) {
+    const dx = x - p.bx, dz = z - p.bz;
+    if (dx * dx + dz * dz <= p.r2) return true;
+  }
+  return false;
+}
+
+export function seaAllIslandsHeight(noise: Noise2D, x: number, z: number, h: number): number {
+  for (const p of PREPARED_ALL) {
+    const dx = x - p.bx, dz = z - p.bz;
+    if (dx * dx + dz * dz > p.r2) continue;
+    h = evalIsland(noise, p, x, z, h);
+  }
+  return h;
+}
+
+/** Test helper: the ids of the new islands that change the height at (x, z) (over a given sea floor `h`). */
+export function seaAllIslandIdsAt(noise: Noise2D, x: number, z: number, h: number): string[] {
+  const ids: string[] = [];
+  for (const p of PREPARED_ALL) {
+    const dx = x - p.bx, dz = z - p.bz;
+    if (dx * dx + dz * dz > p.r2) continue;
+    if (evalIsland(noise, p, x, z, h) !== h) ids.push(p.def.id);
+  }
+  return ids;
 }

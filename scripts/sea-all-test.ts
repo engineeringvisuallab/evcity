@@ -9,6 +9,7 @@ import type { Noise2D } from '../src/terrain/Noise';
 let fails = 0;
 const ok = (c: boolean, m: string): void => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
 const SA = Config.world.seaAll;
+SA.islands = false; // S5-3 islands are checked in scripts/sea-all-islands-test.ts; this test is about the bare sea floor
 const SS = Config.world.southSea;
 const gen = new TerrainGenerator(Config.world.seed);
 const o = gen.makeSample();
