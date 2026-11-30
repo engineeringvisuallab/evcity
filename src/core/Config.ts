@@ -13,10 +13,10 @@ export const Config = {
     /** Master seed. Same seed -> same world, nothing stored on disk. */
     seed: 20260101,
     /**
-     * SOUTH SEA (2026-11-30, HANDOFF_SEA_SOUTH_BN.md): the world grows 10 km to the south. A full sea of 20 km x 10 km (x -10000..10000, z 5000..15000)
+     * SOUTH SEA (2026-11-30, HANDOFF_SEA_SOUTH_BN.md): the world grows 10 km to the south. A full sea of 10 km x 10 km (x -5000..5000, z 5000..15000), so the whole game is 10 km east-west x 20 km north-south
      * with real-shaped islands (src/terrain/SeaIslands.ts). enabled = false -> exactly the old 10 km x 10 km world (no islands, old bounds).
      */
-    southSea: { enabled: true as boolean, x0: -10_000, x1: 10_000, z0: 5_000, z1: 15_000 },
+    southSea: { enabled: true as boolean, x0: -5_000, x1: 5_000, z0: 5_000, z1: 15_000 },
   },
 
   terrain: {

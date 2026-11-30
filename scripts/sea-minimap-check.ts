@@ -21,7 +21,9 @@ const px = (x: number, z: number): number[] => {
   const i = Math.floor((x - x0) / 12.5), j = Math.floor((z - z0) / 12.5), k = (j * w + i) * 4;
   return [got!.rgba[k], got!.rgba[k + 1], got!.rgba[k + 2]];
 };
-const deep = px(0, 14500), land = px(4100, 7300), land2 = px(-3600, 8200);
+const { SEA_ISLANDS } = await import('../src/terrain/SeaIslands');
+const mid = (id: string): [number, number] => { const pa = SEA_ISLANDS.find((d) => d.id === id)!.paths[0]; const q = pa[Math.floor(pa.length / 2)]; return [q[0], q[1]]; };
+const deep = px(0, 14500), land = px(...mid('island4')), land2 = px(...mid('island2'));
 ok(deep[2] > deep[0] && deep[2] > deep[1] && deep[0] < 40, `open sea is dark blue (${deep.map((v) => Math.round(v))})`);
 ok(land[1] > land[2] && land2[1] > land2[2], `island land is not blue (${land.map((v) => Math.round(v))} / ${land2.map((v) => Math.round(v))})`);
 let nonSea = 0;

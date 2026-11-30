@@ -1,4 +1,6 @@
-# HANDOFF_SEA_SOUTH_BN.md - DOKKHIN SAGOR (20 km x 10 km) ar tar dwip gula
+# HANDOFF_SEA_SOUTH_BN.md - DOKKHIN SAGOR (10 km x 10 km, x -5000..5000) ar tar dwip gula
+
+> CORRECTION (30 Nov, S1b): niche jekhane 20 km x 10 km / x -10000..10000 lekha ache, ota vul chilo. Thik: sagor x -5000..5000, z 5000..15000 (10 x 10 km). Pura game 10 km east-west x 20 km north-south. Dwip gulo SeaIslands.ts LAYOUT diye (scale 0.6) notun jayga e; niche er dwip table e size / position puron (20 km plan).
 
 Update: 30 Nov 2026 (step S1). User order (NAAM DEOA JABE NA, shob dwip er naam "Island 1, 2, 3 ..."): "south side a aro 10 km barano, area hobe 20 km x 10 km, full sea, majhe majhe shabhabik shape er dwip (Island 4, Island 7 ...). Age plan ar terrain."
 

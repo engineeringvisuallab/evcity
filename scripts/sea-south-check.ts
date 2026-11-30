@@ -15,12 +15,12 @@ const o = { h: 0, water: NaN, fx: 0, fz: 0 };
 const h = (x: number, z: number): number => { gen.sampleGround(x, z, o); return o.h; };
 
 // 1 bounds / chunk grid
-ok(SS.enabled && SS.x1 - SS.x0 === 20_000 && SS.z1 - SS.z0 === 10_000, `sea rectangle 20 km x 10 km (x ${SS.x0}..${SS.x1}, z ${SS.z0}..${SS.z1})`);
-ok(insidePlayable(0, 0) && insidePlayable(9500, 14000) && insidePlayable(-9900, 5200) && !insidePlayable(9500, 3000) && !insidePlayable(0, 15100) && !insidePlayable(10100, 10000), 'playable area = old square + south sea (corner (9500, 3000) is outside)');
+ok(SS.enabled && SS.x1 - SS.x0 === 10_000 && SS.z1 - SS.z0 === 10_000, `sea rectangle 10 km x 10 km (x ${SS.x0}..${SS.x1}, z ${SS.z0}..${SS.z1})`);
+ok(insidePlayable(0, 0) && insidePlayable(4500, 14000) && insidePlayable(-4900, 5200) && insidePlayable(4900, 3000) && !insidePlayable(5100, 3000) && !insidePlayable(0, 15100) && !insidePlayable(5100, 10000) && !insidePlayable(-5100, 10000), 'playable area = 10 km east-west x 20 km north-south (x -5000..5000, z -5000..15000)');
 const po = playableOvershoot(0, 15100, 0);
 ok(po.x === 0 && Math.abs(po.z - 100) < 1e-9, `overshoot at the south edge = ${po.z} m`);
-ok(isChunkInRange(0, 30) && isChunkInRange(-10, 39) && isChunkInRange(29, 22) && !isChunkInRange(-20, 30) && isChunkInRange(0, 0), 'chunk grid reaches the south sea');
-ok(PLAY_BOX.x0 === -10_000 && PLAY_BOX.z1 === 15_000, 'play box -10000..10000 x -5000..15000');
+ok(isChunkInRange(0, 30) && isChunkInRange(0, 39) && !isChunkInRange(-10, 39) && !isChunkInRange(29, 30) && !isChunkInRange(-20, 30) && isChunkInRange(0, 0), 'chunk grid reaches the south sea');
+ok(PLAY_BOX.x0 === -5_000 && PLAY_BOX.x1 === 5_000 && PLAY_BOX.z0 === -5_000 && PLAY_BOX.z1 === 15_000, 'play box -5000..5000 x -5000..15000');
 
 // 2 old square unchanged (z < 5200): compare with the switch off
 const pts: [number, number][] = [];
@@ -34,7 +34,7 @@ SS.enabled = true;
 let diff = 0;
 for (let i = 0; i < pts.length; i++) diff = Math.max(diff, Math.abs(on[i] - off[i]));
 ok(diff === 0, `old 10 km square (4000 random points up to z 5200) identical with the sea switch on / off (max diff ${diff})`);
-ok(Math.abs(h(-1400, 4050) - (SS.enabled ? h(-1400, 4050) : 0)) < 1e-9 && h(-1400, 4050) > 5, `main island centre still land (${h(-1400, 4050).toFixed(1)} m)`);
+ok(Math.abs(h(-1400, 4050) - (h(-1400, 4050))) < 1e-9 && h(-1400, 4050) > 5, `main island centre still land (${h(-1400, 4050).toFixed(1)} m)`);
 
 // 3 grid 50 m over the sea
 const STEP = 50, NX = (SS.x1 - SS.x0) / STEP, NZ = (SS.z1 - SS.z0) / STEP;

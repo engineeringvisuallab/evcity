@@ -7,7 +7,7 @@ import type { Noise2D } from './Noise';
  * a crescent, a ring, a blob ...), bent by coast noise. Seen from the spine: `sd` = distance to the shore in metres (< 0 = land).
  *   land   : sand beach -> (kind specific) low flat ground / hills / dunes / cliffs, creeks and lagoons carved in
  *   sea    : a shallow shelf that slopes down to the natural sea floor (shallow, bright water round every island: boats run aground there)
- * Shapes are natural island shapes (long ribbon, hilly ridge, crescent, hook, atoll, scatter ...) fitted into the 20 km x 10 km sea. No real names: the islands are called Island 1, 2, 3 ...
+ * Shapes are natural island shapes (long ribbon, hilly ridge, crescent, hook, atoll, scatter ...) fitted into the 10 km x 10 km sea. No real names: the islands are called Island 1, 2, 3 ...
  */
 export type IslandKind = 'flat' | 'hilly' | 'dune' | 'coral' | 'rock' | 'mangrove';
 type Spine = ReadonlyArray<readonly [number, number, number]>;
@@ -52,7 +52,7 @@ function arc(cx: number, cz: number, R: number, a0: number, a1: number, n: numbe
 }
 const bump = (t: number, lo: number, hi: number): number => lo + (hi - lo) * Math.sin(Math.PI * t);
 
-export const SEA_ISLANDS: ReadonlyArray<IslandDef> = [
+const RAW_ISLANDS: ReadonlyArray<IslandDef> = [
   {
     // Island 1: a long thin north-south island with a lighthouse spot at the north end
     id: 'island1', nameBn: 'দ্বীপ ১', nameEn: 'Island 1', kind: 'flat',
@@ -147,10 +147,59 @@ export const SEA_ISLANDS: ReadonlyArray<IslandDef> = [
   {
     // Island 13: three tiny sand chars (sand banks) in the middle of the sea
     id: 'island13', nameBn: 'দ্বীপ ১৩', nameEn: 'Island 13', kind: 'dune',
-    paths: [[[-900, 7600, 150], [-700, 7900, 100]], [[2200, 10500, 160]], [[-4300, 12600, 120], [-4100, 12850, 90]]],
+    paths: [[[-300, 8750, 120], [-150, 8950, 80]], [[2500, 10450, 130]], [[-2000, 10750, 110], [-1850, 10950, 80]]],
     wobble: 40, peak: 2.6, beachW: 40, beachH: 0.9, coreW: 90, shelf: 360,
   },
 ];
+
+/**
+ * LAYOUT (10 km x 10 km sea, x -5000..5000): the islands were first drawn for a 20 km wide sea. Each one is now scaled by LAYOUT_SCALE
+ * and moved so its bounding-box centre sits at the given (x, z); island 13 (three tiny chars) is already written in final coordinates.
+ */
+const LAYOUT_SCALE = 0.6;
+const LAYOUT: Readonly<Record<string, readonly [number, number]>> = {
+  island1: [-3600, 7050],
+  island4: [-500, 6900],
+  island5: [3150, 7000],
+  island2: [-2700, 9300],
+  island3: [400, 9900],
+  island8: [3000, 9300],
+  island6: [-3400, 11700],
+  island9: [-1000, 12100],
+  island7: [3200, 12000],
+  island11: [1400, 11800],
+  island12: [-3300, 13700],
+  island10: [-100, 14000],
+};
+
+function placeIsland(d: IslandDef): IslandDef {
+  const at = LAYOUT[d.id];
+  if (!at) return d;
+  const s = LAYOUT_SCALE;
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  const grow = (x: number, z: number, r: number): void => {
+    minX = Math.min(minX, x - r); maxX = Math.max(maxX, x + r);
+    minZ = Math.min(minZ, z - r); maxZ = Math.max(maxZ, z + r);
+  };
+  for (const path of d.paths) for (const [x, z, r] of path) grow(x, z, r);
+  for (const [x, z, r] of d.shallows ?? []) grow(x, z, r);
+  const ocx = (minX + maxX) / 2, ocz = (minZ + maxZ) / 2;
+  const X = (x: number): number => Math.round((x - ocx) * s + at[0]);
+  const Z = (z: number): number => Math.round((z - ocz) * s + at[1]);
+  return {
+    ...d,
+    paths: d.paths.map((pa) => pa.map(([x, z, r]) => [X(x), Z(z), Math.round(r * s)] as const)),
+    wobble: d.wobble * s,
+    coreW: d.coreW * s,
+    shelf: d.shelf * s,
+    shallows: d.shallows?.map(([x, z, r, f]) => [X(x), Z(z), Math.round(r * s), f] as const),
+    creeks: d.creeks?.map((l) => l.map(([x, z]) => [X(x), Z(z)] as const)),
+    creekW: d.creekW === undefined ? undefined : Math.max(30, d.creekW * s),
+    lakes: d.lakes?.map(([x, z, r, f]) => [X(x), Z(z), Math.round(r * s), f] as const),
+  };
+}
+
+export const SEA_ISLANDS: ReadonlyArray<IslandDef> = RAW_ISLANDS.map(placeIsland);
 
 /** Where the shore sits in height (m above sea): the ground is a little above the water here, so the shoreline is where the ground falls under 0.6 m. */
 const SHORE = 0.9;
