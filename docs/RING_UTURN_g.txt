@@ -1,0 +1,27 @@
+RING U-TURN STEP S9: SIGN + MEDIAN CLEARING CHECK (headless, no three.js)
+
+0. WATER (first): sc.water > sc.h at every sign post
+  PASS  no sign post on wet natural ground                                           0 of 18
+
+1. SIGNS
+  PASS  18 boards = 3 sites x 2 approaches x 3 kinds                                 18
+  PASS  no NaN in positions / yaw                                                    
+  PASS  every board is on its own carriageway side (A left of s, B right) and yaw = face vector 0 bad
+  PASS  every post axis is 0.5 .. 2.5 m outside the pavement edge (22.1 m)           1.20 .. 1.20 m
+  PASS  every face looks AGAINST the traffic that approaches it (dot with travel direction < -0.98) -1.000 .. -1.000
+  PASS  distance from the turning centre = 1000 / 500 / lane-zone start              1000, 500, 244 m (first site, carriageway A)
+  PASS  the lane board stands at the start of the lane-use change zone               243.7 m
+  INFO  post ground vs ring centreline y (rough, same index spacing assumed)                     max 1.8 m (embankment / cut: posts may stand on a slope)
+  PASS  text km1                                                                     ইউ-টার্ন / U-TURN / ১ কিমি / 1 km
+  PASS  text m500                                                                    ইউ-টার্ন / U-TURN / ৫০০ মিটার / 500 m
+  PASS  text lane                                                                    ইউ-টার্ন / U-TURN / শুধু ডান লেন / RIGHT LANE ONLY
+
+2. MEDIAN PLANTING CLEARING (ringUTurnMedianBlocked)
+  PASS  switch OFF: nothing is blocked (the ring keeps its old planting)             false
+  PASS  switch ON: the unit middle and both ends of the sight zone are blocked       zone +-90.4 m
+  PASS  switch ON: 0.5 m beyond the zone is free                                     
+  PASS  switch ON: other roads are never blocked                                     
+
+NOT RUN: three.js layer (canvas texture, instancing), game look, sign collision (posts have none), overlap of the posts with the Hatikamrul / J1 structures, real Roadside.ts planting run (needs three), npm run build.
+
+ALL PASS (this script only; the layer / Roadside edits: tsc and npm run build NOT RUN)
