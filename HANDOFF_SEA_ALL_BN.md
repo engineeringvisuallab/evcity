@@ -138,3 +138,6 @@ Jante hobe: deyal invisible (dekha jay na; minimap e laal rekha). Gari / heli / 
 
 ## 12. Step S6-1 (30 Nov) - island upgrade
 Details: CHANGES_ISLANDS_S6_1_BN.md. Island 14..29 (16 ta), notun kind `'cliff'` (SeaIslands.ts), 3 city island (18, 20, 26), 4 rock mountain (17, 27, 28, 29), reef ring (Island 17) BAD. Porer step: cliff rong (limestone tint), city island er upor vegetation / land use, pore bridge.
+
+## 13. Step S6-2 (30 Nov) - limestone cliff rong + island animal
+Details: CHANGES_ISLANDS_S6_2_BN.md. TerrainMaterial.ts e limestone, Species.ts e 'island' habitat + ISLAND_KIND_HABITAT, AnimalManager.ts e island support, SeaIslands.ts e seaIslandDefAt. NOT verified game e (GLSL + AnimalManager three.js ei session e chole ni). Porer step: city island e gach / ghas, pakhi, pore bridge.

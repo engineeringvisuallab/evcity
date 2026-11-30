@@ -415,3 +415,26 @@ export function seaAllIslandIdsAt(noise: Noise2D, x: number, z: number, h: numbe
   }
   return ids;
 }
+
+/**
+ * Which island's bounding circle (island + shelf) holds this point? null = open sea. Used by the wildlife (src/animals): the circle only says "an island is near",
+ * the animals still check the real ground (dry, gentle) themselves. If two circles overlap the island whose centre is nearer wins. Old Island 1..13 + new Island 14 ... 29.
+ */
+export function seaIslandDefAt(x: number, z: number): IslandDef | null {
+  let best: IslandDef | null = null;
+  let bd = Infinity;
+  const test = (p: Prepared): void => {
+    const dx = x - p.bx, dz = z - p.bz;
+    if (dx * dx + dz * dz > p.r2) return;
+    // the nearest SHORE wins (not the nearest centre: a long island's centre can be far from its own coast)
+    let sd = Infinity;
+    for (const path of p.def.paths) {
+      if (path.length === 1) sd = Math.min(sd, Math.hypot(x - path[0][0], z - path[0][1]) - path[0][2]);
+      else for (let i = 0; i < path.length - 1; i++) sd = Math.min(sd, capsule(x, z, path[i], path[i + 1]));
+    }
+    if (sd < bd) { bd = sd; best = p.def; }
+  };
+  if (z >= 5500) for (const p of PREPARED) test(p);
+  for (const p of PREPARED_ALL) test(p);
+  return best;
+}

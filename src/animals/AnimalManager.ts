@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { TerrainGenerator } from '../terrain';
 import type { TerrainSample } from '../terrain/Lakes';
 import { BUILT_UP_KINDS, getWorldZoneAt } from '../city/WorldZones';
+import { seaIslandDefAt } from '../terrain/SeaIslands';
 import { BUILDING_PLACEMENTS, placementContains } from '../buildings/Placements';
 import { CityPlan } from '../city/CityPlan';
 import { Config } from '../core/Config';
@@ -13,7 +14,7 @@ import { Q } from '../core/Quality';
 import { buildAnimal, variantCount, type Rig } from './AnimalModel';
 import { PAT, attachPattern, buildReefFishGeometry, buildReefFishMaterial } from '../water/ReefFish';
 import { sm } from './AnimalRig';
-import { HABITAT, HABITATS_OF, JUNGLE_HABITAT, PREDATOR_ZONES, SPECIES, type HabitatKey, type Species, type SpeciesDef } from './Species';
+import { HABITAT, HABITATS_OF, JUNGLE_HABITAT, PREDATOR_ZONES, SPECIES, type HabitatKey, type Species, type SpeciesDef, islandTable } from './Species';
 
 /**
  * Wildlife of the whole world. Every species lives where it REALLY belongs, judged by what the player sees (habitatAt), not by the abstract zone map:
@@ -186,7 +187,12 @@ export class AnimalManager {
   private habitatAt(x: number, z: number, loose: boolean, wet = false, allowed?: ReadonlySet<HabitatKey>): HabitatKey | null {
     const ok = (k: HabitatKey): boolean => !allowed || allowed.has(k); // several habitats can overlap: report the one this species lives in
     const kind = getWorldZoneAt(x, z).kind;
-    if (kind === 'sea') return null;
+    if (kind === 'sea') {
+      // ISLAND (S6-2): dry ground of a sea island is the 'island' habitat; the rest of the sea has nobody
+      if (!ok('island') || !seaIslandDefAt(x, z)) return null;
+      this.terrain.sample(x, z, this.s3);
+      return this.s3.h >= 1.5 ? 'island' : null;
+    }
     if (kind === 'park') return Math.hypot(x - SAFARI.x, z - SAFARI.z) < SAFARI.r ? 'safari' : 'park';
     if (BUILT_UP_KINDS.has(kind) && kind !== 'village') return null;
     const s = this.s3;
@@ -229,9 +235,10 @@ export class AnimalManager {
    * Farm and village animals stay near their home; every species stays inside a habitat of its own kind (a zebra never leaves the safari park).
    */
   private okCell(def: SpeciesDef, x: number, z: number, spawn: boolean, a?: Animal): boolean {
-    if (Math.abs(x) > WORLD_LIMIT || Math.abs(z) > WORLD_LIMIT) return false;
+    const isl = seaIslandDefAt(x, z); // sea islands (S6-2) lie outside the old 4.7 km square and their zone is 'sea': they are the only sea ground an animal may use
+    if (!isl && (Math.abs(x) > WORLD_LIMIT || Math.abs(z) > WORLD_LIMIT)) return false;
     const kind = getWorldZoneAt(x, z).kind;
-    if (kind === 'sea') return false;
+    if (kind === 'sea' && !isl) return false;
     if (BUILT_UP_KINDS.has(kind) && !(kind === 'village' && (HABITAT.village?.[def.id] || def.id === 'fox'))) return false;
     if (this.blocked(x, z)) return false;
     const s = this.s;
@@ -245,6 +252,15 @@ export class AnimalManager {
     if (a && (def.role === 'domestic' || def.role === 'bird') && Math.hypot(x - a.homeX, z - a.homeZ) > def.roam * 1.7) return false;
     const wet = def.needsWater === true || def.id === 'buffalo';
     const hk = this.habitatAt(x, z, !spawn, wet, HABITATS_OF[def.id]);
+    if (hk === 'island' && isl) {
+      // never on a sheer rock wall: the ground 4 m on must be gentle (< about 35 deg)
+      const h0 = s.h;
+      this.terrain.sample(x + 4, z, this.s4); const dxh = Math.abs(this.s4.h - h0);
+      this.terrain.sample(x, z + 4, this.s4); const dzh = Math.abs(this.s4.h - h0);
+      if (Math.max(dxh, dzh) > 2.8) return false;
+      // an animal of an island lives on the species table of ITS kind (goats on the rock mountain, deer on the meadow ...)
+      if (spawn && def.role !== 'predator' && !(islandTable(isl.kind)[def.id] ?? 0)) return false; // (a hunter may live beside its prey: PREDATOR_ZONES)
+    }
     return hk !== null && HABITATS_OF[def.id].has(hk);
   }
 
@@ -359,7 +375,7 @@ export class AnimalManager {
       const options: { sp: Species; w: number; wx: number; wz: number; key: HabitatKey }[] = [];
       let total = 0;
       for (const key of keys) {
-        const table = key === 'forest' && this.trees.denseAt(cx, cz) >= 0.45 ? JUNGLE_HABITAT : HABITAT[key]; // dense jungle: richer wild table
+        const table = key === 'island' ? islandTable(seaIslandDefAt(cx, cz)?.kind) : key === 'forest' && this.trees.denseAt(cx, cz) >= 0.45 ? JUNGLE_HABITAT : HABITAT[key]; // dense jungle: richer wild table; island: the table of this kind of island
         if (!table) continue;
         for (const k of Object.keys(table) as Species[]) {
           const def = SPECIES[k], w = table[k] ?? 0;

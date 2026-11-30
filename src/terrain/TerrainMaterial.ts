@@ -157,6 +157,22 @@ const FRAG_COLOR = /* glsl */ `
   col = mix(col, soil, slopeSoil);
   float rockAmt = smoothstep(0.10, 0.26, slope + (nTri - 0.5) * 0.10);
   rockAmt = max(rockAmt, smoothstep(250.0, 420.0, h + (nLow - 0.5) * 120.0) * 0.7);
+  // LIMESTONE SEA CLIFFS (S6-2, rock mountain islands outside the old square + old south sea): a sheer wall (steeper than about 55 deg) is cream-white rock with
+  // vertical orange / rust streaks and dark stains, darker and wet at the waterline (like the real limestone cliffs). The old ground keeps its look (outside = 0 there).
+  {
+    float outsideOld = max(smoothstep(5600.0, 6000.0, abs(ap.x)), max(smoothstep(5600.0, 6000.0, -ap.y), smoothstep(15600.0, 16000.0, ap.y)));
+    float sheer = smoothstep(0.55, 0.78, slope) * outsideOld;
+    if (sheer > 0.001) {
+      float st  = evcNoise(vec2(ap.x * 0.31 + ap.y * 0.27, h * 0.012)) * 0.6 + evcNoise(vec2(ap.x * 0.9 + ap.y * 0.8, h * 0.03)) * 0.4;
+      float st2 = evcNoise(vec2(ap.x * 0.13 - ap.y * 0.17 + 4.0, h * 0.006));
+      vec3 lime = mix(vec3(0.86, 0.80, 0.70), vec3(0.93, 0.90, 0.83), nHi);
+      lime = mix(lime, vec3(0.80, 0.46, 0.22), smoothstep(0.50, 0.78, st) * 0.85);
+      lime = mix(lime, vec3(0.62, 0.34, 0.17), smoothstep(0.70, 0.90, st2) * 0.5);
+      lime = mix(lime, vec3(0.36, 0.33, 0.30), smoothstep(0.62, 0.85, evcNoise(vec2(ap.x * 0.6 - ap.y * 0.5, h * 0.05))) * 0.45);
+      lime *= mix(0.55, 1.0, smoothstep(0.0, 8.0, h));
+      rock = mix(rock, lime, sheer);
+    }
+  }
   col = mix(col, rock, rockAmt);
 
   float snowAmtPre = smoothstep(340.0, 400.0, h + (nLow - 0.5) * 60.0) * (1.0 - smoothstep(0.30, 0.55, slope));

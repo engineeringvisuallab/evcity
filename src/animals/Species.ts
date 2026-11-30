@@ -55,6 +55,8 @@ export interface SpeciesDef {
   idle: number;
 }
 
+import type { IslandKind } from '../terrain/SeaIslands';
+
 const D = (d: SpeciesDef): SpeciesDef => d;
 
 export const SPECIES: Record<Species, SpeciesDef> = {
@@ -97,8 +99,33 @@ export const ALL_SPECIES = Object.keys(SPECIES) as Species[];
  *  wetland  - the edge of a real river / lake / pond
  *  park     - the green park zones of the city
  *  safari   - the safari park (L key): only the park cells inside its circle; African animals never leave it
+ *  island   - dry ground of a sea island (Island 1 ... 29): the animals depend on the kind of island (ISLAND_KIND_HABITAT)
  */
-export type HabitatKey = 'farm' | 'village' | 'forest' | 'mountain' | 'wetland' | 'park' | 'safari';
+export type HabitatKey = 'farm' | 'village' | 'forest' | 'mountain' | 'wetland' | 'park' | 'safari' | 'island';
+
+/**
+ * ISLAND WILDLIFE (S6-2): who lives on which kind of island (weights like HABITAT). A flat island is meadow (the future city islands), a hilly island has forest animals,
+ * a rock mountain (kind 'cliff') only wild goats and a few deer on the top, rock stacks a few goats, dunes / coral / mangrove small light herds.
+ */
+export const ISLAND_KIND_HABITAT: Readonly<Record<IslandKind, Partial<Record<Species, number>>>> = {
+  flat: { deer: 3, rabbit: 3, goat: 2, sheep: 2, cow: 2, buffalo: 1, horse: 1, peacock: 1.5, boar: 1 },
+  hilly: { deer: 4, boar: 3, goat: 3, rabbit: 2, peacock: 2, bear: 0.8, elephant: 0.8, sheep: 0.5 },
+  cliff: { goat: 6, sheep: 1, deer: 0.6, rabbit: 0.5 },
+  rock: { goat: 3 },
+  dune: { rabbit: 2.5, goat: 1.5, sheep: 1, deer: 0.5 },
+  coral: { rabbit: 1.5, goat: 1 },
+  mangrove: { boar: 2, deer: 1.5, rabbit: 1 },
+};
+
+/** The animal table for an island of this kind (null = no island: empty). */
+export const islandTable = (kind: IslandKind | undefined): Partial<Record<Species, number>> => (kind ? ISLAND_KIND_HABITAT[kind] : {});
+
+/** Every species any island kind has, with its biggest weight (the HABITAT.island entry: it decides which species may stand on island ground at all). */
+const ISLAND_ALL: Partial<Record<Species, number>> = (() => {
+  const out: Partial<Record<Species, number>> = {};
+  for (const k of Object.keys(ISLAND_KIND_HABITAT) as IslandKind[]) for (const sp of Object.keys(ISLAND_KIND_HABITAT[k]) as Species[]) out[sp] = Math.max(out[sp] ?? 0, ISLAND_KIND_HABITAT[k][sp] ?? 0);
+  return out;
+})();
 
 /** Relative weights per habitat: a bigger number = commoner there. Built-up land (city, industry, airport, port) has no wildlife at all. */
 export const HABITAT: Partial<Record<HabitatKey, Partial<Record<Species, number>>>> = {
@@ -109,6 +136,7 @@ export const HABITAT: Partial<Record<HabitatKey, Partial<Record<Species, number>
   wetland: { buffalo: 2, crocodile: 2.5, hippo: 1.2, duck: 3.5 },
   park: { deer: 3, rabbit: 2, duck: 3, peacock: 1.5, horse: 0.6, dog: 0.6, cat: 0.6 },
   safari: { zebra: 4, giraffe: 2.5, elephant: 1.6, rhino: 1.4, hippo: 1.2, deer: 1.2, boar: 0.6 },
+  island: ISLAND_ALL,
 };
 
 /**
@@ -121,9 +149,9 @@ export const JUNGLE_HABITAT: Partial<Record<Species, number>> = { deer: 4, boar:
 export const PREDATOR_ZONES: Partial<Record<Species, readonly HabitatKey[]>> = {
   tiger: ['forest', 'mountain', 'wetland'],
   lion: ['safari'],
-  leopard: ['forest', 'mountain', 'safari'],
+  leopard: ['forest', 'mountain', 'safari', 'island'],
   wolf: ['mountain', 'forest'],
-  fox: ['farm', 'forest', 'village', 'park'],
+  fox: ['farm', 'forest', 'village', 'park', 'island'],
 };
 
 /** Every habitat a species may stand in (a walking animal that reaches the edge of these turns back). */
