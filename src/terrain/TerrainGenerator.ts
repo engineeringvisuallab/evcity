@@ -9,6 +9,7 @@ import { RailNetwork } from '../rail/RailNetwork';
 import { RailFormation } from '../rail/RailFormation';
 import { islandHeight } from './Island';
 import { nearSeaIslands, seaIslandsHeight, southSeaFloor } from './SeaIslands';
+import { seaAllActive, seaAllWeight } from './SeaAll';
 import { AirportSite, SEA_AIRPORT_DEF } from '../airport/AirportSite';
 import { ArmySite } from '../army/ArmySite';
 import { AgroSite } from '../agro/AgroSite';
@@ -435,6 +436,21 @@ export class TerrainGenerator {
     this.sampleNatural(x, z, out);
     this.applyIsland(x, z, out);
     this.applySeaIslands(x, z, out);
+    this.applySeaAll(x, z, out);
+  }
+
+  /**
+   * SEA ALL (Config.world.seaAll, S5-1): 5 km of new sea round the map. Only OUTSIDE the old square + the south sea (weight 0 inside, so the old ground is bit-for-bit the same).
+   * The old ground (mountain rim, old sea floor) slopes down to the flat sea floor. A river that happens to run outside the square is dried where the ground is already mostly sea.
+   */
+  private applySeaAll(x: number, z: number, out: TerrainSample): void {
+    if (!seaAllActive()) return;
+    const w = seaAllWeight(x, z);
+    if (w <= 0) return;
+    const SA = Config.world.seaAll;
+    out.h = w >= 1 ? SA.flatFloor : out.h + (SA.flatFloor - out.h) * w;
+    if (w > 0.25 && out.water !== Config.terrain.seaLevel) { out.water = NaN; out.fx = 0; out.fz = 0; }
+    if (Number.isNaN(out.water) && out.h < 0.6) out.water = Config.terrain.seaLevel;
   }
 
   /** SOUTH SEA (Config.world.southSea): the real-shaped islands of the 20 km x 10 km sea (SeaIslands.ts). Far from every island nothing happens. */

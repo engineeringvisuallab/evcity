@@ -9,6 +9,7 @@ import { insidePlayable, isChunkInRange, playableOvershoot, PLAY_BOX } from '../
 const outDir = process.argv[2] ?? '/tmp';
 let fails = 0;
 const ok = (c: boolean, m: string): void => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
+Config.world.seaAll.enabled = false; // this check is about the 10 km x 10 km south sea alone (the 20 x 30 km SEA ALL map has its own test: sea-all-test.ts)
 const SS = Config.world.southSea;
 const gen = new TerrainGenerator(Config.world.seed);
 const o = { h: 0, water: NaN, fx: 0, fz: 0 };

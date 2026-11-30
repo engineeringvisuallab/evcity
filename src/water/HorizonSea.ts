@@ -15,7 +15,15 @@ export class HorizonSea {
     const far = 40_000;
     const SS = Config.world.southSea;
     // the hole = the old square (+ margin rings) and, with the south sea, the 20 km x 10 km chunk rectangle below it (+ margin rings)
-    const quads: [number, number, number, number][] = SS.enabled
+    const SA = Config.world.seaAll;
+    const quads: [number, number, number, number][] = SA.enabled && SS.enabled
+      ? [ // SEA ALL (S5-1): the hole = the one big chunk rectangle (+ margin rings)
+        [-far, -far, far, SA.z0 - ring], // north
+        [-far, SA.z1 + ring, far, far], // south
+        [-far, SA.z0 - ring, SA.x0 - ring, SA.z1 + ring], // west
+        [SA.x1 + ring, SA.z0 - ring, far, SA.z1 + ring], // east
+      ]
+      : SS.enabled
       ? [
         [-far, -far, far, -hole], // north
         [-far, -hole, -hole, SS.z0], // west, beside the old square

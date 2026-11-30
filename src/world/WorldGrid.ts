@@ -34,6 +34,12 @@ export function chunkOriginZ(cz: number): number {
 
 /** Chunks inside the playable area plus the margin rings. */
 export function isChunkInRange(cx: number, cz: number): boolean {
+  // SEA ALL (S5-1): one big rectangle (+ the margin rings) = the old square, the south sea and the new sea round them
+  const SA = Config.world.seaAll;
+  if (SA.enabled && Config.world.southSea.enabled) {
+    return cx >= Math.floor((SA.x0 + HALF) / S) - M && cx < Math.ceil((SA.x1 + HALF) / S) + M
+      && cz >= Math.floor((SA.z0 + HALF) / S) - M && cz < Math.ceil((SA.z1 + HALF) / S) + M;
+  }
   if (cx >= -M && cz >= -M && cx < CHUNKS_PER_SIDE + M && cz < CHUNKS_PER_SIDE + M) return true;
   // SOUTH SEA: the 20 km x 10 km sea below the old square (+ the margin rings)
   const SS = Config.world.southSea;
@@ -48,6 +54,8 @@ export function isChunkInRange(cx: number, cz: number): boolean {
  * `margin` shrinks both (m).
  */
 function playRects(margin: number): [number, number, number, number][] {
+  const SA = Config.world.seaAll;
+  if (SA.enabled && Config.world.southSea.enabled) return [[SA.x0 + margin, SA.x1 - margin, SA.z0 + margin, SA.z1 - margin]];
   const r: [number, number, number, number][] = [[-HALF + margin, HALF - margin, -HALF + margin, HALF - margin]];
   const SS = Config.world.southSea;
   if (SS.enabled) r.push([SS.x0 + margin, SS.x1 - margin, SS.z0 - 2 * margin, SS.z1 - margin]);
@@ -75,11 +83,12 @@ export function playableOvershoot(x: number, z: number, margin = 0, out: { x: nu
 }
 
 /** Bounding box of the playable area. */
+const seaAllOn = (): boolean => Config.world.seaAll.enabled && Config.world.southSea.enabled;
 export const PLAY_BOX = {
-  x0: Config.world.southSea.enabled ? Math.min(-HALF, Config.world.southSea.x0) : -HALF,
-  x1: Config.world.southSea.enabled ? Math.max(HALF, Config.world.southSea.x1) : HALF,
-  z0: -HALF,
-  z1: Config.world.southSea.enabled ? Math.max(HALF, Config.world.southSea.z1) : HALF,
+  get x0(): number { return seaAllOn() ? Config.world.seaAll.x0 : Config.world.southSea.enabled ? Math.min(-HALF, Config.world.southSea.x0) : -HALF; },
+  get x1(): number { return seaAllOn() ? Config.world.seaAll.x1 : Config.world.southSea.enabled ? Math.max(HALF, Config.world.southSea.x1) : HALF; },
+  get z0(): number { return seaAllOn() ? Config.world.seaAll.z0 : -HALF; },
+  get z1(): number { return seaAllOn() ? Config.world.seaAll.z1 : Config.world.southSea.enabled ? Math.max(HALF, Config.world.southSea.z1) : HALF; },
 };
 
 /** Horizontal distance from a point to the nearest edge of a chunk (0 if inside). */

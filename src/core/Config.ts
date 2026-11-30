@@ -17,6 +17,12 @@ export const Config = {
      * with real-shaped islands (src/terrain/SeaIslands.ts). enabled = false -> exactly the old 10 km x 10 km world (no islands, old bounds).
      */
     southSea: { enabled: true as boolean, x0: -5_000, x1: 5_000, z0: 5_000, z1: 15_000 },
+    /**
+     * SEA ALL (2026-11-30, HANDOFF_SEA_ALL_BN.md, step S5-1): 5 km of NEW SEA on every side of the map: the whole game = x x0..x1, z z0..z1 (20 km x 30 km).
+     * The old land square (x, z -5000..5000), the rivers, roads and the south sea (southSea above) stay exactly as they were: the new layer (src/terrain/SeaAll.ts) only changes the ground OUTSIDE them.
+     * `blend` = metres over which the old mountain rim / sea floor slopes down to `flatFloor` (m, S5-1: flat deep sea; S5-2 adds the real seabed). enabled = false (or southSea.enabled = false) -> the old world exactly.
+     */
+    seaAll: { enabled: true as boolean, x0: -10_000, x1: 10_000, z0: -10_000, z1: 20_000, blend: 700, flatFloor: -80 },
   },
 
   terrain: {

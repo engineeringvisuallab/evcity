@@ -1,0 +1,87 @@
+# HANDOFF_SEA_ALL_BN.md - POYRA MAP ER CHARDIKE 5 KM SAGOR (20 km x 30 km)
+
+Update: 30 Nov 2026. Ekhon porjonto: Step S5-0 (shudhu poro + plan, KONO CODE BODLANO HOYNI).
+
+## 1. Ki bujhechi
+- Notun total area: x -10000..10000 (20 km), z -10000..20000 (30 km). Notun shob area SAGOR.
+- Ager world (x -5000..5000, z -5000..5000) + nodi, road, building, pad, lake, rail JEMON CHILO TEMON. Rule: random 4000 point e full `sample()` ager moto (ek cm-o na).
+- Ager dokkhin sagor + tar island (Island 1..13) o pura pore NAO (ager moto, kono change na).
+- Notun island naam "Island 29, 30 ..." (age 4..28 ache ... NOTE: SeaIslands.ts e ekhon Island 1..13; "4..28" ta user er hishab, S5-3 e id table dekhe thik korbo).
+- Nodi (HANDOFF_RIVER.md), port, offshore, airport sea, bridge, road: chhuye na.
+
+## 2. DHORA PORECHE - ager sagor er size ULTA lekha chilo
+- Tomar message e: ager sagor x -10000..10000. Code + HANDOFF_SEA_SOUTH_BN.md correction e: x -5000..5000, z 5000..15000 (`Config.ts:19`).
+- Mane ekhon pura game = 10 km (E-W) x 20 km (N-S) (z -5000..15000), 800 chunk.
+- Tomar final target (20 x 30 km) same thake, shudhu "notun" ongsho beshi: 600 km2 - 200 km2 = 400 km2 notun sagor. West / east e z 5000..15000 er 5 km kore ar uttor / dokkhin er patti pura notun.
+
+## 3. Hard-coded 10 km / 5000 er list (file : line)
+A. Config
+- src/core/Config.ts:8 `world.size = 10_000` (SATARKA: ota "land square" er size, ota BODLALE nodi + zone + rail + tree + port shob bodlay jabe. Ota 10_000 ey thakbe).
+- Config.ts:19 `southSea {x0 -5000, x1 5000, z0 5000, z1 15000}`
+- Config.ts:962 camera `far: 16_000`; lod `distances [380,900,1900,3600]` (Config.ts:850) = load radius 3.6 km (eta ei jonno chunk SONKHYA khelar somoy baray na)
+B. World grid / chunk
+- src/world/WorldGrid.ts:12-18 (CHUNKS_PER_SIDE, WORLD_HALF), :40-47 isChunkInRange (old square + southSea rect), :54-60 playRects, :80-85 PLAY_BOX
+- src/world/ChunkManager.ts:126 isChunkInRange; WorldManager.ts:73 playableOvershoot (camera clamp)
+- src/export/RealModel.ts:11,173-176 CHUNKS_PER_SIDE clamp (export, shudhu old square)
+C. Terrain
+- src/terrain/TerrainGenerator.ts:498 `half = world.size/2`; :536-538 MOUNTAIN RIM (dekho §4, boro risk); :550 `z > 5200` southSeaFloor; :442 `z < 5500` applySeaIslands
+- src/terrain/SeaIslands.ts:245, :342 `z < 5500`; :356 smoothstep(5200, 6200, z)
+- src/terrain/RiverNetwork.ts:105-106 `GMIN -6700, GN 13400/160`; :112 extent = (size/2 + margin*chunk + 240)*2 (= 12480 m); :180 `limit = size/2 + 400`
+- src/terrain/BigWater.ts:56-57 `GRID = 10_400/CELL, GMIN -5200`
+D. Water
+- src/water/HorizonSea.ts:14-16 `hole = size/2 + ring`, SS rect quads, `far = 40_000` (HorizonSea er hole notun rectangle e bodlate hobe)
+- src/water/SeabedDecor.ts:503, 635-636 key `(gx+5000)*20000+(gz+5000)`, CELL = 5 m (gx +-4000 porjonto, notun 30 km e o thik, bodlate lagbe na)
+E. Minimap / full map
+- src/ui/Minimap.ts:81-82 (SOUTH_PICTURE), :190-198, :285-286 (PLAY_BOX clamp), :298 `fullSpan max 24000`, :569, :589-609 (base + south picture, 2 ta picture). Notun: 3rd / bigger picture lagbe.
+- src/workers/minimap.worker.ts (rect painting, kono 10 km nai, request theke ashe)
+F. Export (shudhu land square, ami bodlabo na jodi na bolo)
+- src/export/RasterExport.ts:41,122,215,254-261; GisWriter.ts:35,39,236; GisExport.ts:17-18; ExportPanel.ts:251,391,395; RealExport.ts:11 (radius >= 5000 = whole map)
+G. Player / vehicle limits (WorldGrid theke ashe, tai WorldGrid bodlale thik hobe)
+- src/characters/Player.ts:336-337; src/boats/Boat.ts:410; src/aircraft/Helicopter.ts:456; src/core/Engine.ts:112,1748-1749 (0-key goto)
+H. World-size (land square) uporer, S5 e bodlabe NA, shob thik thakbe
+- src/city/WorldZones.ts:367-368; WorldRegions.ts:27-28; rail/RailNetwork.ts:125-126; vegetation/TreePlacement.ts:820, GrassManager.ts:20, GrassPlacement.ts:22,133; port/PortLayout.ts:129, PortPlan.ts:19; power/PowerWorldAdapter.ts:13,46 (half = 5000)
+- Eta shob `Config.world.size` (10000) dhore, ota na bodlale sob ager moto.
+
+## 4. BORO RISK (S5-0 e dhora porlo)
+Rim: `TerrainGenerator.baseHeightAt` (line 536-538) uttor / purob / poshchim e MOUNTAIN RIM boshay (square er baire e <= ~460 m pahar). Notun ground er chare 5 km e sagor korte hole eta direct bodlale:
+1. ager square er edge er ground bodlay jabe (ek cm-o na rule bhenge jabe),
+2. RiverNetwork (extent +-6240 m) baseHeightAt dhore nodi route kore, rim sorale nodi bodlay jete pare.
+Plan: baseHeightAt EKDOM bodlabo na. Notun `SeaAll` layer sampleGround e applySeaIslands er por boshbe (weight 0 jekhane ager square + ager southSea rect; baire smooth). Rim er shesh mathay pahar ~700-800 m e dhal hoye sagor e nambe (square edge e pahar achhe, seta bodlano jabe na, tai "pahar-er pa" dhal hoy, cliff na). Seabed: ager southSeaFloor er shathe continuous (border e 600-800 m blend).
+
+## 5. Size niye mot
+- 20 x 30 km thik ache. Chunk 40 x 60 = 2400 (+ margin) kintu game e load radius 3.6 km, tai ek shomoy e prai ager soman chunk (~200 near). Chunk map string key (`"cx,cz"`) tai index e limit nai (cx -10..29, cz -10..49 chole; S5-1 e test kora).
+- Cost jeta baray: minimap picture memory, HorizonSea hole, seabed noise cost (worker e, per vertex), MarineLife / BigMarine density (nijer radius e kaj kore kina S5-4 e check).
+- Alada size dorkar mone hoy na.
+
+## 6. Plan (user er OK er por ek ek kore)
+| Step | Kaj | File | Risk |
+|---|---|---|---|
+| S5-1 | `Config.world.seaAll {enabled, x0 -10000, x1 10000, z0 -10000, z1 20000, blend 700}`; WorldGrid (isChunkInRange, playRects, PLAY_BOX) + HorizonSea hole + Engine goto ai config theke; notun `src/terrain/SeaAll.ts` (flat -80 m + coast blend); enabled=false => ager world hubohu | Config.ts, WorldGrid.ts, HorizonSea.ts, TerrainGenerator.ts, SeaAll.ts (new), scripts/sea-all-test.ts | ager square ground (rim), nodi, chunk count, horizon hole gap |
+| S5-2 | seabed noise: shelf, trench, ridge, sandbar, shallow bank (1-5 m), deep -60..-140 | SeaAll.ts | southSeaFloor er shathe border seam; worker cost |
+| S5-3 | dwip + dike (barrier island chain, lagoon, rock stack, reef), docs/sea_all_plan.png | SeaIslands.ts (extend) | island ageray island er shathe overlap, z < 5500 guard gulo |
+| S5-4 | HorizonSea, water chunk depth, Minimap (notun picture, fullSpan 32000), boat / ship / fish check; GIS / Raster export (land only, user bolle sagor) | Minimap.ts, WaterChunkBuilder, MarineLife | minimap memory, FPS, phone |
+| S5-5 | shob headless test, PERFORMANCE_RULES checklist, final HANDOFF + CHANGES | scripts, md | - |
+
+Test plan (S5-1): `npx tsc --noEmit`; `npx tsx scripts/sea-all-test.ts` (enabled=false vs true: 4000 random point full sample() ager square + ager southSea rect identical); ager test: bigwater-test, river-reconnect-test, north-lake-test, road-bridges-check, ring checks, sea-south-check, sea-minimap-check.
+
+## 7. Status
+- S5-0: DONE (shudhu poro + plan). User OK dilo: ager sagor x -5000..5000, pahar-er pa ~700 m dhal, export land-only.
+- S5-1: DONE, niche §8. Porer step S5-2 (seabed noise), user er OK er por.
+
+## 8. Step S5-1 (30 Nov) - notun bounds + switch + flat sagor
+Ki bodlalam:
+- NEW src/terrain/SeaAll.ts: `seaAllActive`, `seaAllDistance` (core = ager square + ager southSea rect), `seaAllWeight` (0 core e, 1 `blend` m baire).
+- EDIT src/core/Config.ts: `world.seaAll { enabled, x0 -10000, x1 10000, z0 -10000, z1 20000, blend 700, flatFloor -80 }`. enabled = false (ba southSea.enabled = false) => ager world hubohu.
+- EDIT src/terrain/TerrainGenerator.ts: `applySeaAll` (sampleGround er shesh e). baseHeightAt BODLAYNI, tai nodi bodlay na. Baire: ager rim / ager sagor er floor dhal hoye -80 m flat sagor. Je nodi square er baire cholto tar jol 25 % er por shukiye jay (test e 0 ta paoa gelo).
+- EDIT src/world/WorldGrid.ts: isChunkInRange, playRects (ek ta boro rectangle), PLAY_BOX (ekhon getter, switch e bodlay). Player / Boat / Helicopter / WorldManager / Engine 0-key shob WorldGrid theke, tai alada edit lage ni.
+- EDIT src/water/HorizonSea.ts: hole = notun boro rectangle (+ margin ring), 4 ta quad.
+- NEW scripts/sea-all-test.ts. EDIT scripts/sea-south-check.ts (shurute seaAll off, karon oi check 10 x 10 km sagor er bounds dekhe).
+Test (shotti run):
+- `npx tsc --noEmit`: PASS
+- `npx tsx scripts/sea-all-test.ts`: ALL PASS (bounds, chunk 44 x 64 = 2816 margin shoho, ager square + ager sagor 7500 random point full sample() switch on/off IDENTICAL max diff 0, 700 m baire flat -80 m + water 0, kono notun cliff na)
+- ager test: sea-south-check ALL PASS, sea-minimap-check ALL PASS, bigwater-test, river-reconnect-test, north-lake-test ALL OK, road-bridges-check 10 PASS 0 FAIL, island-link-ground-check 8 PASS, island-bridge-ground-check ALL PASS, sea-airport-test ALL OK, ring-road-check ALL CHECKS PASS
+Jante hobe:
+- Square er baire pahar er pa onek steep: pahar 640 m porjonto, 700 m e -80 m e namey (gor dhal ~45 deg, kothao 71 deg, ager pahar er nijer dhal). Notun layer cliff baray ni (test). Beshi gentle chaile blend 700 -> 1200 (Config.world.seaAll.blend), S5-1 er por easy.
+- Minimap ekhon-o ager 2 picture: notun sagor minimap e nai (S5-4). Ekhon-o HorizonSea ar chunk water shob thik jaygay boshe kina GAME E DEKHA HOYNI.
+- Load impact: kom (chunk load radius ager 3.6 km, notun draw call / triangle sagor chunk e ager sagor chunk er moto). Browser e mapa hoyni.
+NOT verified: game e dekha (chunk edge, horizon gap, boat / player boundary), FPS, phone, `npm run build`.
