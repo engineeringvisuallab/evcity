@@ -14,7 +14,7 @@ import { ChunkManager } from './ChunkManager';
 import { FloatingOrigin } from './FloatingOrigin';
 import { LOD_COUNT } from './LOD';
 import { Seed } from './Seed';
-import { worldToChunkCoord } from './WorldGrid';
+import { playableOvershoot, worldToChunkCoord } from './WorldGrid';
 
 /** Owns everything that makes up "the world": seed, terrain, floating origin, chunk streaming, terrain physics. */
 export class WorldManager {
@@ -34,6 +34,7 @@ export class WorldManager {
   readonly playerWorld = new THREE.Vector3();
 
   private sampleScratch = this.terrain.makeSample();
+  private clampTmp = { x: 0, z: 0 };
   private loader: ChunkLoader;
   readonly water: WaterMaterial;
   private roadMaterial = new RoadMaterial();
@@ -69,9 +70,9 @@ export class WorldManager {
 
     if (clampCamera) {
       // Free-fly camera: keep it inside the playable area and above ground/water.
-      const lim = Config.world.size / 2;
-      const clampedX = Math.max(-lim, Math.min(lim, this.playerWorld.x));
-      const clampedZ = Math.max(-lim, Math.min(lim, this.playerWorld.z));
+      const po = playableOvershoot(this.playerWorld.x, this.playerWorld.z, 0, this.clampTmp);
+      const clampedX = this.playerWorld.x - po.x;
+      const clampedZ = this.playerWorld.z - po.z;
       camera.position.x += clampedX - this.playerWorld.x;
       camera.position.z += clampedZ - this.playerWorld.z;
       this.terrain.sample(clampedX, clampedZ, this.sampleScratch);

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { Config } from '../core/Config';
+import { insidePlayable } from '../world/WorldGrid';
 import type { Bus } from '../core/EventBus';
 import type { PhysicsWorld } from '../physics/PhysicsWorld';
 import { PhysicsConfig } from '../physics/PhysicsConfig';
@@ -331,8 +332,9 @@ export class Player {
       ny = t.y;
     }
     // invisible wall at the edge of the playable area
-    if (Math.abs(nx + origin.origin.x) > P.bound) nx = t.x;
-    if (Math.abs(nz + origin.origin.z) > P.bound) nz = t.z;
+    // (south sea: the playable area is the old square + the 20 km x 10 km sea, see world/WorldGrid.ts)
+    if (!insidePlayable(nx + origin.origin.x, t.z + origin.origin.z)) nx = t.x;
+    if (!insidePlayable(nx + origin.origin.x, nz + origin.origin.z)) nz = t.z;
     // passed out: brought up to the surface with some breath back
     if (this.blackout && wet) {
       ny = surface;

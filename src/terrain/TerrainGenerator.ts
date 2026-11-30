@@ -8,6 +8,7 @@ import { RoadNetwork } from '../roads/RoadNetwork';
 import { RailNetwork } from '../rail/RailNetwork';
 import { RailFormation } from '../rail/RailFormation';
 import { islandHeight } from './Island';
+import { nearSeaIslands, seaIslandsHeight, southSeaFloor } from './SeaIslands';
 import { AirportSite, SEA_AIRPORT_DEF } from '../airport/AirportSite';
 import { ArmySite } from '../army/ArmySite';
 import { AgroSite } from '../agro/AgroSite';
@@ -349,6 +350,14 @@ export class TerrainGenerator {
   sampleGround(x: number, z: number, out: TerrainSample): void {
     this.sampleNatural(x, z, out);
     this.applyIsland(x, z, out);
+    this.applySeaIslands(x, z, out);
+  }
+
+  /** SOUTH SEA (Config.world.southSea): the real-shaped islands of the 20 km x 10 km sea (SeaIslands.ts). Far from every island nothing happens. */
+  private applySeaIslands(x: number, z: number, out: TerrainSample): void {
+    if (z < 5500 || !Config.world.southSea.enabled || !nearSeaIslands(x, z)) return;
+    out.h = seaIslandsHeight(this.noise, x, z, out.h);
+    if (Number.isNaN(out.water) && out.h < 0.6) out.water = Config.terrain.seaLevel;
   }
 
   /**
@@ -452,6 +461,9 @@ export class TerrainGenerator {
     const t = smoothstep(coastLine, coastLine + 1400, z);
     const seaFloor = -45 - 45 * smoothstep(coastLine + 1400, coastLine + 3200, z);
     h = h * (1 - t) + seaFloor * t;
+
+    // SOUTH SEA: deeper towards the south, a few shallow banks (the old square, z < 5200, is unchanged)
+    if (z > 5200 && Config.world.southSea.enabled) h = southSeaFloor(n, x, z, h);
 
     return h;
   }

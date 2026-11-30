@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { OrbitTarget } from '../camera/OrbitCamera';
 import { Config } from '../core/Config';
+import { playableOvershoot } from '../world/WorldGrid';
 import type { Bus } from '../core/EventBus';
 import type { PhysicsWorld } from '../physics/PhysicsWorld';
 import { PhysicsConfig } from '../physics/PhysicsConfig';
@@ -65,7 +66,6 @@ const IDLE: FlightInput = { pitch: 0, roll: 0, yaw: 0, up: false, down: false, b
 const UP = new THREE.Vector3(0, 1, 0);
 const G = -PhysicsConfig.gravity;
 /** Invisible wall just inside the playable area. */
-const BOUND = Config.player.bound - 40;
 
 /**
  * A flyable helicopter. One Rapier dynamic body; the rotor is modelled as forces/torques:
@@ -77,6 +77,7 @@ const BOUND = Config.player.bound - 40;
  * Without it (manual) the controls command angular accelerations / collective directly: a real challenge.
  */
 export class Helicopter implements OrbitTarget {
+  private boundTmp = { x: 0, z: 0 };
   readonly model = new HelicopterModel();
   readonly body: RAPIER.RigidBody;
 
@@ -452,8 +453,9 @@ export class Helicopter implements OrbitTarget {
       body.setLinvel({ x: lv.x * 0.9, y: Math.max(lv.y, 0), z: lv.z * 0.9 }, true);
     }
     // Invisible wall at the map edge.
-    const ox = wx > BOUND ? wx - BOUND : wx < -BOUND ? wx + BOUND : 0;
-    const oz = wz > BOUND ? wz - BOUND : wz < -BOUND ? wz + BOUND : 0;
+    const bo = playableOvershoot(wx, wz, 40, this.boundTmp);
+    const ox = bo.x;
+    const oz = bo.z;
     if (ox !== 0 || oz !== 0) {
       const cur = body.translation();
       body.setTranslation({ x: cur.x - ox, y: cur.y, z: cur.z - oz }, true);

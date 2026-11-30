@@ -107,6 +107,7 @@ import { EVLabManager, EVLAB_POS } from '../evlab';
 import { RaceSystem, type RaceCourse } from '../race';
 import { WorldManager } from '../world/WorldManager';
 import { Config } from './Config';
+import { PLAY_BOX, insidePlayable } from '../world/WorldGrid';
 import { EventBus, type Bus, type EngineEvents } from './EventBus';
 import { GameLoop } from './GameLoop';
 import { Time } from './Time';
@@ -1706,7 +1707,7 @@ export class Engine {
   /** 0 key: take the walking player to world (x, z). Returns null when done, or a Bangla message. */
   private gotoPosition(x: number, z: number): string | null {
     const half = Config.world.size / 2;
-    if (!Number.isFinite(x) || !Number.isFinite(z) || Math.abs(x) > half || Math.abs(z) > half) return `X আর Z দুটোই -${half} থেকে ${half}-এর মধ্যে হতে হবে।`;
+    if (!Number.isFinite(x) || !Number.isFinite(z) || !insidePlayable(x, z)) return Config.world.southSea.enabled ? `X আর Z মানচিত্রের ভেতরে হতে হবে (X ${PLAY_BOX.x0}..${PLAY_BOX.x1}, Z ${PLAY_BOX.z0}..${PLAY_BOX.z1}; দক্ষিণ সাগর Z ${Config.world.southSea.z0} থেকে)।` : `X আর Z দুটোই -${half} থেকে ${half}-এর মধ্যে হতে হবে।`;
     if (!this.player.ready) return 'একটু অপেক্ষা করুন — জায়গাটা এখনো লোড হচ্ছে।';
     // a little above the ground: the player drops down once the ground there has loaded (Player.teleportTo)
     const y = this.world.terrain.heightAt(x, z) + 3;

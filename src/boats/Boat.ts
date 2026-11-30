@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { OrbitTarget } from '../camera/OrbitCamera';
-import { Config } from '../core/Config';
+import { playableOvershoot } from '../world/WorldGrid';
 import type { Bus } from '../core/EventBus';
 import type { PhysicsWorld } from '../physics/PhysicsWorld';
 import { PhysicsConfig } from '../physics/PhysicsConfig';
@@ -69,7 +69,6 @@ const IDLE: BoatInput = { throttle: 0, steer: 0, boost: false, anchor: false };
 const UP = new THREE.Vector3(0, 1, 0);
 const G = -PhysicsConfig.gravity;
 /** Invisible wall just inside the playable area. */
-const BOUND = Config.player.bound - 40;
 
 /**
  * A drivable speedboat. One Rapier dynamic body; the water is not a collider, it is a set of forces:
@@ -81,6 +80,7 @@ const BOUND = Config.player.bound - 40;
  *  - the terrain collider is the river / lake / sea bed and the shore: the hull runs aground there.
  */
 export class Boat implements OrbitTarget {
+  private boundTmp = { x: 0, z: 0 };
   readonly model = new BoatModel();
   readonly body: RAPIER.RigidBody;
   private wake: BoatWake;
@@ -407,8 +407,9 @@ export class Boat implements OrbitTarget {
     // Invisible wall at the map edge.
     const wx = t.x + ox;
     const wz = t.z + oz;
-    const bx = wx > BOUND ? wx - BOUND : wx < -BOUND ? wx + BOUND : 0;
-    const bz = wz > BOUND ? wz - BOUND : wz < -BOUND ? wz + BOUND : 0;
+    const bo = playableOvershoot(wx, wz, 40, this.boundTmp);
+    const bx = bo.x;
+    const bz = bo.z;
     if (bx !== 0 || bz !== 0) {
       const cur = body.translation();
       body.setTranslation({ x: cur.x - bx, y: cur.y, z: cur.z - bz }, true);

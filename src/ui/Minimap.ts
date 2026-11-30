@@ -1,4 +1,5 @@
 import { Config } from '../core/Config';
+import { PLAY_BOX } from '../world/WorldGrid';
 import type { CitySite } from '../terrain';
 import { ZONE_COLOR, type CityPlan } from '../city/CityPlan';
 import { AIRPORT, AIRPORT_SEA, SEAPORT, WORLD_ZONE_COLOR, rasterizeWorldZones } from '../city/WorldZones';
@@ -75,6 +76,12 @@ export function formatClock(hours: number): { time: string; period: string } {
 const MAP_CLUTTER = false;
 
 const BASE_SIZE = 1024;
+/** SOUTH SEA picture: from the bottom of the main picture (z = half + margin) to the south edge + margin ring, 12.5 m per pixel. */
+const SOUTH_PICTURE = (m: number): { x0: number; z0: number; x1: number; z1: number; w: number; h: number } => {
+  const SS = Config.world.southSea;
+  const x0 = SS.x0 - m, x1 = SS.x1 + m, z0 = Config.world.size / 2 + m, z1 = SS.z1 + m;
+  return { x0, z0, x1, z1, w: Math.round((x1 - x0) / 12.5), h: Math.round((z1 - z0) / 12.5) };
+};
 const ZOOM_SPANS = [600, 1000, 6000, 10600]; // metres across: close (300 m each side of you) / 1000 m (500 m each side) / medium / whole world
 
 /**
@@ -86,6 +93,8 @@ export class Minimap {
   private canvas = document.createElement('canvas');
   private ctx: CanvasRenderingContext2D;
   private base: HTMLCanvasElement | null = null;
+  /** SOUTH SEA picture (see SOUTH_PICTURE) */
+  private south: HTMLCanvasElement | null = null;
   private zoom = 0;
   /** Zoom level used for marker sizes: = zoom, or derived from the span while the full map (U) is open. */
   private zl = 0;
@@ -168,10 +177,23 @@ export class Minimap {
     this.worker = new Worker(new URL('../workers/minimap.worker.ts', import.meta.url), { type: 'module' });
     this.worker.onmessage = (e: MessageEvent<MinimapResult>) => {
       const b = document.createElement('canvas');
-      b.width = b.height = e.data.size;
-      b.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(e.data.rgba.buffer as ArrayBuffer), e.data.size, e.data.size), 0, 0);
+      const bw = e.data.width ?? e.data.size, bh = e.data.height ?? e.data.size;
+      b.width = bw;
+      b.height = bh;
+      b.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(e.data.rgba.buffer as ArrayBuffer), bw, bh), 0, 0);
+      if (e.data.width) { // the south sea picture (second request): done
+        this.south = b;
+        this.worker.terminate();
+        return;
+      }
       this.base = b;
-      this.worker.terminate();
+      const SS = Config.world.southSea;
+      if (SS.enabled) {
+        // SOUTH SEA: a second picture of the 20 km x 10 km sea (+ margin ring), painted by the same worker (it keeps the generator)
+        const m = Config.world.chunkMargin * Config.world.chunkSize;
+        const rc = SOUTH_PICTURE(m);
+        this.worker.postMessage({ seed, size: BASE_SIZE, half: 0, j300: j300Active(), rect: rc } satisfies MinimapRequest);
+      } else this.worker.terminate();
     };
     const half = Config.world.size / 2 + Config.world.chunkMargin * Config.world.chunkSize;
     this.worker.postMessage({ seed, size: BASE_SIZE, half, j300: j300Active() } satisfies MinimapRequest);
@@ -260,9 +282,8 @@ export class Minimap {
   }
 
   private clampView(): void {
-    const lim = Config.world.size / 2 + 600;
-    this.fullCx = Math.max(-lim, Math.min(lim, this.fullCx));
-    this.fullCz = Math.max(-lim, Math.min(lim, this.fullCz));
+    this.fullCx = Math.max(PLAY_BOX.x0 - 600, Math.min(PLAY_BOX.x1 + 600, this.fullCx));
+    this.fullCz = Math.max(PLAY_BOX.z0 - 600, Math.min(PLAY_BOX.z1 + 600, this.fullCz));
   }
 
   /** Zoom by `factor` (> 1 = zoom out) and keep the world point under (clientX, clientY) where it is. */
@@ -274,7 +295,7 @@ export class Minimap {
     const k = this.fullSpan / r.width;
     const wx = this.fullCx + ox * k;
     const wz = this.fullCz + oy * k;
-    this.fullSpan = Math.max(300, Math.min(12000, this.fullSpan * factor));
+    this.fullSpan = Math.max(300, Math.min(Config.world.southSea.enabled ? 24000 : 12000, this.fullSpan * factor));
     const k2 = this.fullSpan / r.width;
     this.fullCx = wx - ox * k2;
     this.fullCz = wz - oy * k2;
@@ -563,12 +584,25 @@ export class Minimap {
       c.imageSmoothingQuality = 'high';
       c.drawImage(this.base, 0, 0, BASE_SIZE, BASE_SIZE, X(-half), Z(-half), 2 * half * ppm, 2 * half * ppm);
       void k;
+      // SOUTH SEA picture (below the main picture)
+      if (this.south) {
+        const sp = SOUTH_PICTURE(Config.world.chunkMargin * Config.world.chunkSize);
+        c.drawImage(this.south, X(sp.x0), Z(sp.z0), (sp.x1 - sp.x0) * ppm, (sp.z1 - sp.z0) * ppm);
+      }
       // edge of the playable area
       const e = Config.world.size / 2;
       c.strokeStyle = 'rgba(255,255,255,0.45)';
       c.lineWidth = Math.max(1, this.dpr);
       c.setLineDash([6 * this.dpr, 5 * this.dpr]);
-      c.strokeRect(X(-e), Z(-e), 2 * e * ppm, 2 * e * ppm);
+      if (Config.world.southSea.enabled) {
+        // the playable outline = old square + south sea (one polygon)
+        const SS = Config.world.southSea;
+        c.beginPath();
+        c.moveTo(X(-e), Z(-e)); c.lineTo(X(e), Z(-e)); c.lineTo(X(e), Z(SS.z0));
+        c.lineTo(X(SS.x1), Z(SS.z0)); c.lineTo(X(SS.x1), Z(SS.z1)); c.lineTo(X(SS.x0), Z(SS.z1)); c.lineTo(X(SS.x0), Z(SS.z0));
+        c.lineTo(X(-e), Z(SS.z0)); c.closePath();
+        c.stroke();
+      } else c.strokeRect(X(-e), Z(-e), 2 * e * ppm, 2 * e * ppm);
       c.setLineDash([]);
       // whole-map zones (Stage 11A): translucent colour per zone kind over the terrain picture
       {

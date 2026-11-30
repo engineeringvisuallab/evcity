@@ -34,8 +34,53 @@ export function chunkOriginZ(cz: number): number {
 
 /** Chunks inside the playable area plus the margin rings. */
 export function isChunkInRange(cx: number, cz: number): boolean {
-  return cx >= -M && cz >= -M && cx < CHUNKS_PER_SIDE + M && cz < CHUNKS_PER_SIDE + M;
+  if (cx >= -M && cz >= -M && cx < CHUNKS_PER_SIDE + M && cz < CHUNKS_PER_SIDE + M) return true;
+  // SOUTH SEA: the 20 km x 10 km sea below the old square (+ the margin rings)
+  const SS = Config.world.southSea;
+  if (!SS.enabled) return false;
+  const x0 = Math.floor((SS.x0 + HALF) / S) - M, x1 = Math.ceil((SS.x1 + HALF) / S) + M;
+  const z0 = Math.floor((SS.z0 + HALF) / S), z1 = Math.ceil((SS.z1 + HALF) / S) + M;
+  return cx >= x0 && cx < x1 && cz >= z0 && cz < z1;
 }
+
+/**
+ * The PLAYABLE area: the old 10 km square, plus (southSea) the 20 km x 10 km sea below it. Two rectangles.
+ * `margin` shrinks both (m).
+ */
+function playRects(margin: number): [number, number, number, number][] {
+  const r: [number, number, number, number][] = [[-HALF + margin, HALF - margin, -HALF + margin, HALF - margin]];
+  const SS = Config.world.southSea;
+  if (SS.enabled) r.push([SS.x0 + margin, SS.x1 - margin, SS.z0 - 2 * margin, SS.z1 - margin]);
+  return r;
+}
+
+/** True if (x, z) is inside the playable area (shrunk by `margin` m). */
+export function insidePlayable(x: number, z: number, margin = 0): boolean {
+  for (const [x0, x1, z0, z1] of playRects(margin)) if (x >= x0 && x <= x1 && z >= z0 && z <= z1) return true;
+  return false;
+}
+
+/** How far (m, per axis) a point is outside the playable area shrunk by `margin`: (0, 0) inside; otherwise the vector from the nearest inside point to the point. */
+export function playableOvershoot(x: number, z: number, margin = 0, out: { x: number; z: number } = { x: 0, z: 0 }): { x: number; z: number } {
+  let best = Infinity;
+  out.x = 0;
+  out.z = 0;
+  for (const [x0, x1, z0, z1] of playRects(margin)) {
+    const ox = x < x0 ? x - x0 : x > x1 ? x - x1 : 0;
+    const oz = z < z0 ? z - z0 : z > z1 ? z - z1 : 0;
+    const d = ox * ox + oz * oz;
+    if (d < best) { best = d; out.x = ox; out.z = oz; }
+  }
+  return out;
+}
+
+/** Bounding box of the playable area. */
+export const PLAY_BOX = {
+  x0: Config.world.southSea.enabled ? Math.min(-HALF, Config.world.southSea.x0) : -HALF,
+  x1: Config.world.southSea.enabled ? Math.max(HALF, Config.world.southSea.x1) : HALF,
+  z0: -HALF,
+  z1: Config.world.southSea.enabled ? Math.max(HALF, Config.world.southSea.z1) : HALF,
+};
 
 /** Horizontal distance from a point to the nearest edge of a chunk (0 if inside). */
 export function distanceToChunk(px: number, pz: number, cx: number, cz: number): number {

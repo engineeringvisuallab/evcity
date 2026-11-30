@@ -10,14 +10,26 @@ export class HorizonSea {
   readonly mesh: THREE.Mesh;
 
   constructor(material: WaterMaterial) {
-    const hole = Config.world.size / 2 + Config.world.chunkMargin * Config.world.chunkSize;
+    const ring = Config.world.chunkMargin * Config.world.chunkSize;
+    const hole = Config.world.size / 2 + ring;
     const far = 40_000;
-    const quads: [number, number, number, number][] = [
-      [-far, -far, far, -hole], // north
-      [-far, hole, far, far], // south
-      [-far, -hole, -hole, hole], // west
-      [hole, -hole, far, hole], // east
-    ];
+    const SS = Config.world.southSea;
+    // the hole = the old square (+ margin rings) and, with the south sea, the 20 km x 10 km chunk rectangle below it (+ margin rings)
+    const quads: [number, number, number, number][] = SS.enabled
+      ? [
+        [-far, -far, far, -hole], // north
+        [-far, -hole, -hole, SS.z0], // west, beside the old square
+        [hole, -hole, far, SS.z0], // east, beside the old square
+        [-far, SS.z0, SS.x0 - ring, SS.z1 + ring], // west, beside the south sea
+        [SS.x1 + ring, SS.z0, far, SS.z1 + ring], // east, beside the south sea
+        [-far, SS.z1 + ring, far, far], // south
+      ]
+      : [
+        [-far, -far, far, -hole], // north
+        [-far, hole, far, far], // south
+        [-far, -hole, -hole, hole], // west
+        [hole, -hole, far, hole], // east
+      ];
     const pos: number[] = [];
     const idx: number[] = [];
     for (const [x0, z0, x1, z1] of quads) {

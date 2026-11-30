@@ -1,0 +1,33 @@
+// SOUTH SEA step S2: the minimap picture of the south sea (workers/minimap.worker.ts, rect request), headless.
+// Run: npx tsx scripts/sea-minimap-check.ts [outDir]  (writes <outDir>/sea_minimap_south.rgba + .json for a picture)
+import { writeFileSync } from 'node:fs';
+let fails = 0;
+const ok = (c: boolean, m: string): void => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
+const outDir = process.argv[2] ?? '/tmp';
+let got: { rgba: Uint8ClampedArray; size: number; width?: number; height?: number } | null = null;
+const fake: { onmessage: ((e: { data: unknown }) => void) | null; postMessage: (m: typeof got) => void } = { onmessage: null, postMessage: (m) => { got = m; } };
+(globalThis as unknown as { self: unknown }).self = fake;
+await import('../src/workers/minimap.worker');
+const { Config } = await import('../src/core/Config');
+const SS = Config.world.southSea;
+const m = Config.world.chunkMargin * Config.world.chunkSize;
+const x0 = SS.x0 - m, x1 = SS.x1 + m, z0 = Config.world.size / 2 + m, z1 = SS.z1 + m;
+const w = Math.round((x1 - x0) / 12.5), h = Math.round((z1 - z0) / 12.5);
+const t0 = Date.now();
+fake.onmessage!({ data: { seed: Config.world.seed, size: 1024, half: 0, rect: { x0, z0, x1, z1, w, h } } });
+console.log(`picture ${w} x ${h} px in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+ok(!!got && got.width === w && got.height === h && got.rgba.length === w * h * 4, 'south picture has the asked size');
+const px = (x: number, z: number): number[] => {
+  const i = Math.floor((x - x0) / 12.5), j = Math.floor((z - z0) / 12.5), k = (j * w + i) * 4;
+  return [got!.rgba[k], got!.rgba[k + 1], got!.rgba[k + 2]];
+};
+const deep = px(0, 14500), land = px(4100, 7300), land2 = px(-3600, 8200);
+ok(deep[2] > deep[0] && deep[2] > deep[1] && deep[0] < 40, `open sea is dark blue (${deep.map((v) => Math.round(v))})`);
+ok(land[1] > land[2] && land2[1] > land2[2], `island land is not blue (${land.map((v) => Math.round(v))} / ${land2.map((v) => Math.round(v))})`);
+let nonSea = 0;
+for (let k = 0; k < w * h; k++) if (got!.rgba[k * 4 + 1] > got!.rgba[k * 4 + 2]) nonSea++;
+ok(nonSea > w * h * 0.05 && nonSea < w * h * 0.35, `land + sand share ${(100 * nonSea / (w * h)).toFixed(1)} % of the picture (5..35 %)`);
+writeFileSync(`${outDir}/sea_minimap_south.rgba`, Buffer.from(got!.rgba.buffer, got!.rgba.byteOffset, got!.rgba.byteLength));
+writeFileSync(`${outDir}/sea_minimap_south.json`, JSON.stringify({ w, h }));
+console.log(fails === 0 ? 'ALL PASS' : `${fails} FAIL`);
+process.exit(fails === 0 ? 0 : 1);
