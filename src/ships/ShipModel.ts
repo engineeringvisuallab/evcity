@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { buildHull, type HullResult } from './HullGeometry';
 import type { ShipSpec } from './ShipSpec';
 import { ShipInterior, type ShipTier } from './ShipInterior';
+import type { ShipLike } from './ShipTypes';
 
 /** A doorway in the ship's side (the gangway lands here): position in the ship frame, side = 'port' (+X) or 'starboard' (-X). */
 export interface ShipDoor {
@@ -16,7 +17,7 @@ export interface ShipDoor {
  * Lofted hull (HullGeometry) + stacked decks with window bands and balconies + bridge with wings + funnel + mast + lifeboats + pool deck.
  * Frame: bow +Z, port +X, y = 0 at the waterline, origin at midship. The decks are still solid boxes: SH-2 hollows them out for the interior.
  */
-export class ShipModel {
+export class ShipModel implements ShipLike {
   readonly root = new THREE.Group();
   readonly doors: ShipDoor[] = [];
   readonly hull: HullResult;

@@ -14,6 +14,7 @@ import { StationSignLayer } from '../rail/StationSignLayer';
 import { Player } from '../characters';
 import { HELI, HelicopterManager } from '../aircraft';
 import { BOAT, BoatManager, findWaterSpot } from '../boats';
+import { ShipManager } from '../ships';
 import { LakeTree } from '../vegetation/LakeTree';
 import { PolicePursuitManager } from '../people/PolicePursuitManager';
 import { TourManager } from '../tour/TourManager';
@@ -159,6 +160,8 @@ export class Engine {
   readonly helis: HelicopterManager;
   /** Speedboats floating on the sea, lakes and rivers (F to get in). */
   readonly boats: BoatManager;
+  /** The port's ships (SH-3/4): the passenger ferry and the container ship sail in, berth at the container quay, sail out. */
+  private ships!: ShipManager;
   /** The one lone autumn tree standing in the shallow sea on the south-west side (Wanaka-style). */
   readonly lakeTree: LakeTree;
   /** The Tour button: pick an engineering site and its guided tour starts. */
@@ -918,6 +921,7 @@ export class Engine {
       project: this.project,
     });
     this.spawnBoats();
+    this.ships = new ShipManager({ root: this.world.root, physics, origin: this.world.origin, player: this.player, toast: (t) => this.toast.show(t, 3600) }); // the port's ships: the passenger ferry and the container ship sail in, berth at the container quay, sail out
     this.lakeTree = new LakeTree(this.world.root, this.world.terrain);
 
     this.birds = new BirdManager(this.world.root, this.world.terrain, this.world.seed.value);
@@ -1113,6 +1117,7 @@ export class Engine {
 
   /** 60 Hz. Physics (and later vehicle/AI logic) only. */
   private fixedUpdate = (dt: number): void => {
+    this.ships.fixedUpdate(dt); // before the player: the ship carries whoever stands on it
     this.player.fixedUpdate(dt);
     this.traffic.fixedUpdate(dt);
     this.trains.fixedUpdate(dt);
@@ -1249,6 +1254,7 @@ export class Engine {
     this.traffic.update(dt, this.world.playerWorld);
     this.helis.update(dt, alpha, this.world.playerWorld);
     this.boats.update(dt, alpha, this.world.playerWorld);
+    this.ships.update(dt, alpha, this.world.playerWorld);
     this.helicopterBombs.update(dt);
     const canShoot = this.player.active && !this.cameraController.isFreeFly && this.input.gameplayActive && this.player.ready && !this.player.swimming;
     this.mall.update(dt);
@@ -1996,6 +2002,7 @@ export class Engine {
     this.vehicles.dispose();
     this.helis.dispose();
     this.boats.dispose();
+    this.ships.dispose();
     this.player.dispose();
     this.railPhysics.dispose();
     this.portPhysics.dispose();

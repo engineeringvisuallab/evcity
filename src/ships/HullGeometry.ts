@@ -14,6 +14,8 @@ export interface HullParams {
   stations?: number;
   /** Fullness of the bow (0.62 = fine cruise bow, 0.8 = blunt tanker bow): where the parallel body ends (0..1 of L). */
   bowStart?: number;
+  /** Rise of the deck at the bow, as a share of L (default 0.018: a passenger ship; a container ship has hardly any). */
+  sheerK?: number;
 }
 
 export interface HullResult {
@@ -43,7 +45,7 @@ export function buildHull(p: HullParams): HullResult {
     const u = (t - bowStart) / (1 - bowStart);
     return Math.max(0.02, 1 - Math.pow(u, 2.1));
   };
-  const sheer = (t: number): number => 0.018 * L * Math.pow(t, 3.2); // bow rises
+  const sheer = (t: number): number => (p.sheerK ?? 0.018) * L * Math.pow(t, 3.2); // bow rises
   const deckAt = (t: number): number => F + sheer(t);
   const keelAt = (t: number): number => {
     let k = -D;

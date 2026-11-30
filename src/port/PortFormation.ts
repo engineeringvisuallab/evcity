@@ -1,7 +1,7 @@
 import type { TerrainSample } from '../terrain/Lakes';
 import type { RoadNetwork } from '../roads/RoadNetwork';
 import { Config } from '../core/Config';
-import { BERTHS, BREAKWATERS, GATES, OIL, PLATFORMS, PORT_BOUNDS as B, PORT_DESIGN as D, platform } from './PortPlan';
+import { BERTHS, BREAKWATERS, CHANNEL, GATES, OIL, PLATFORMS, PORT_BOUNDS as B, PORT_DESIGN as D, platform } from './PortPlan';
 
 const smooth = (a: number, b: number, x: number): number => {
   const t = x <= a ? 0 : x >= b ? 1 : (x - a) / (b - a);
@@ -125,6 +125,21 @@ export class PortFormation {
         if (dx >= D.pocketSide) continue;
         const w = (1 - smooth(D.pocketLen, D.pocketLen + D.pocketFade, s)) * (1 - smooth(0, D.pocketSide, dx));
         const dug = h + (Math.min(h, -b.depth) - h) * w;
+        if (dug < h) {
+          h = dug;
+          touched = true;
+        }
+      }
+      // approach channel for the big ships
+      for (let i = 0; i + 1 < CHANNEL.pts.length; i++) {
+        const ax = CHANNEL.pts[i][0], az = CHANNEL.pts[i][1], bx = CHANNEL.pts[i + 1][0], bz = CHANNEL.pts[i + 1][1];
+        const abx = bx - ax, abz = bz - az;
+        let t = ((x - ax) * abx + (z - az) * abz) / (abx * abx + abz * abz);
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const d = Math.hypot(x - (ax + abx * t), z - (az + abz * t));
+        if (d >= CHANNEL.half + CHANNEL.fade) continue;
+        const wc = 1 - smooth(CHANNEL.half, CHANNEL.half + CHANNEL.fade, d);
+        const dug = h + (Math.min(h, -CHANNEL.depth) - h) * wc;
         if (dug < h) {
           h = dug;
           touched = true;

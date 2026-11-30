@@ -412,6 +412,18 @@ export class Player {
     this.state = 'idle';
   }
 
+  /** Standing on something that moves (a ship): shift the capsule by the platform's movement and turn the heading with it. Call before `fixedUpdate`. */
+  carryBy(dx: number, dy: number, dz: number, dHeading: number): void {
+    if (this.inVehicle) return;
+    const t = this.body.translation();
+    const nt = { x: t.x + dx, y: t.y + dy, z: t.z + dz };
+    this.body.setTranslation(nt, true);
+    this.body.setNextKinematicTranslation(nt);
+    this.curr.set(nt.x, nt.y, nt.z);
+    this.prev.x += dx; this.prev.y += dy; this.prev.z += dz;
+    this.heading += dHeading;
+  }
+
   /** While riding a train (inVehicle): follow the moving seat. `world` is the world position of the capsule centre. */
   carryTo(world: THREE.Vector3): void {
     const local = this.d.origin.toLocal(world);

@@ -11,6 +11,16 @@ export interface ShipTier {
   yb: number;
 }
 
+/** An axis-aligned solid in the ship frame (walls, floors, furniture): the physics colliders are made from these. */
+export interface SolidBox {
+  x0: number;
+  x1: number;
+  y0: number;
+  y1: number;
+  z0: number;
+  z1: number;
+}
+
 export interface ShipStair {
   /** Joins deck `deck` (low end z0) to deck `deck + 1` (high end z1). The ramp rises towards +Z. */
   deck: number;
@@ -51,6 +61,8 @@ export class ShipInterior {
   readonly group = new THREE.Group();
   readonly colliders: Collider[][] = [];
   readonly stairs: ShipStair[] = [];
+  /** Everything the player can bump into or stand on, except the stair ramps (see ShipPhysics). */
+  readonly solids: SolidBox[] = [];
   private geos: THREE.BufferGeometry[] = [];
   private mats: THREE.Material[] = [];
   private parts = new Map<string, THREE.BufferGeometry[]>();
@@ -98,6 +110,11 @@ export class ShipInterior {
     this.parts.clear();
   }
 
+  /** Rise of one deck (m): the ramps of the stairs use it. */
+  get deckRise(): number {
+    return this.deckH;
+  }
+
   /** Floor level of deck i. */
   floorY(i: number): number {
     return this.tiers[i].ya;
@@ -107,6 +124,7 @@ export class ShipInterior {
 
   private box(key: string, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number): void {
     if (x1 - x0 <= 0 || y1 - y0 <= 0 || z1 - z0 <= 0) return;
+    if (key !== 'glass' && key !== 'steps' && key !== 'blanket') this.solids.push({ x0, x1, y0, y1, z0, z1 });
     const g = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0);
     g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
     let l = this.parts.get(key);
@@ -223,8 +241,8 @@ export class ShipInterior {
   private lobby(i: number, xo: number, zA: number, zB: number): void {
     const y = this.tiers[i].ya;
     // reception desk (solid) in front of the aft wall, an info board
-    this.box('desk', -3, 3, y, y + 1.1, zA + 2, zA + 3);
-    this.col(i, -3, 3, zA + 2, zA + 3);
+    this.box('desk', -2.5, 2.5, y, y + 1.1, zA + 1.2, zA + 2.0);
+    this.col(i, -2.5, 2.5, zA + 1.2, zA + 2.0);
     // columns every 12 m on both sides of the central aisle
     for (let z = zA + 14; z < zB - 6; z += 12) {
       for (const sx of [-1, 1]) {

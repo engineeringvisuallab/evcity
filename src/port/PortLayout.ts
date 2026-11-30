@@ -540,24 +540,7 @@ export class PortLayout {
   /* ---------------------------------------------------------------- ships at the berths */
 
   private ships(): void {
-    const r = mulberry32(0x5415);
-    // --- container ship (300 m) alongside the container quay, stern to the west
-    {
-      const x0 = 1740, L = 300, B = 42, zc = ZQ_CONT + 4 + B / 2, deck = 9;
-      const pb = this.hull(x0, L, zc, B, 12, deck, C.hullRed, C.hullNavy);
-      // accommodation block + funnel at the stern, containers in bays on deck
-      pb.box(x0 + 22, x0 + 50, deck, deck + 33, zc - 14, zc + 14, C.white, { solid: true });
-      for (let f = 0; f < 6; f++) pb.box(x0 + 49.9, x0 + 50.2, deck + 4 + f * 4.6, deck + 6 + f * 4.6, zc - 13, zc + 13, C.glass, { det: true });
-      pb.box(x0 + 10, x0 + 22, deck, deck + 26, zc - 4, zc + 4, C.craneRed);
-      for (let bx = x0 + 60; bx < x0 + L - 40; bx += 12.8) {
-        for (let g = 0; g < 5; g++) {
-          const tiers = 3 + Math.floor(r() * 4);
-          const base = BOX_COLORS[Math.floor(r() * BOX_COLORS.length)];
-          for (let t = 0; t < tiers; t++) pb.box(bx, bx + 12.2, deck + t * 2.6, deck + (t + 1) * 2.6, zc - B / 2 + 2 + g * 7.6, zc - B / 2 + 2 + g * 7.6 + 7.4, r() < 0.2 ? BOX_COLORS[Math.floor(r() * BOX_COLORS.length)] : base, { det: t > 1 });
-        }
-      }
-      this.piece(this.id('ship-container'), 'ship', pb);
-    }
+    // (the container ship is a moving ship now: src/ships, ContainerShipModel)
     // --- bulk carrier (190 m) at the bulk quay, stern to the west
     {
       const x0 = 1410, L = 190, B = 32, zc = ZQ_BULK + 4 + B / 2, deck = 7;

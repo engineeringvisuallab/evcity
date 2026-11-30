@@ -123,6 +123,18 @@ export const BREAKWATERS: readonly BreakwaterSeg[] = [
   { id: 'west-wing', ax: 1250, az: 3225, bx: 1000, bz: 2930 },
 ];
 
+/**
+ * Approach channel dredged for the big ships (container ship draft 12 m): from the open sea north through the gap between the end of the south mole (x ~2190 with its
+ * rubble foot) and the oil jetty (tanker at x >= 2290), then west along the basin to the container quay. Full depth `depth` within `half` of the centre line,
+ * fading back into the seabed over `fade` m.
+ */
+export const CHANNEL = {
+  pts: [[2240, 3340], [2240, 3110], [1700, 3110]] as ReadonlyArray<readonly [number, number]>,
+  half: 55,
+  fade: 45,
+  depth: 17,
+} as const;
+
 /** Oil terminal: tank farm terrace + trestle (pipes and a service road on piles) + T-head jetty with the loading arms. */
 export const OIL = {
   tankFarm: platform('oil'),

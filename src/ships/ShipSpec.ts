@@ -46,7 +46,7 @@ export const SHIPS: Readonly<Record<ShipKind, ShipSpec>> = {
   },
   container: {
     id: 'container', nameBn: 'কনটেইনার জাহাজ', nameEn: 'Container ship', L: 300, B: 42, draft: 12, freeboard: 9, speedKn: 22,
-    berth: 'container', decks: 0, cap: { teu: 8000 }, color: { lower: 0x8a1c14, upper: 0x15294a, house: 0xf2f2ee, accent: 0xc0392b }, enterable: true, built: false,
+    berth: 'container', decks: 0, cap: { teu: 8000 }, color: { lower: 0x8a1c14, upper: 0x15294a, house: 0xf2f2ee, accent: 0xc0392b }, enterable: false, built: true,
   },
   bulk: {
     id: 'bulk', nameBn: 'বাল্ক ক্যারিয়ার (খোলা মালবাহী)', nameEn: 'Bulk carrier', L: 190, B: 32, draft: 9.5, freeboard: 7, speedKn: 14,

@@ -1,5 +1,7 @@
 import * as THREE from 'three';
+import { ContainerShipModel } from '../ships/ContainerShipModel';
 import { ShipModel } from '../ships/ShipModel';
+import type { ShipLike } from '../ships/ShipTypes';
 import { SHIPS, SHIP_KINDS, type ShipKind } from '../ships/ShipSpec';
 import type { WalkState } from '../ships/ShipInterior';
 
@@ -33,7 +35,7 @@ export function startShipPreview(host: HTMLElement): void {
   bar.style.cssText = 'position:fixed;left:8px;right:8px;top:64px;display:flex;gap:6px;flex-wrap:wrap';
   host.appendChild(bar);
 
-  let model: ShipModel | null = null;
+  let model: ShipLike | null = null;
   let walk: (WalkState & { yaw: number; pitch: number }) | null = null;
   const keys: Record<string, boolean> = {};
   window.addEventListener('keydown', (e: KeyboardEvent) => { keys[e.key.toLowerCase()] = true; if (e.key === 'Escape') walk = null; });
@@ -48,7 +50,7 @@ export function startShipPreview(host: HTMLElement): void {
     }
     hud.textContent = `${spec.nameBn} · ${spec.nameEn} · ${spec.L} m × ${spec.B} m, draft ${spec.draft} m` + (spec.built ? '' : ' · (model SH-1 e ekhono hoy ni)');
     if (!spec.built) return;
-    model = new ShipModel(spec, { hollow: true });
+    model = spec.id === 'container' ? new ContainerShipModel(spec) : new ShipModel(spec, { hollow: true });
     walk = null;
     scene.add(model.root);
     view.dist = spec.L * 1.6;
