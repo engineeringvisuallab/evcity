@@ -3,7 +3,8 @@
 import { TerrainGenerator } from '../src/terrain/TerrainGenerator';
 import { Config } from '../src/core/Config';
 import { insidePlayable, isChunkInRange, playableOvershoot, PLAY_BOX } from '../src/world/WorldGrid';
-import { seaAllDistance } from '../src/terrain/SeaAll';
+import { seaAllDistance, seabedHeight } from '../src/terrain/SeaAll';
+import type { Noise2D } from '../src/terrain/Noise';
 
 let fails = 0;
 const ok = (c: boolean, m: string): void => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
@@ -11,6 +12,7 @@ const SA = Config.world.seaAll;
 const SS = Config.world.southSea;
 const gen = new TerrainGenerator(Config.world.seed);
 const o = gen.makeSample();
+const noise = (gen as unknown as { noise: Noise2D }).noise;
 type S = { h: number; water: number; fx: number; fz: number };
 const full = (x: number, z: number): S => { gen.sample(x, z, o); return { h: o.h, water: o.water, fx: o.fx, fz: o.fz }; };
 const same = (a: S, b: S): boolean => a.h === b.h && (a.water === b.water || (Number.isNaN(a.water) && Number.isNaN(b.water))) && a.fx === b.fx && a.fz === b.fz;
@@ -55,15 +57,40 @@ for (let i = 0; i < 1500; i++) {
   else if (side === 2) far.push([-5000 - u, -5000 + t * 25000]); // west
   else far.push([SS.x0 + t * 10000, SS.z1 + u]); // south
 }
-let farBad = 0;
+let farBad = 0, farFlat = 0;
 for (const [x, z] of far) {
   if (!insidePlayable(x, z)) continue;
   const r = full(x, z);
-  if (seaAllDistance(x, z) >= SA.blend && (r.h !== SA.flatFloor || r.water !== 0)) farBad++;
+  if (seaAllDistance(x, z) >= SA.blend && (r.h !== seabedHeight(noise, x, z) || r.water !== 0 || r.h > -1)) farBad++;
 }
-ok(farBad === 0, `${far.length} points 700 m+ outside the old map: flat ${SA.flatFloor} m, sea water level 0 (bad ${farBad})`);
-const corner = full(-9900, -9900), cornerS = full(9900, 19900);
-ok(corner.h === SA.flatFloor && cornerS.h === SA.flatFloor && corner.water === 0, `far corners: h ${corner.h} / ${cornerS.h} m`);
+ok(farBad === 0, `${far.length} points 700 m+ outside the old map: floor = seabedHeight(x, z) (always <= -1 m), sea water level 0 (bad ${farBad})`);
+SA.seabed = false;
+for (const [x, z] of far) { if (!insidePlayable(x, z)) continue; if (seaAllDistance(x, z) >= SA.blend && full(x, z).h !== SA.flatFloor) farFlat++; }
+SA.seabed = true;
+ok(farFlat === 0, `seabed = false: the flat ${SA.flatFloor} m floor of S5-1 (bad ${farFlat})`);
+
+// 3b seabed: not one slope, shallow + deep + ridges / trenches (grid 100 m over the whole map outside the core)
+{
+  const band = [0, 0, 0, 0, 0, 0];
+  let cnt = 0, mn = 0, mx = -1e9, sx = 0, sz = 0, sh = 0, sxx = 0, szz = 0, shh = 0, sxh = 0, szh = 0, steep = 0;
+  for (let x = SA.x0; x <= SA.x1; x += 100) {
+    for (let z = SA.z0; z <= SA.z1; z += 100) {
+      if (seaAllDistance(x, z) < SA.blend) continue;
+      const h = seabedHeight(noise, x, z), d = -h;
+      cnt++; mn = Math.min(mn, h); mx = Math.max(mx, h);
+      band[d < 5 ? 0 : d < 15 ? 1 : d < 30 ? 2 : d < 60 ? 3 : d < 100 ? 4 : 5]++;
+      sx += x; sz += z; sh += h; sxx += x * x; szz += z * z; shh += h * h; sxh += x * h; szh += z * h;
+      if (Math.abs(seabedHeight(noise, x + 20, z) - h) / 20 > 0.6) steep++;
+    }
+  }
+  const cor = (a: number, b: number, aa: number, bb: number, ab: number): number => (ab / cnt - (a / cnt) * (b / cnt)) / Math.sqrt((aa / cnt - (a / cnt) ** 2) * (bb / cnt - (b / cnt) ** 2));
+  const pc = band.map((v) => (100 * v / cnt).toFixed(1));
+  console.log(`INFO seabed share (depth <5 / <15 / <30 / <60 / <100 / >=100 m): ${pc.join(' / ')} %, floor ${mn.toFixed(0)}..${mx.toFixed(1)} m, steep (>31 deg) ${steep} of ${cnt}`);
+  ok(mx <= -1 && mn >= -140 && mn <= -125, `seabed range ${mn.toFixed(0)}..${mx.toFixed(1)} m (always <= -1, deepest about -140)`);
+  ok(band[0] / cnt >= 0.01 && band[1] / cnt >= 0.05 && (band[4] + band[5]) / cnt >= 0.15 && band[3] / cnt >= 0.1, 'all bands exist: shallow 1-5 m, shelf, mid, deep 60-140 m');
+  ok(Math.abs(cor(sx, sh, sxx, shh, sxh)) < 0.3 && Math.abs(cor(sz, sh, szz, shh, szh)) < 0.3, `no single slope: depth vs x ${cor(sx, sh, sxx, shh, sxh).toFixed(2)}, vs z ${cor(sz, sh, szz, shh, szh).toFixed(2)} (|r| < 0.3)`);
+  ok(steep / cnt < 0.001, 'seabed has no cliffs (almost no slope over 31 deg)');
+}
 
 // 4 slope: walk outwards from the old edge at many places (switch on and off): the new layer must not make a cliff steeper than the old ground itself
 let maxSlope = 0, maxJump = 0, maxOldJump = 0, riverOut = 0, landOut = 0;

@@ -9,7 +9,7 @@ import { RailNetwork } from '../rail/RailNetwork';
 import { RailFormation } from '../rail/RailFormation';
 import { islandHeight } from './Island';
 import { nearSeaIslands, seaIslandsHeight, southSeaFloor } from './SeaIslands';
-import { seaAllActive, seaAllWeight } from './SeaAll';
+import { seaAllActive, seaAllTarget, seaAllWeight } from './SeaAll';
 import { AirportSite, SEA_AIRPORT_DEF } from '../airport/AirportSite';
 import { ArmySite } from '../army/ArmySite';
 import { AgroSite } from '../agro/AgroSite';
@@ -447,8 +447,8 @@ export class TerrainGenerator {
     if (!seaAllActive()) return;
     const w = seaAllWeight(x, z);
     if (w <= 0) return;
-    const SA = Config.world.seaAll;
-    out.h = w >= 1 ? SA.flatFloor : out.h + (SA.flatFloor - out.h) * w;
+    const target = seaAllTarget(this.noise, x, z);
+    out.h = w >= 1 ? target : out.h + (target - out.h) * w;
     if (w > 0.25 && out.water !== Config.terrain.seaLevel) { out.water = NaN; out.fx = 0; out.fz = 0; }
     if (Number.isNaN(out.water) && out.h < 0.6) out.water = Config.terrain.seaLevel;
   }

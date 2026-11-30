@@ -66,7 +66,8 @@ Test plan (S5-1): `npx tsc --noEmit`; `npx tsx scripts/sea-all-test.ts` (enabled
 
 ## 7. Status
 - S5-0: DONE (shudhu poro + plan). User OK dilo: ager sagor x -5000..5000, pahar-er pa ~700 m dhal, export land-only.
-- S5-1: DONE, niche §8. Porer step S5-2 (seabed noise), user er OK er por.
+- S5-1: DONE, niche §8.
+- S5-2: DONE, niche §9. Porer step S5-3 (dwip + dike), user er OK er por.
 
 ## 8. Step S5-1 (30 Nov) - notun bounds + switch + flat sagor
 Ki bodlalam:
@@ -85,3 +86,14 @@ Jante hobe:
 - Minimap ekhon-o ager 2 picture: notun sagor minimap e nai (S5-4). Ekhon-o HorizonSea ar chunk water shob thik jaygay boshe kina GAME E DEKHA HOYNI.
 - Load impact: kom (chunk load radius ager 3.6 km, notun draw call / triangle sagor chunk e ager sagor chunk er moto). Browser e mapa hoyni.
 NOT verified: game e dekha (chunk edge, horizon gap, boat / player boundary), FPS, phone, `npm run build`.
+
+## 9. Step S5-2 (30 Nov) - seabed (sagorer talar upor)
+Ki bodlalam:
+- EDIT src/terrain/SeaAll.ts: `seabedHeight(noise, x, z)` + `seaAllTarget`. Layer: regional gobhirota (28..130 m) + slow undulation, ridge (uchu, ~40 m), trench (naala, 45 m gobhir), shelf (flat 8..20 m, patch), shallow bank (1.5..5 m, shelf er bhitore), sandbar (lomba soru, gap shoho, max 20 m uchu). Floor sob shomoy -1.5 .. -140 m (kono land na, dwip S5-3 e).
+- EDIT src/core/Config.ts: `seaAll.seabed` (true = notun talar, false = S5-1 er flat -80 m).
+- EDIT src/terrain/TerrainGenerator.ts: applySeaAll ekhon seaAllTarget dhore (pure function of x, z, seed: chunk / LOD / collider / worker same).
+- EDIT scripts/sea-all-test.ts (seabed check jog).
+Pura 20 x 30 km (core er baire) e 100 m grid: gobhirota <5 m 4.4 %, <15 m 13.1 %, <30 m 21.6 %, <60 m 28.1 %, <100 m 17.8 %, >=100 m 15.0 %; floor -140..-2.2 m; depth vs x r = 0.00, vs z r = -0.11 (ek slope na); 36456 point er moddhe 22 ta 31 deg er beshi steep (shelf break / trench dhar).
+Test (shotti run): tsc PASS. sea-all-test ALL PASS (ager square + ager sagor 7500 point identical, seabed range / bands / no single slope / no cliff, seabed=false flat). Ager test: sea-south-check ALL PASS (39), bigwater-test, river-reconnect-test, north-lake-test ALL OK, road-bridges-check 10 PASS 0 FAIL, island-bridge-ground-check ALL PASS, sea-airport-test ALL OK, ring-road-check ALL CHECKS PASS.
+Jante hobe: Core er shimana e (700 m blend) ager floor theke notun talar e nambe. Ekhon-o game e dekha hoyni (jol er rong depth onujayi, boat shallow e atke jay kina), tai S5-4. Per-vertex noise cost: ~15 noise call, shudhu core er baire chunk e (core e 0 cost); FPS mapa hoyni.
+NOT verified: game e dekha, FPS, phone, `npm run build`.

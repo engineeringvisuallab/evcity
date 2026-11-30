@@ -1,4 +1,5 @@
 import { Config } from '../core/Config';
+import type { Noise2D } from './Noise';
 
 const smoothstep = (a: number, b: number, x: number): number => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -36,9 +37,49 @@ export function seaAllWeight(x: number, z: number): number {
   return smoothstep(0, Config.world.seaAll.blend, d);
 }
 
-/** Ground height with the new sea: `h` is the old ground here (returned unchanged inside the core). */
-export function seaAllHeight(x: number, z: number, h: number): number {
-  const w = seaAllWeight(x, z);
-  if (w <= 0) return h;
-  return h + (Config.world.seaAll.flatFloor - h) * w;
+const sm = (a: number, b: number, x: number): number => smoothstep(a, b, x);
+
+/**
+ * The SEABED of the new sea (S5-2): never one slope. Everything is a pure function of (x, z) and the world seed (the noise), so chunks, LODs, colliders and workers see the same floor.
+ * Returns the floor height (m, always <= -1: islands come in S5-3, so no land here). Depth 1..5 m = shallow bank / sandbar, 5..30 m = shelf, 60..140 m = deep sea and trench.
+ *   regional depth : slow noise, about 25 m .. 130 m
+ *   shelf          : patches where the floor comes up to a flat 6..20 m shelf (boats can go there)
+ *   shallow bank   : inside some shelves 1.5..5 m (shoal)
+ *   ridge          : long raised ridges (up to ~45 m high) in the deep sea
+ *   trench         : narrow deep cuts (down to 140 m)
+ *   sandbar        : long thin bars (2..5 m deep) along the shelves, with gaps
+ */
+export function seabedHeight(n: Noise2D, x: number, z: number): number {
+  // regional depth
+  const reg = n.fbm(x * 0.00021 + 311.7, z * 0.00021 - 87.3, 3);
+  let depth = 28 + 102 * sm(-0.3, 0.38, reg);
+  // slow undulation, so even a "flat" deep area is not a plane
+  depth += 9 * n.fbm(x * 0.0011 + 5.5, z * 0.0011 + 71.2, 2);
+  // ridges (raise) and trenches (cut)
+  const rg = n.ridged(x * 0.00055 + 40.1, z * 0.00055 + 12.9, 3);
+  depth -= 40 * sm(0.45, 0.95, rg) * sm(40, 90, depth);
+  const tr = n.ridged(x * 0.0007 - 140.4, z * 0.0007 + 66.6, 2);
+  depth += 45 * sm(0.5, 0.95, tr) * sm(35, 80, depth);
+  // shelves
+  const shelfN = n.fbm(x * 0.00034 - 55.5, z * 0.00034 + 9.1, 3);
+  const shelf = sm(-0.06, 0.3, shelfN);
+  const shelfDepth = 8 + 12 * (0.5 + 0.5 * n.fbm(x * 0.0016 + 3.3, z * 0.0016 - 8.8, 2));
+  depth += (shelfDepth - depth) * shelf;
+  // shallow banks inside the shelves
+  const bankN = n.fbm(x * 0.0011 + 90.9, z * 0.0011 - 21.4, 3);
+  const bank = sm(0.12, 0.3, bankN) * shelf;
+  const bankDepth = 1.5 + 3.5 * (0.5 + 0.5 * n.fbm(x * 0.004 + 1.1, z * 0.004 + 2.2, 2));
+  depth += (bankDepth - depth) * bank;
+  // sandbars: long and thin (stretched noise), only near shelves, with gaps; a bar lifts the floor by at most 20 m so its sides stay gentle
+  const bx = x * 0.0009 + 0.35 * n.fbm(x * 0.0007, z * 0.0007, 2), bz = z * 0.0003;
+  const bar = sm(0.4, 0.97, n.ridged(bx + 17.7, bz + 4.4, 1)) * sm(0.05, 0.25, shelfN) * sm(-0.1, 0.2, n.fbm(x * 0.0015 - 9.9, z * 0.0015 + 6.1, 2));
+  const barDepth = 2 + 3 * (0.5 + 0.5 * n.fbm(x * 0.005, z * 0.005, 2));
+  depth -= Math.min(20, Math.max(0, depth - barDepth)) * bar;
+  return -Math.min(140, Math.max(1, depth));
+}
+
+/** The floor the old ground slopes down to outside the core: the seabed (or, with seabed = false, the flat S5-1 floor). */
+export function seaAllTarget(n: Noise2D, x: number, z: number): number {
+  const SA = Config.world.seaAll;
+  return SA.seabed ? seabedHeight(n, x, z) : SA.flatFloor;
 }

@@ -20,9 +20,9 @@ export const Config = {
     /**
      * SEA ALL (2026-11-30, HANDOFF_SEA_ALL_BN.md, step S5-1): 5 km of NEW SEA on every side of the map: the whole game = x x0..x1, z z0..z1 (20 km x 30 km).
      * The old land square (x, z -5000..5000), the rivers, roads and the south sea (southSea above) stay exactly as they were: the new layer (src/terrain/SeaAll.ts) only changes the ground OUTSIDE them.
-     * `blend` = metres over which the old mountain rim / sea floor slopes down to `flatFloor` (m, S5-1: flat deep sea; S5-2 adds the real seabed). enabled = false (or southSea.enabled = false) -> the old world exactly.
+     * `blend` = metres over which the old mountain rim / sea floor slopes down to `flatFloor` (m, S5-1: flat deep sea). S5-2: `seabed` = true -> the floor outside is the real seabed (SeaAll.ts seabedHeight: shelf, bank, ridge, trench, sandbar), false -> the flat floor. enabled = false (or southSea.enabled = false) -> the old world exactly.
      */
-    seaAll: { enabled: true as boolean, x0: -10_000, x1: 10_000, z0: -10_000, z1: 20_000, blend: 700, flatFloor: -80 },
+    seaAll: { enabled: true as boolean, x0: -10_000, x1: 10_000, z0: -10_000, z1: 20_000, blend: 700, flatFloor: -80, seabed: true as boolean },
   },
 
   terrain: {
