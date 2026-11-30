@@ -3264,6 +3264,101 @@ export class RoadNetwork {
    */
   private hkCdAdded = false;
 
+  /** BIG WATER step B2: the inside of every lifted bridge deck (polyline of the deck without its two end slabs). Under it the river may be widened (BigWater). */
+  readonly liftedDecks: { x0: number; x1: number; z0: number; z1: number; half: number; pts: number[][] }[] = [];
+
+  /** True if (x, z) is within `r` m of the inside of a lifted bridge deck. */
+  nearLiftedDeck(x: number, z: number, r: number): boolean {
+    for (const d of this.liftedDecks) {
+      if (x < d.x0 - r || x > d.x1 + r || z < d.z0 - r || z > d.z1 + r) continue;
+      for (const q of d.pts) if (Math.hypot(x - q[0], z - q[1]) < r + d.half) return true;
+    }
+    return false;
+  }
+
+  /** True if (x, z) lies under the inside of a lifted (longer + higher) bridge deck. */
+  liftedDeckAt(x: number, z: number): boolean {
+    for (const d of this.liftedDecks) {
+      if (x < d.x0 || x > d.x1 || z < d.z0 || z > d.z1) continue;
+      for (let i = 1; i < d.pts.length; i++) {
+        const ax = d.pts[i - 1][0], az = d.pts[i - 1][1], dx = d.pts[i][0] - ax, dz = d.pts[i][1] - az;
+        const l2 = dx * dx + dz * dz;
+        let t = l2 > 0 ? ((x - ax) * dx + (z - az) * dz) / l2 : 0;
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        if (Math.hypot(x - (ax + dx * t), z - (az + dz * t)) < d.half) return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * BIG WATER step B2 (user 2026-11-30: "bridge lomba koro, uchu koro, river choura koro"): makes chosen bridges LONGER (`extend` m on each side) and HIGHER (`raise` m; the road
+   * climbs back to its old level over `fall` m, never steeper than 0.8 x maxGrade). A target is skipped (and noted in the returned log) if the changed stretch would touch
+   * a junction pad, a junction, or another structure. Call once, after all roads exist (end of the road building in TerrainGenerator).
+   */
+  liftBridges(targets: readonly { road: string; x: number; z: number; extend: number; raise: number; fall?: number }[]): string[] {
+    const log: string[] = [];
+    const sm = (a: number, b: number, v: number): number => { const t = v <= a ? 0 : v >= b ? 1 : (v - a) / (b - a); return t * t * (3 - 2 * t); };
+    let changed = 0;
+    for (const t of targets) {
+      let best = -1, bd = 1e9;
+      for (const b of this.bridges) {
+        if (this.roads[b.roadId].name !== t.road) continue;
+        const d = Math.hypot(b.centerX - t.x, b.centerZ - t.z);
+        if (d < bd) { bd = d; best = b.id; }
+      }
+      if (best < 0 || bd > 80) { log.push(`${t.road} (${t.x}, ${t.z}): bridge not found`); continue; }
+      const b = this.bridges[best];
+      const r = this.roads[b.roadId];
+      const n = r.xs.length, step = r.step;
+      const ext = Math.ceil(t.extend / step);
+      const grade = (r.maxGrade > 0 ? r.maxGrade : 0.06) * 0.8;
+      const fall = Math.ceil(Math.max(t.fall ?? 0, (t.raise * 1.5) / grade) / step);
+      let a = b.i0, e = b.i1;
+      for (let q = 1; q <= ext; q++) { const k = b.i0 - q; if (k < 0 || r.bridgeOf[k] >= 0) break; a = k; }
+      for (let q = 1; q <= ext; q++) { const k = b.i1 + q; if (k >= n || r.bridgeOf[k] >= 0) break; e = k; }
+      const lo = Math.max(0, a - fall), hi = Math.min(n - 1, e + fall);
+      let why = '';
+      for (let k = lo; k <= hi && !why; k++) {
+        if (k < b.i0 || k > b.i1) { if (r.bridgeOf[k] >= 0 && r.bridgeOf[k] !== b.id) why = `another structure at point ${k}`; }
+        if (!why && this.pads.length > 0 && this.padAt(r.xs[k], r.zs[k])) why = `junction pad at point ${k}`;
+        if (!why) for (const j of this.junctions) if (Math.hypot(j.x - r.xs[k], j.z - r.zs[k]) < 45) { why = `junction at point ${k}`; break; }
+      }
+      if (why) { log.push(`${t.road} (${t.x}, ${t.z}): skipped, ${why}`); continue; }
+      for (let k = lo; k <= hi; k++) {
+        const out = k < a ? a - k : k > e ? k - e : 0;
+        r.ys[k] += t.raise * (out === 0 ? 1 : 1 - sm(0, fall, out));
+      }
+      for (let k = a; k <= e; k++) r.bridgeOf[k] = b.id;
+      b.i0 = a; b.i1 = e;
+      b.lengthM = (e - a) * step;
+      b.spanM = Math.max(b.spanM, b.lengthM - 2 * 20);
+      b.maxSpanM = b.spanM;
+      b.clearanceM += t.raise;
+      const m = Math.ceil(24 / step), pts: number[][] = [];
+      for (let k = a + m; k <= e - m; k++) pts.push([r.xs[k], r.zs[k]]);
+      if (pts.length >= 2) {
+        const half = r.halfWidth + r.shoulder + 25;
+        let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+        for (const q of pts) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); z0 = Math.min(z0, q[1]); z1 = Math.max(z1, q[1]); }
+        this.liftedDecks.push({ x0: x0 - half, x1: x1 + half, z0: z0 - half, z1: z1 + half, half, pts });
+      }
+      changed++;
+      log.push(`${t.road} (${t.x}, ${t.z}): bridge ${best} now ${b.lengthM} m long, deck +${t.raise} m, clearance ${b.clearanceM.toFixed(1)} m, points ${a}..${e}, climb back over ${fall * step} m`);
+    }
+    if (changed > 0) {
+      this.chunkSegs.clear();
+      this.padCells.clear();
+      this.chunkPads.clear();
+      this.cells.clear();
+      this.j1Cells.clear();
+      this.autoCells.clear();
+      this.regCache = null;
+      this.buildSegments();
+    }
+    return log;
+  }
+
   addHkCdRoads(): void {
     if (!Config.roads.hatikamrul.enabled || this.hkCdAdded) return;
     this.hkCdAdded = true;

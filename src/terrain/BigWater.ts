@@ -85,13 +85,13 @@ export class BigWater {
    * Plans the wider rivers. Call once, at the END of the TerrainGenerator constructor (roads, rail and pads must be ready).
    * `base` = natural ground WITHOUT rivers; `blocked` = true where something exists.
    */
-  plan(base: (x: number, z: number) => number, blocked: BlockedFn): void {
+  plan(base: (x: number, z: number) => number, blocked: BlockedFn, boost: BlockedFn = () => false): void {
     if (!this.enabled) return;
     const cfg = Config.terrain.bigWater.river;
     const segs = this.rivers.segments;
 
     // 1. split every river segment into pieces of at most ~40 m, shared nodes by position
-    interface Node { x: number; z: number; ws: number; wd: number; hw: number; locked: boolean; dx: number; dz: number; excess: number; nb: number[]; nbLen: number[] }
+    interface Node { boost: boolean; x: number; z: number; ws: number; wd: number; hw: number; locked: boolean; dx: number; dz: number; excess: number; nb: number[]; nbLen: number[] }
     const nodes: Node[] = [];
     const keyOf = new Map<string, number>();
     const nodeAt = (x: number, z: number, ws: number, wd: number, hw: number, locked: boolean): number => {
@@ -100,7 +100,7 @@ export class BigWater {
       if (i === undefined) {
         i = nodes.length;
         keyOf.set(k, i);
-        nodes.push({ x, z, ws, wd, hw, locked, dx: 0, dz: 0, excess: 0, nb: [], nbLen: [] });
+        nodes.push({ boost: boost(x, z), x, z, ws, wd, hw, locked, dx: 0, dz: 0, excess: 0, nb: [], nbLen: [] });
       } else if (locked) nodes[i].locked = true;
       return i;
     };
@@ -201,7 +201,7 @@ export class BigWater {
       };
       const eL = reach(1), eR = reach(-1);
       const lim = Math.min(eL, eR) * 0.6 + 0.5 * (eL + eR) * 0.4;
-      const w = Math.min(cap, lim, clearanceAt(n.x, n.z) - cfg.bankMargin);
+      const w = Math.min(cap, lim, clearanceAt(n.x, n.z) - (n.boost ? cfg.boostMargin : cfg.bankMargin));
       n.excess = Math.max(0, w - n.hw);
       if (n.excess < cfg.minExcess) n.excess = 0;
     }
@@ -212,7 +212,7 @@ export class BigWater {
       for (const n of nodes) {
         for (let q = 0; q < n.nb.length; q++) {
           const m = nodes[n.nb[q]];
-          const lim = m.excess + cfg.taper * n.nbLen[q];
+          const lim = m.excess + (n.boost && m.boost ? cfg.boostTaper : cfg.taper) * n.nbLen[q];
           if (n.excess > lim + 1e-6) { n.excess = lim; changed = true; }
         }
       }

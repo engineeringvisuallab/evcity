@@ -65,13 +65,20 @@ export const Config = {
      * BIG WATER (2026-11-30, src/terrain/BigWater.ts): wider rivers + the middle hill lake, a LATE terrain layer (no road / rail / pad / building moves).
      * enabled = false -> the old world exactly. river: half width of a node = min(maxHalfWidth, old * factor + add, land limit, clearance - bankMargin); `relief` = how far above the water
      * the natural ground may be and still be flooded; `taper` = max change of the extra half width per metre along the river; `bank` = bank blend width (m);
-     * `deeper` = extra depth (m) per metre of extra half width (max `maxDeeper`); rivers below `minWaterLevel` (sea mouths) or south of `maxZ` stay as they are.
+     * `boostMargin` / `boostTaper` = the same two limits near a lifted bridge (B2); `deeper` = extra depth (m) per metre of extra half width (max `maxDeeper`); rivers below `minWaterLevel` (sea mouths) or south of `maxZ` stay as they are.
      * hill: the lake that replaces the middle hill: water `level` (m), bowl `depth` (m), rock `wall` width (m) from the shore up to the natural hill.
      */
     bigWater: {
       enabled: true as boolean,
-      river: { factor: 4.5, add: 15, maxHalfWidth: 170, relief: 20, bankMargin: 25, minExcess: 3, taper: 1.0, bank: 22, deeper: 0.02, maxDeeper: 3, minWaterLevel: 1.5, maxZ: 2600 },
+      river: { factor: 4.5, add: 15, maxHalfWidth: 170, relief: 20, bankMargin: 25, minExcess: 3, taper: 1.0, bank: 22, deeper: 0.02, maxDeeper: 3, minWaterLevel: 1.5, maxZ: 2600, boostMargin: 8, boostTaper: 3 },
       hill: { level: 54, depth: 14, wall: 70 },
+      /** STEP B2: bridges made LONGER (`extend` m each side) and HIGHER (`raise` m) so the river under them can be widened (RoadNetwork.liftBridges). Matched by road name + the bridge centre. */
+      bridges: [
+        { road: 'M8', x: -543, z: 2322, extend: 70, raise: 6 },
+        { road: 'R4-20', x: -107, z: 1613, extend: 70, raise: 6 },
+        { road: 'R2-19', x: 2417, z: -1118, extend: 70, raise: 6 },
+        { road: 'R6-11', x: 1625, z: -1280, extend: 70, raise: 6 },
+      ] as { road: string; x: number; z: number; extend: number; raise: number; fall?: number }[],
     },
   },
 

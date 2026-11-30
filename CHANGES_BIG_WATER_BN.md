@@ -32,3 +32,10 @@
 | 29 | R4-24 | 3074 | -3076 | 72 | 16 | 10.5 | 124.1 | 122 | 0.6 |
 | 4 | M8 | 2961 | -1116 | 88 | 16 | 10.3 | 36.9 | 19 | 17 |
 | 43 | R2-55 | 3135 | 358 | 64 | 24 | 10.3 | 88.9 | 86.6 | 0.5 |
+
+## Step B2 (30 Nov 2026): 4 bridge lomba + uchu
+- `RoadNetwork.liftBridges()` (notun), `liftedDeckAt()`, `nearLiftedDeck()`; `Config.terrain.bigWater.bridges` (kon bridge, `extend` m duidike, `raise` m uchu); `TerrainGenerator` ei duto ke dake (road ar BigWater plan er moddhe). `bridgeLog` e kon bridge e ki holo likha thake.
+- Holo (4 ta, shob ok, kono junction/pad/onno bridge er shathe clash nei): M8 (-543, 2322) 272 m lomba, clearance 11.0 m; R4-20 (-107, 1613) 224 m, 6.1 m; R2-19 (2417, -1118) 208 m, 8.8 m; R6-11 (1625, -1280) 232 m, 8.8 m. Deck +6 m, road ager level e fire ashe 144-288 m er moddhe (grade <= 0.8 x maxGrade).
+- BigWater: lifted deck er bhitorer ongsho 'blocked' na, ar oikhane keep = 1 (deck er niche river khoda jay). Deck er 160 m er moddhe margin 8 m, taper 3 (`boostMargin`, `boostTaper`).
+- ASOL FOL: extra nodi-r pani matro +0.01 km2 (0.51 -> 0.52). Karon ei 4 crossing e nodi already 70-86 m choura, ar duidik e 40-100 m er moddhei road / building / zone. Margin aro kom korleo (10 m, taper 3, relief 30) shob jaygay mile maximum ~0.67 km2. Matro bridge lomba kore beshi pani pawa jay na.
+- NOT verified: bridge er pier / deck mesh notun length e thik ase kina (B3), game e drive / dekha, `tsc --noEmit` (sandbox e network nei). Ring (M8) er mesh/test (ring-structures-check, ring-drive-check) tomar PC te chalao.

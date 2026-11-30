@@ -110,6 +110,8 @@ export class TerrainGenerator {
   private bwMask = new Float32Array(2);
   private bwObst = new Map<number, number[]>();
   /** BIG WATER: true where something exists (road, rail, pad, building, farm, eng area, power line, residential zone). Set by planBigWater(). */
+  /** BIG WATER step B2: what liftBridges did (one line per target). */
+  bridgeLog: string[] = [];
   bwBlocked: ((x: number, z: number) => boolean) | null = null;
   /** The building pads (mall, evlab, library) only exist once their floor heights are known: roads + railway are planned on natural ground. */
   private padsReady = false;
@@ -146,6 +148,7 @@ export class TerrainGenerator {
       PLATEAU_M,
     );
     this.roads.addHkCdRoads(); // STEP HK-9c-2 sub-step 2: the dry stretches of the Hatikamrul C-D roads + slips (Config.roads.hatikamrul.enabled), after reprofileResidential, last of all so no old road sees them
+    if (Config.terrain.bigWater.enabled) this.bridgeLog = this.roads.liftBridges(Config.terrain.bigWater.bridges); // BIG WATER step B2: longer + higher bridges at chosen river crossings
     // the mall floor = the natural ground height at the plot centre (the plot is nearly level there, +-0.4 m)
     // the mall floor = the MEDIAN natural ground over its (bent) plot
     {
@@ -299,6 +302,7 @@ export class TerrainGenerator {
     for (const p of POLE_LINES) line(p.poles, 40);
     const m = this.bwMask;
     const blocked = (x: number, z: number): boolean => {
+      if (this.roads.liftedDeckAt(x, z)) return false; // under the inside of a lifted bridge deck the river may be widened
       this.roads.vegMaskAt(x, z, 1, m);
       if (m[0] > 0 || m[1] > 0.01) return true;
       if (this.railForm.inCorridor(x, z, 50)) return true;
@@ -318,7 +322,7 @@ export class TerrainGenerator {
       return false;
     };
     this.bwBlocked = blocked; // kept for the bridge step (B1/B2): 'does something exist here'
-    this.bigWater.plan(base, blocked);
+    this.bigWater.plan(base, blocked, (x, z) => this.roads.nearLiftedDeck(x, z, 160));
   }
 
   makeSample(): TerrainSample {
@@ -410,7 +414,7 @@ export class TerrainGenerator {
     // BIG WATER (LAST of all, gives way to roads / junction pads like the pads above): wider rivers + the middle hill lake
     if (this.bigWater.active && this.bigWater.near(x, z)) {
       this.roads.maskAt(x, z, 1, this.bwMask);
-      const k = 1 - this.bwMask[1];
+      const k = this.roads.liftedDeckAt(x, z) ? 1 : 1 - this.bwMask[1];
       if (k > 0) this.bigWater.apply(x, z, out, k);
     }
   }
