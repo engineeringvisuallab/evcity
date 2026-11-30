@@ -60,6 +60,8 @@ export const Config = {
       /** A river never cuts a gorge deeper than this (m); deeper -> river ends in a pond. */
       maxCut: 22,
       maxLakes: 3,
+      /** RIVER STEP R2b (src/terrain/RiverReconnect.ts): the main river was BURIED under level pads (airport, farm fields) in four stretches; a late layer re-cuts the same channel through them. enabled = false -> the old world. `buriedBy` = pad higher than the river ground by this (m) counts as buried, `margin` = extra length (m) cut before / after, `wall` = gorge wall slope (m per m), `maxWall` = widest wall (m) the layer looks at, `minWaterLevel` = below this (sea mouth) nothing is done. */
+      reconnect: { enabled: true as boolean, buriedBy: 1.5, margin: 60, wall: 0.5, maxWall: 90, minWaterLevel: 1.5 },
     },
     /**
      * BIG WATER (2026-11-30, src/terrain/BigWater.ts): wider rivers + the middle hill lake, a LATE terrain layer (no road / rail / pad / building moves).

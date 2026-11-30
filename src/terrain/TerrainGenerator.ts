@@ -28,6 +28,7 @@ const PLATEAU_M = 28;
 import { BUILDING_PLACEMENTS } from '../buildings/Placements';
 import { FILL_PLACEMENTS } from '../buildings/PlacementsFill';
 import { BigWater } from './BigWater';
+import { RiverReconnect } from './RiverReconnect';
 import { ENGINEERING_AREAS } from '../city/EngineeringZones';
 import { POWER_LINES } from '../power/PowerRoutesData';
 import { POLE_LINES } from '../power/PoleLinesData';
@@ -107,6 +108,8 @@ export class TerrainGenerator {
   private scratch: TerrainSample = { h: 0, water: NaN, fx: 0, fz: 0 };
   /** BIG WATER (2026-11-30): wider rivers + the middle hill lake, a LATE layer applied at the very end of sample() (src/terrain/BigWater.ts, Config.terrain.bigWater). */
   readonly bigWater: BigWater;
+  /** RIVER STEP R2b: re-cuts the main river through the level pads that buried it (src/terrain/RiverReconnect.ts, Config.terrain.river.reconnect). */
+  readonly riverReconnect: RiverReconnect;
   private bwMask = new Float32Array(2);
   private bwObst = new Map<number, number[]>();
   /** BIG WATER: true where something exists (road, rail, pad, building, farm, eng area, power line, residential zone). Set by planBigWater(). */
@@ -125,6 +128,7 @@ export class TerrainGenerator {
     const base = (x: number, z: number) => this.baseHeightAt(x, z);
     this.rivers = new RiverNetwork(base);
     this.bigWater = new BigWater(this.rivers);
+    this.riverReconnect = new RiverReconnect(this.rivers);
     this.lakes = new LakeSet(seed, base, this.sites, this.rivers);
     this.rivers.moveStpReach(); // STP reach: after the lakes (their RNG sees the old river), before roads / rail / pads
     // STEP HK-10a: the ponds inside the Hatikamrul loops (only with the switch ON; they are added AFTER every older lake)
@@ -273,6 +277,7 @@ export class TerrainGenerator {
     });
     this.padsReady = true;
     this.planBigWater(base);
+    this.riverReconnect.plan((x, z, o) => this.sampleGround(x, z, o), (x, z, o) => this.sample(x, z, o), () => this.makeSample()); // RIVER R2b: after BigWater is planned
   }
 
   /** BIG WATER: plans the wider rivers once everything else exists. `blocked` = something exists here (road, rail, pad, building, farm, engineering area, power line, residential zone). */
@@ -410,6 +415,12 @@ export class TerrainGenerator {
       this.roads.maskAt(x, z, 1, this.hkPadMask);
       const k = 1 - this.hkPadMask[1];
       if (k > 0) out.h = hkPadHeight(x, z, out.h, k);
+    }
+    // RIVER R2b: the main river is re-cut through the pads that buried it (gives way to roads / junction pads, like BigWater)
+    if (this.riverReconnect.active && this.riverReconnect.near(x, z)) {
+      this.roads.maskAt(x, z, 1, this.bwMask);
+      const kr = this.roads.liftedDeckAt(x, z) ? 1 : 1 - this.bwMask[1]; // under a lifted bridge deck the river may be cut (same rule as BigWater)
+      if (kr > 0) this.riverReconnect.apply(x, z, out, kr);
     }
     // BIG WATER (LAST of all, gives way to roads / junction pads like the pads above): wider rivers + the middle hill lake
     if (this.bigWater.active && this.bigWater.near(x, z)) {
