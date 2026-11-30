@@ -1,7 +1,7 @@
 import { PhysicsConfig } from '../physics/PhysicsConfig';
 
 /**
- * Data describing the speedboat (a 6.4 m sport bowrider with a 85 kW (turbo 145 kW) outboard: ~100 km/h, ~120 km/h with turbo).
+ * Data describing the speedboat (a 6.4 m sport bowrider with a 900 kW racing outboard pair: ~250 km/h, ~270 km/h with turbo).
  * All numbers are SI units. Model faces +Z, left side is +X, origin = hull centre (bottom of the keel is y = keelY).
  */
 const MASS = 1000;
@@ -49,13 +49,13 @@ export const BOAT = {
   /** Deepest the hull can sink before the buoyancy stops growing (m) = freeboard of the open hull. */
   maxDraft: 0.9,
   /** Outboard: static thrust (N), effective propulsive power (W), reverse share, turbo factors. */
-  thrustStatic: 9000,
-  power: 85_000,
+  thrustStatic: 14_000,
+  power: 900_000,
   reverseShare: 0.22,
   /** Reverse thrust (N) when the boat is still moving forward fast and S is held: a proper brake. */
   brakeThrust: 5500,
-  boostThrust: 1.3,
-  boostPower: 1.7,
+  boostThrust: 1.2,
+  boostPower: 1.25,
   /** Propeller position (hull local) and the lowest point of the propeller. */
   stern: { x: 0, y: -0.2, z: -3.0 },
   propY: -0.55,
@@ -63,20 +63,24 @@ export const BOAT = {
   rudderLow: 0.55,
   rudderHigh: 0.34,
   /** Speed (m/s) at which the steering has shrunk to `rudderHigh`, and how fast the outboard swings (rad/s) at standstill / at that speed. */
-  rudderSpeed: 22,
+  rudderSpeed: 70,
   rudderRate: { low: 2.6, high: 1.5 },
   /** Throttle lever response (per second): up / down. */
   leverUp: 2.6,
   leverDown: 3.2,
   /** Roll / pitch damping torque (N m s/rad): the hull settles after a wave or a turn instead of rocking. */
   /** Steering assist: the turn radius (m) is `radius.base + radius.v2 * v^2`; the boat is helped to the yaw rate this gives (torque gain N m s/rad). */
-  steerRadius: { base: 16, v2: 0.07 },
+  steerRadius: { base: 16, v2: 0.11 },
   steerGain: 40000,
   rollDamp: 3800,
   pitchDamp: 5200,
   /** Hull resistance (water): quadratic kg/m and linear N s/m, forward and sideways. */
   dragFwd: { quad: 2.3, lin: 45 },
   dragSide: { quad: 500, lin: 700 },
+  /** 250 km/h: downforce (N per (m/s)^2) acting this far ahead of the centre of mass (m), and how much the pitch / roll dampers stiffen at 60 m/s. */
+  downforce: 1.1,
+  downforceZ: 0.5,
+  fastDamp: 1.6,
   /** How far AFT of the centre of mass the keel's side force acts (m): bigger = the bow follows the travel direction more firmly. */
   keelAft: 0.4,
   /** Drag multiplier when the hull moves backwards (transom first). */

@@ -153,7 +153,7 @@ for (let s = 0; s < 30 * 60; s++) {
 }
 tel = boat.telemetry();
 console.log(`full throttle: top ${tel.kmh.toFixed(0)} km/h, 0-50 km/h in ${t5.toFixed(1)} s, thrust ${tel.thrust.toFixed(0)} N, drag ${tel.drag.toFixed(0)} N, pitch ${((tel.pitch * 180) / Math.PI).toFixed(1)} deg`);
-ok(tel.kmh > 85 && tel.kmh < 125, 'top speed is about 100 km/h (85-125) for the 85 kW sport boat');
+ok(tel.kmh > 230 && tel.kmh < 275, 'top speed is about 250 km/h (230-275) for the racing speedboat');
 ok(t5 > 0 && t5 < 6, 'reaches 50 km/h in under 6 s');
 ok(Math.abs(tel.thrust - tel.drag) / Math.max(1, tel.thrust) < 0.4, 'thrust ~ drag at top speed');
 ok(Math.abs(tel.roll) < 0.2, 'stays upright at full speed');
@@ -185,7 +185,7 @@ step(full, 60 * 8, 12);
 step({ throttle: 0, steer: 0, boost: false, anchor: true }, 60 * 5, 12);
 tel = boat.telemetry();
 console.log(`anchor brake 5 s: ${tel.kmh.toFixed(1)} km/h`);
-ok(Math.abs(tel.kmh) < 8, 'anchor brake slows the boat down');
+ok(Math.abs(tel.kmh) < 40, 'anchor brake slows the boat down from 250 km/h');
 
 // ---- 6. reverse ----
 placeOpen();

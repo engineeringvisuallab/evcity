@@ -9,6 +9,8 @@ import type { BoatHUD } from '../ui/BoatHUD';
 import type { HUD } from '../ui/HUD';
 import { Boat, type BoatDeps, type BoatInput } from './Boat';
 import { BoatAudio } from './BoatAudio';
+import { BoatDriver, openRun } from './BoatAI';
+import { randomAppearance } from '../people/PersonModel';
 
 export interface BoatManagerDeps {
   boat: BoatDeps;
@@ -23,6 +25,12 @@ export interface BoatManagerDeps {
   /** World position -> screen pixels (null if behind the camera). */
   project: (world: THREE.Vector3) => { x: number; y: number } | null;
 }
+
+/** People in speedboats in the open sea (spawned around the player, removed when far away). */
+const MAX_AI = 4;
+const AI_SPAWN_MIN = 120;
+const AI_SPAWN_MAX = 250;
+const AI_REMOVE = 700;
 
 const ENTER_DIST = 7;
 /** Only get out when (almost) stopped. */
@@ -156,6 +164,58 @@ export class BoatManager {
     return b;
   }
 
+  private aiBoats: Boat[] = [];
+  private aiTimer = 0;
+
+  /**
+   * People in the sea: every 2.5 s, if the player is near open sea, a speedboat with a computer pilot appears on deep sea water
+   * 120..250 m away (out of the way of the player), at most MAX_AI at a time; boats far away are removed.
+   */
+  private ambient(dt: number, focus: THREE.Vector3): void {
+    this.aiTimer -= dt;
+    if (this.aiTimer > 0) return;
+    this.aiTimer = 2.5;
+    const T = this.d.boat.terrain;
+    for (let i = this.aiBoats.length - 1; i >= 0; i--) {
+      const b = this.aiBoats[i];
+      b.getWorldPosition(this.tmp);
+      if (Math.hypot(this.tmp.x - focus.x, this.tmp.z - focus.z) > AI_REMOVE) {
+        this.aiBoats.splice(i, 1);
+        const j = this.boats.indexOf(b);
+        if (j >= 0) this.boats.splice(j, 1);
+        b.dispose();
+      }
+    }
+    if (this.aiBoats.length >= MAX_AI || this.skipper === null && this.d.player.inVehicle) return;
+    const sc = T.makeSample();
+    for (let tries = 0; tries < 10; tries++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = AI_SPAWN_MIN + Math.random() * (AI_SPAWN_MAX - AI_SPAWN_MIN);
+      const x = focus.x + Math.cos(a) * r;
+      const z = focus.z + Math.sin(a) * r;
+      T.sample(x, z, sc);
+      if (Number.isNaN(sc.water) || Math.abs(sc.water) > 1.5 || sc.water - sc.h < 6) continue; // open sea only (not lakes, rivers)
+      const level = sc.water;
+      if (this.boats.some((o) => { o.getWorldPosition(this.tmp); return Math.hypot(this.tmp.x - x, this.tmp.z - z) < 60; })) continue;
+      let yaw = 0;
+      let best = -1;
+      for (let k = 0; k < 8; k++) {
+        const y = (k / 8) * Math.PI * 2;
+        const run = openRun(T, sc, x, z, y, 300);
+        if (run > best) {
+          best = run;
+          yaw = y;
+        }
+      }
+      if (best < 150) continue;
+      const boat = this.spawn(x, z, level, yaw);
+      boat.ai = new BoatDriver(boat, T, 0.45 + Math.random() * 0.55);
+      boat.seatPlayer(true, randomAppearance(Math.random));
+      this.aiBoats.push(boat);
+      return;
+    }
+  }
+
   /** Get into a boat from anywhere (used right after it was called while swimming). */
   board(b: Boat): void {
     if (!this.skipper) this.enter(b);
@@ -173,7 +233,10 @@ export class BoatManager {
     h.steer = (k('KeyA') ? 1 : 0) - (k('KeyD') ? 1 : 0);
     h.boost = k('ShiftLeft') || k('ShiftRight');
     h.anchor = k('Space');
-    for (const b of this.boats) b.fixedUpdate(dt, b === this.skipper ? h : null);
+    for (const b of this.boats) {
+      if (b.ai && b.enabled) b.ai.update(dt);
+      b.fixedUpdate(dt, b === this.skipper ? h : b.ai ? b.ai.input : null);
+    }
   }
 
   afterStep(): void {
@@ -201,6 +264,7 @@ export class BoatManager {
 
   /** Every frame. `focus` = world position of the camera (decides which boats are simulated). */
   update(dt: number, alpha: number, focus: THREE.Vector3): void {
+    this.ambient(dt, focus);
     for (const b of this.boats) {
       b.getWorldPosition(this.tmp);
       const dist = Math.hypot(this.tmp.x - focus.x, this.tmp.z - focus.z);
@@ -234,7 +298,7 @@ export class BoatManager {
     for (const b of this.boats) {
       b.getWorldPosition(this.tmp);
       const dd = Math.hypot(this.tmp.x - this.tmp2.x, this.tmp.z - this.tmp2.z);
-      if (dd < bd && Math.abs(this.tmp.y - this.tmp2.y) < 4.5) {
+      if (!b.ai && dd < bd && Math.abs(this.tmp.y - this.tmp2.y) < 4.5) {
         bd = dd;
         best = b;
       }

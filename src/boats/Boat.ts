@@ -8,11 +8,13 @@ import { PhysicsConfig } from '../physics/PhysicsConfig';
 import type { TerrainGenerator } from '../terrain';
 import { clamp } from '../utils/math';
 import type { FloatingOrigin } from '../world/FloatingOrigin';
-import { ENGINEER_LOOK, PersonModel } from '../people/PersonModel';
+import { ENGINEER_LOOK, PersonModel, type Appearance } from '../people/PersonModel';
 import { BoatModel } from './BoatModel';
 import { BoatWake } from './BoatWake';
 import { BOAT } from './BoatSpec';
-import { waveHeight, waveScale } from '../water/WaterWaves';
+import { WaterClock, waveHeight, waveScale } from '../water/WaterWaves';
+import { WakeRibbon } from './WakeRibbon';
+import type { BoatDriver } from './BoatAI';
 
 /** Helm controls. */
 export interface BoatInput {
@@ -83,6 +85,13 @@ export class Boat implements OrbitTarget {
   readonly model = new BoatModel();
   readonly body: RAPIER.RigidBody;
   private wake: BoatWake;
+  /** The water the hull pushes aside (Kelvin arms, trough, foam). */
+  readonly ribbon: WakeRibbon;
+  /** Set for boats driven by a computer pilot (people in the sea). */
+  ai: BoatDriver | null = null;
+  private baseLevel = 0;
+  private baseScale = 0;
+  private bow = new THREE.Vector3();
   private playerSeat: PersonModel | null = null;
 
   occupied = false;
@@ -163,6 +172,7 @@ export class Boat implements OrbitTarget {
 
     d.scene.add(this.model.root);
     this.wake = new BoatWake(d.scene);
+    this.ribbon = new WakeRibbon(d.scene);
     this.waterY = spawnWorld.y;
     this.prevPos.copy(local);
     this.currPos.copy(local);
@@ -226,9 +236,9 @@ export class Boat implements OrbitTarget {
   }
 
   /** Put the player (or nobody) behind the wheel. */
-  seatPlayer(on: boolean): void {
+  seatPlayer(on: boolean, look: Appearance = ENGINEER_LOOK): void {
     if (on && !this.playerSeat) {
-      const m = new PersonModel(ENGINEER_LOOK);
+      const m = new PersonModel(look);
       m.root.removeFromParent();
       m.setSeated(true);
       m.root.position.set(BOAT.seat.x, BOAT.seat.y, BOAT.seat.z);
@@ -298,7 +308,11 @@ export class Boat implements OrbitTarget {
     const flowX = centreWet ? this.sc.fx : 0;
     const flowZ = centreWet ? this.sc.fz : 0;
     this.current = Math.hypot(flowX, flowZ);
-    if (centreWet) this.waterY = this.sc.water + this.waveAt(t.x + ox, t.z + oz, this.sc);
+    if (centreWet) {
+      this.waterY = this.sc.water + this.waveAt(t.x + ox, t.z + oz, this.sc);
+      this.baseLevel = this.sc.water;
+      this.baseScale = waveScale(this.sc.water, this.current, Math.max(0, this.sc.water - this.sc.h));
+    }
     this.depth = centreWet ? Math.max(0, this.sc.water - this.sc.h) : 0;
 
     // ---- buoyancy (Archimedes) at every hull point ----
@@ -378,6 +392,14 @@ export class Boat implements OrbitTarget {
     this.off.set(0, BOAT.com.y - 0.04, -BOAT.keelAft).applyQuaternion(this.q);
     body.addForceAtPoint({ x: this.f.x, y: this.f.y, z: this.f.z }, { x: t.x + this.off.x, y: t.y + this.off.y, z: t.z + this.off.z }, true);
 
+    // at racing speed the hull is pressed down by its own airflow (sport hull + trim tabs): downforce ~ v^2 just ahead of the centre of mass, so it does not take off from every wave
+    const vFwd = Math.max(0, this.rel.z);
+    const down = BOAT.downforce * vFwd * vFwd * (this.immersion > 0.02 ? 1 : 0.5);
+    this.off.set(0, 0, BOAT.downforceZ).applyQuaternion(this.q);
+    body.addForceAtPoint({ x: 0, y: -down, z: 0 }, { x: t.x + this.off.x, y: t.y + this.off.y, z: t.z + this.off.z }, true);
+    // faster = stiffer: pitch / roll damping grows with speed (a 250 km/h hull must not pogo)
+    const fast = 1 + BOAT.fastDamp * clamp(vFwd / 60, 0, 1.3);
+
     // yaw damping (water resists the boat turning)
     const yd = -(BOAT.yawDamp.lin * wlY + BOAT.yawDamp.quad * Math.abs(wlY) * wlY) * imm;
     // roll / pitch damping: the hull settles after a wave or a hard turn instead of rocking (easier to drive)
@@ -387,7 +409,7 @@ export class Boat implements OrbitTarget {
     const wantYaw = (u * vs) / (BOAT.steerRadius.base + BOAT.steerRadius.v2 * vs * vs);
     const grip = clamp(this.immersion / 0.12, 0, 1); // the hull still bites while it skips over a wave
     const assist = BOAT.steerGain * (wantYaw - wlY) * grip * clamp(Math.abs(vs) / 5, 0, 1);
-    this.tq.set(-BOAT.pitchDamp * wl.x * imm, yd + assist, -BOAT.rollDamp * wl.z * imm).applyQuaternion(this.q);
+    this.tq.set(-BOAT.pitchDamp * fast * wl.x * Math.max(imm, 0.25 * clamp(vFwd / 30, 0, 1)), yd + assist, -BOAT.rollDamp * fast * wl.z * Math.max(imm, 0.25 * clamp(vFwd / 30, 0, 1))).applyQuaternion(this.q);
     body.addTorque({ x: this.tq.x, y: this.tq.y, z: this.tq.z }, true);
 
     // ---- safety nets ----
@@ -424,6 +446,9 @@ export class Boat implements OrbitTarget {
       this.pt.set(BOAT.stern.x, 0, BOAT.stern.z - 0.2).applyQuaternion(this.renderQuat).add(this.renderPos);
       this.bowPt.set(0, 0, BOAT.length * 0.5 - 0.5).applyQuaternion(this.renderQuat).add(this.renderPos);
       this.sidePt.set(1, 0, 0).applyQuaternion(this.renderQuat);
+      this.bow.set(0, 0, BOAT.length * 0.5 - 0.3).applyQuaternion(this.renderQuat).add(this.renderPos);
+      const o = this.d.origin.origin;
+      this.ribbon.update(WaterClock.time, this.bow.x + o.x, this.bow.z + o.z, Math.abs(this.fSpeed), this.baseLevel, this.baseScale, this.depth, this.immersion > 0.12, o.x, o.z);
       this.wake.update(dt, this.pt, this.waterY, Math.abs(this.fSpeed), this.propWet && Math.abs(this.lever) > 0.05, this.bowPt, this.sidePt);
     }
   }
@@ -434,6 +459,11 @@ export class Boat implements OrbitTarget {
     this.model.root.position.copy(this.renderPos);
     this.model.root.quaternion.copy(this.renderQuat);
     this.model.animate(dt, this.lever, this.rudder, this.propWet);
+  }
+
+  /** Speed through the water along the hull (m/s, + forward). */
+  fSpeedNow(): number {
+    return this.fSpeed;
   }
 
   telemetry(): BoatTelemetry {
@@ -465,6 +495,7 @@ export class Boat implements OrbitTarget {
   dispose(): void {
     this.seatPlayer(false);
     this.wake.dispose();
+    this.ribbon.dispose();
     this.d.scene.remove(this.model.root);
     this.model.dispose();
     this.d.physics.world.removeRigidBody(this.body);

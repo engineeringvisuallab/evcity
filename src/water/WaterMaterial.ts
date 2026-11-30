@@ -202,6 +202,9 @@ export interface SkyUniforms {
   uSunColor: { value: THREE.Color };
 }
 
+/** The sky colours the water reflects: boat wakes reuse them so they match the sea. Set by the first WaterMaterial. */
+export const SharedSky: { sky: SkyUniforms | null } = { sky: null };
+
 /** Water quality: how many waves, how much detail. 0 = low, 1 = medium, 2 = high. */
 export const WATER_WAVES_BY_QUALITY = [3, 5, 7] as const;
 
@@ -224,6 +227,7 @@ export class WaterMaterial {
   readonly uUnderColor = { value: new THREE.Color(0.02, 0.2, 0.3) };
 
   constructor(sky: SkyUniforms) {
+    SharedSky.sky = sky;
     this.material = new THREE.ShaderMaterial({
       vertexShader: VERT,
       fragmentShader: FRAG,
