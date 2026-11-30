@@ -46,11 +46,11 @@ function triangulate(p: V2[]): Array<[number, number, number]> {
   return out;
 }
 
-export function buildRingUTurnMesh(ring: RingLike, stations: readonly number[], heightAt: (x: number, z: number) => number): RingUTurnMeshData {
+export function buildRingUTurnMesh(ring: RingLike, stations: readonly number[], heightAt: (x: number, z: number) => number, lift: number = RU_LIFT): RingUTurnMeshData {
   const positions: number[] = [], colors: number[] = [], indices: number[] = [];
   const st = { units: 0, tris: 0, verts: 0, opening: 0, solid: 0, dashed: 0, taper: 0 };
   const u = ringUTurnUnit();
-  const vert = (x: number, z: number, c: [number, number, number]): number => { positions.push(x, heightAt(x, z) + RU_LIFT, z); colors.push(c[0], c[1], c[2]); return st.verts++; };
+  const vert = (x: number, z: number, c: [number, number, number]): number => { positions.push(x, heightAt(x, z) + lift, z); colors.push(c[0], c[1], c[2]); return st.verts++; };
   const tri = (a: number, b: number, c: number): void => {
     // face up: flip when the normal points down
     const ax = positions[a * 3], az = positions[a * 3 + 2], bx = positions[b * 3], bz = positions[b * 3 + 2], cx = positions[c * 3], cz = positions[c * 3 + 2];

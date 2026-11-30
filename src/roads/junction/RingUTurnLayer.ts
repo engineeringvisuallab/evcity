@@ -3,7 +3,7 @@
 // The ring itself is not changed. If the build fails the layer is skipped and the game continues (same rule as J300Layer). NOT in this layer: collision, AI U-turns, signs, arrows, lamps.
 import * as THREE from 'three';
 import type { RoadNetwork } from '../RoadNetwork';
-import { buildRingUTurnMesh } from './RingUTurnMesh';
+import { buildRingUTurnMesh, RU_LIFT } from './RingUTurnMesh';
 
 export class RingUTurnLayer {
   private readonly group = new THREE.Group();
@@ -11,6 +11,9 @@ export class RingUTurnLayer {
   private geo: THREE.BufferGeometry | null = null;
 
   static urlFlag(): boolean { try { return typeof location !== 'undefined' && new URLSearchParams(location.search).get('ringuturn') === '1'; } catch { return false; } }
+
+  /** Look test without editing code: open the game with ?ringuturn=1&ringlift=0.12 (metres over the height field, 0.01 .. 0.3; default RU_LIFT). */
+  static urlLift(): number { try { const v = typeof location !== 'undefined' ? Number(new URLSearchParams(location.search).get('ringlift')) : NaN; return Number.isFinite(v) && v >= 0.01 && v <= 0.3 ? v : RU_LIFT; } catch { return RU_LIFT; } }
 
   constructor(private readonly parent: THREE.Object3D, enabled: boolean, roads: RoadNetwork, stations: readonly number[], heightAt: (x: number, z: number) => number) {
     this.group.name = 'ring-uturn';
@@ -21,7 +24,7 @@ export class RingUTurnLayer {
   private build(roads: RoadNetwork, stations: readonly number[], heightAt: (x: number, z: number) => number): void {
     const ring = roads.roads.find((r) => r.name === 'M8');
     if (!ring) { console.warn('[RingUTurnLayer] ring M8 not found, layer skipped'); return; }
-    const d = buildRingUTurnMesh(ring, stations, heightAt);
+    const d = buildRingUTurnMesh(ring, stations, heightAt, RingUTurnLayer.urlLift());
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(d.positions, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(d.colors, 3));
