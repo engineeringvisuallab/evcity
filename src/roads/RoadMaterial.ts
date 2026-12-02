@@ -95,8 +95,10 @@ const FRAG_COLOR = /* glsl */ `
   vec3 col = mix(roadSurface, gravel, smoothstep(hw - 0.12, hw + 0.12, au));
   float inRoad = 1.0 - smoothstep(hw - 0.12, hw + 0.12, au);
 
-  float fadeEdge = smoothstep(2.0, 7.0, vRd.w);
-  float fadeMid = smoothstep(7.0, 16.0, vRd.w);
+  // ROAD LOOK 2: w = metres to the junction mouth (or road end) minus 5 m (RoadMesh JUNCTION_BACK); the fades are measured from the mouth again
+  float wf = vRd.w + 5.0;
+  float fadeEdge = smoothstep(2.0, 7.0, wf);
+  float fadeMid = smoothstep(7.0, 16.0, wf);
   float dash = step(fract(s / 9.0), 0.55);
   if (isEarth) {
     // ---- EARTHEN TRACK: packed brown earth, two darker wheel ruts, a thin grassy / dusty middle, ragged edges ----
@@ -235,6 +237,17 @@ const FRAG_COLOR = /* glsl */ `
     // white lane lines on arterials / collectors too (the freeway branch already has its own dashed white lines)
     if (hw <= 6.0 && sec.x <= 0.0) col = mix(col, vec3(0.88), evcLine(au - (hw - 0.4), 0.075) * inRoad * fadeEdge * (1.0 - kerbM));
   }
+  // ROAD LOOK 2: where this road meets a bigger road at grade (w < 0 only there, never at a plain road end): a zebra crossing 1-4 m before the
+  // bigger road's kerb and a solid white stop line behind it (city roads); a stop line 3 m before the kerb on country roads.
+  if (!isEarth && vRd.z > 0.0 && vRd.w < 0.0) {
+    bool cityRd = isCityMain || isLocalRd;
+    float wJ = vRd.w;
+    float zeb = cityRd ? (step(-4.0, wJ) * step(wJ, -1.0)) * step(0.5, fract(u / 1.0)) * (1.0 - smoothstep(hw - 0.6, hw - 0.3, au)) : 0.0;
+    float stopAt = cityRd ? -0.2 : -3.2;
+    float stopL = 1.0 - smoothstep(0.2, 0.24, abs(wJ - stopAt));
+    float wearJ = 0.8 + 0.2 * evcRdNoise(vec2(u * 3.0, s * 1.3));
+    col = mix(col, vec3(0.88), max(zeb, stopL) * inRoad * wearJ);
+  }
   // Subtle transverse concrete expansion joints along normal road ribbons.
   // At junction ends fadeMid is zero, so these seams do not clutter intersections.
   float seamPos = fract(s / 8.0);
@@ -276,6 +289,6 @@ export class RoadMaterial extends THREE.MeshLambertMaterial {
       // RAIN: wet asphalt (darker, shiny, puddles, rain rings)
       patchWet(shader, { darken: 0.4, gloss: 1.0, puddle: 1.0 });
     };
-    this.customProgramCacheKey = () => 'evc-road-v18-m6-m8-section';
+    this.customProgramCacheKey = () => 'evc-road-v19-look2';
   }
 }

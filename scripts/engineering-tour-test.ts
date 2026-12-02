@@ -17,6 +17,7 @@ class El {
   textContent = '';
   isConnected = true;
   disabled = false;
+  classList = { add: (): void => {}, remove: (): void => {}, toggle: (): boolean => false, contains: (): boolean => false };
   private html = '';
   set innerHTML(v: string) { this.html = v; this.children = [new El(), new El(), new El()]; }
   get innerHTML(): string { return this.html; }
@@ -35,7 +36,7 @@ const keyListeners: ((e: { code: string }) => void)[] = [];
   removeEventListener: (t: string, f: (e: { code: string }) => void) => { const i = keyListeners.indexOf(f); if (t === 'keydown' && i >= 0) keyListeners.splice(i, 1); },
 });
 const head = new El();
-(globalThis as Record<string, unknown>).document = { createElement: () => new El(), head };
+(globalThis as Record<string, unknown>).document = { createElement: () => new El(), head, documentElement: new El(), addEventListener: (): void => {} };
 
 let bad = 0;
 const ok = (c: boolean, m: string): void => { console.log(c ? 'PASS' : 'FAIL', m); if (!c) bad++; };

@@ -4006,6 +4006,118 @@ export class RoadNetwork {
     for (const c of this.culverts) c.roadY = Math.round(c.roadY * 100) / 100;
   }
 
+  /**
+   * ROAD LOOK 1 (junction mouths): is (x, z) on the asphalt of ANOTHER road than the one of segment `own`, at about height y?
+   * 0 = no; 1 = yes, but that road ranks below this one here; 2 = yes, and it ranks above (a lower tier number, or the same tier while this road
+   * ends here and that one does not). The ribbon builder sinks a vertex a little where the other road must be drawn on top, so two ribbons that
+   * overlap at a junction no longer fight (ragged pale patches of footpath / shoulder on the asphalt, the minor road's centre line across the major road).
+   * `ownEndD` = distance (m) of the point from the nearest end of its own road. Only the road ribbons use it; the road data is untouched.
+   */
+  otherAsphaltAt(x: number, z: number, y: number, own: number, ownEndD: number, ownRoadIdx = -1): 0 | 1 | 2 {
+    const segs = this.cellOf(x, z);
+    if (!segs) return 0;
+    const ownRoad = ownRoadIdx >= 0 ? ownRoadIdx : this.segRoad[own];
+    const me = this.roads[ownRoad];
+    let res: 0 | 1 | 2 = 0;
+    for (let q = 0; q < segs.length; q++) {
+      const s = segs[q];
+      const ri = this.segRoad[s];
+      if (ri === ownRoad) continue;
+      const abx = this.sbx[s] - this.sax[s];
+      const abz = this.sbz[s] - this.saz[s];
+      const l2 = abx * abx + abz * abz;
+      let t = l2 > 0 ? ((x - this.sax[s]) * abx + (z - this.saz[s]) * abz) / l2 : 0;
+      t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const d = Math.hypot(x - (this.sax[s] + abx * t), z - (this.saz[s] + abz * t));
+      if (d > this.shw[s] - 0.2) continue;
+      const sy = this.say[s] + (this.sby[s] - this.say[s]) * t;
+      if (Math.abs(sy - y) > 1.2) continue; // a road on another level (bridge / underpass): not a junction
+      const o = this.roads[ri];
+      if (o.earth) continue;
+      let above = o.tier < me.tier;
+      if (!above && o.tier === me.tier) {
+        const i = this.segPt[s];
+        const sAlong = o.cum[i] + Math.sqrt(l2) * t;
+        const oEnd = o.closed ? 999 : Math.min(sAlong, o.length - sAlong);
+        above = ownEndD < oEnd;
+      }
+      if (above) return 2;
+      res = 1;
+    }
+    return res;
+  }
+
+  /** Road index (into `roads`) of segment s. */
+  segmentRoadIndex(s: number): number {
+    return this.segRoad[s];
+  }
+
+  private spanCache = new Map<number, Float64Array>();
+  private spanKey: Int32Array | null = null;
+  /**
+   * ROAD LOOK 2 (stop lines): the stretches [s0, s1, s0, s1, ...] (metres along road `ri`) where its centreline runs over the asphalt of a
+   * HIGHER-ranked road at the same level, i.e. where it meets a bigger road at grade. The ribbon measures the stop line / zebra / marking fade
+   * from these. Stretches inside an auto pad, an engineered pad or J1 are left out (those draw their own paint). Cached per road network build.
+   */
+  junctionSpans(ri: number): Float64Array {
+    if (this.spanKey !== this.segRoad) { this.spanCache.clear(); this.spanKey = this.segRoad; }
+    const hit = this.spanCache.get(ri);
+    if (hit) return hit;
+    const r = this.roads[ri];
+    const out: number[] = [];
+    let own = -1;
+    for (let q = 0; q < this.segRoad.length; q++) if (this.segRoad[q] === ri) { own = q; break; }
+    if (own >= 0 && !r.earth) {
+      const n = r.xs.length, last = r.closed ? n : n - 1;
+      let open = -1, prevS = 0;
+      for (let i = 0; i < last; i++) {
+        const j = (i + 1) % n;
+        const len = Math.hypot(r.xs[j] - r.xs[i], r.zs[j] - r.zs[i]);
+        const k = Math.max(1, Math.ceil(len));
+        const deck = r.bridgeOf[i] >= 0 || r.bridgeOf[j] >= 0;
+        for (let m = 0; m < k; m++) {
+          const t = m / k;
+          const x = r.xs[i] + (r.xs[j] - r.xs[i]) * t, z = r.zs[i] + (r.zs[j] - r.zs[i]) * t, y = r.ys[i] + (r.ys[j] - r.ys[i]) * t;
+          const sAl = r.cum[i] + len * t;
+          const endD = r.closed ? 999 : Math.min(sAl, r.length - sAl);
+          const on = !deck && this.otherAsphaltAt(x, z, y, own, endD, ri) === 2;
+          if (on && open < 0) open = sAl;
+          if (!on && open >= 0) { out.push(open, prevS); open = -1; }
+          prevS = sAl;
+        }
+      }
+      if (open >= 0) out.push(open, r.closed ? prevS : r.length);
+    }
+    // merge stretches closer than 3 m, drop short glancing ones and the ones that have their own junction paint
+    const kept: number[] = [];
+    for (let q = 0; q < out.length; q += 2) {
+      if (kept.length && out[q] - kept[kept.length - 1] < 3) { kept[kept.length - 1] = out[q + 1]; continue; }
+      kept.push(out[q], out[q + 1]);
+    }
+    const res: number[] = [];
+    for (let q = 0; q < kept.length; q += 2) {
+      if (kept[q + 1] - kept[q] < 2) continue;
+      const p = this.pointAt(r, (kept[q] + kept[q + 1]) / 2);
+      if (this.padAt(p.x, p.z)) continue;
+      if (this.autoPads && this.autoPads.sample(p.x, p.z, this.autoOut) && this.autoOut.inside) continue;
+      if (this.j1 && this.j1.cover().some(([cx, cz, rr]) => Math.hypot(p.x - cx, p.z - cz) < rr)) continue;
+      res.push(kept[q], kept[q + 1]);
+    }
+    const arr = new Float64Array(res);
+    this.spanCache.set(ri, arr);
+    return arr;
+  }
+
+  private pointAt(r: RoadSpec, sAl: number): { x: number; z: number } {
+    const n = r.xs.length;
+    let i = 0;
+    while (i < n - 2 && r.cum[i + 1] < sAl) i++;
+    const j = (i + 1) % n;
+    const seg = r.cum[i + 1] - r.cum[i];
+    const t = seg > 1e-6 ? Math.min(1, Math.max(0, (sAl - r.cum[i]) / seg)) : 0;
+    return { x: r.xs[i] + (r.xs[j] - r.xs[i]) * t, z: r.zs[i] + (r.zs[j] - r.zs[i]) * t };
+  }
+
   private cellOf(x: number, z: number): Int32Array | undefined {
     return this.cells.get((Math.floor(x / CELL) + 512) * 1024 + (Math.floor(z / CELL) + 512));
   }

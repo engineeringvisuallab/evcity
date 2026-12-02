@@ -16,6 +16,10 @@ export interface RoadMeshData {
 const LIFT = [0.08, 0.3];
 /** LOD0 only: the ribbon is built ON the physics heightfield, so it only needs a hair of lift against z-fighting (polygonOffset does the rest). */
 const LIFT_PHYSICS = 0.025;
+/** ROAD LOOK 1: how far (m) a ribbon vertex sinks under another road's asphalt at a junction mouth (more than the lift, so the other ribbon wins clearly). */
+const MOUTH_SINK = 0.06;
+/** ROAD LOOK 2: vertex w = metres to the junction mouth minus this (the shader adds it back for the marking fades; zebra and stop line lie in the last 5 m). Same number in RoadMaterial. */
+export const JUNCTION_BACK = 5;
 
 /** Height of the physics heightfield (chunk lattice index li, lj; may lie outside the chunk). */
 export type LatticeHeight = (li: number, lj: number) => number;
@@ -97,6 +101,7 @@ export function buildRoadMesh(roads: RoadNetwork, cx: number, cz: number, lod: n
     const city = roads.segmentCity(s);
     const segLen = Math.hypot(r.xs[j] - r.xs[i], r.zs[j] - r.zs[i]);
     const onDeck = r.bridgeOf[i] >= 0 || r.bridgeOf[j] >= 0;
+    const spans = roads.junctionSpans(roads.segmentRoadIndex(s));
     const base = v;
     const kA = r.halfAt ? Math.max(0.02, r.halfAt[i] / r.halfWidth) : 1, kB = r.halfAt ? Math.max(0.02, r.halfAt[j] / r.halfWidth) : 1;   // AUTO MERGE: ribbon scale at the segment ends (1 = full width)
     for (let k = 0; k <= pieces; k++) {
@@ -108,13 +113,25 @@ export function buildRoadMesh(roads: RoadNetwork, cx: number, cz: number, lod: n
       const nzm = r.nz[i] + (r.nz[j] - r.nz[i]) * t;
       const ym = r.ys[i] + (r.ys[j] - r.ys[i]) * t;
       const sAlong = r.cum[i] + segLen * t;
-      const endD = r.closed ? 999 : Math.min(sAlong, r.length - sAlong);
+      const endD = r.closed ? 999 : Math.min(sAlong, r.length - sAlong);
+      // ROAD LOOK 2: distance to the nearest stretch where this road meets a bigger road at grade, minus JUNCTION_BACK (negative = in the mouth).
+      // The shader puts the zebra and stop line in the last metres before it and fades the markings from there (it used to fade from the road's END only).
+      let wJ = 999;
+      for (let q = 0; q < spans.length; q += 2) {
+        const d = sAlong < spans[q] ? spans[q] - sAlong : sAlong > spans[q + 1] ? sAlong - spans[q + 1] : -Math.min(sAlong - spans[q], spans[q + 1] - sAlong);
+        if (d < wJ) wJ = d;
+      }
+      const wEnd = Math.min(endD, wJ - JUNCTION_BACK);
       for (let c = 0; c < cols; c++) {
         const u = halfT * (1 - (2 * c) / (cols - 1)); // +half (left) ... -half (right)
         const lx = cxm + nxm * u - ox;
         const lz = czm + nzm * u - oz;
         positions[v * 3] = lx;
-        positions[v * 3 + 1] = (exact && !onDeck ? field(lx, lz) : ym) + lift;
+        // ROAD LOOK 1: where another road's asphalt lies here, sink this vertex a little so that road is drawn on top: our shoulder / footpath
+        // always gives way to asphalt, our asphalt gives way to a higher-ranked road (clean junction mouths, no centre line across the major road)
+        const cov = onDeck ? 0 : roads.otherAsphaltAt(lx + ox, lz + oz, ym, s, endD);
+        const sink = cov === 0 ? 0 : Math.abs(u) > hA ? MOUTH_SINK : cov === 2 ? MOUTH_SINK : 0;
+        positions[v * 3 + 1] = (exact && !onDeck ? field(lx, lz) : ym) + lift - sink;
         positions[v * 3 + 2] = lz;
         normals[v * 3 + 1] = 1;
         info[v * 4] = u;
@@ -122,7 +139,7 @@ export function buildRoadMesh(roads: RoadNetwork, cx: number, cz: number, lod: n
         // local streets (tier 4) are flagged for the shader by +100: footpath + kerb instead of gravel shoulder, own markings
         // GRASS 4: roads of tier 1-3 inside a planned city are flagged +4000 (city style: paved sidewalk, kerb, striped median kerb)
         info[v * 4 + 2] = r.earth ? hA + 2000 : r.tier === 4 ? hA + 100 : city ? hA + 4000 : hA;
-        info[v * 4 + 3] = endD;
+        info[v * 4 + 3] = wEnd;
         v++;
       }
     }
