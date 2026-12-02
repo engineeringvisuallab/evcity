@@ -269,6 +269,223 @@ export class RoadNetwork {
     this.buildSegments();
   }
 
+  /** ROAD LEVEL 1 report (headless checks): junctions smoothed on the bigger road, smaller-road ends re-levelled. */
+  levelInfo = { smoothed: 0, followed: 0, approaches: 0, skipped: 0, maxShift: 0 };
+  /**
+   * ROAD LEVEL 1 (user 2026-12-02: "junction er road level smooth hote hobe, onno road aslo r boro road bhenge uchu nichu hoye gelo - amon na"):
+   * where a smaller road meets a bigger one at grade, the bigger road keeps ONE smooth vertical line through the junction. A grade break of more
+   * than BREAK on it within the junction is replaced by a smooth vertical curve (cubic, tangent to the grades outside, length grows with the break).
+   * Then every smaller road that touches the bigger one there takes the bigger road's new height at the meeting point and blends back to its
+   * own profile over FOLLOW metres. Bridges, the ring (daylight), the fixed-level junction roads and places where `avoid` is true (near the railway)
+   * are never changed. Called ONCE by TerrainGenerator before the last road edit (liftBridges), whose rebuild picks it up; flushLevels() covers the rest.
+   */
+  smoothJunctionLevels(avoid0: (x: number, z: number) => boolean = () => false): void {
+    const avoid = (x: number, z: number): boolean => avoid0(x, z) || this.padAt(x, z) !== null; // the engineered pads keep the levels they were fitted to
+    const BREAK = 0.02, WIN = 16, FOLLOW_MIN = 40, MAXSHIFT = 1.5;
+    const fixed = (r: RoadSpec): boolean => r.earth === true || /^(M8|M6|J1-|HK-|RTE|J300|CRR|RR-)/.test(r.name);
+    const rank = (r: RoadSpec): number => r.tier * 10 + (r.halfWidth > 0 ? 10 / r.halfWidth : 0); // smaller = bigger road
+    // a is the bigger road at b's point ib: a lower rank; on a tie the road that runs THROUGH (b ends within 30 m), else the longer one
+    const bigger = (a: RoadSpec, b: RoadSpec, sb: number): boolean => {
+      const ra = rank(a), rb = rank(b);
+      if (Math.abs(ra - rb) > 1e-6) return ra < rb;
+      const bEnd = b.closed ? 999 : Math.min(sb, b.length - sb);
+      return bEnd < 30 || (bEnd >= 30 && a.length > b.length);
+    };
+    const yAt = (r: RoadSpec, sAl: number): number => {
+      const n = r.xs.length;
+      if (sAl <= 0) return r.ys[0];
+      if (sAl >= r.cum[n - 1]) return r.ys[n - 1];
+      let lo = 0, hi = n - 1;
+      while (hi - lo > 1) { const m = (lo + hi) >> 1; if (r.cum[m] <= sAl) lo = m; else hi = m; }
+      const t = (sAl - r.cum[lo]) / Math.max(1e-6, r.cum[hi] - r.cum[lo]);
+      return r.ys[lo] + (r.ys[hi] - r.ys[lo]) * t;
+    };
+    // the new heights at points idx must keep the road's grade limit (also against the untouched neighbours on both sides)
+    const gradeOk = (r: RoadSpec, idx: number[], newY: number[]): boolean => {
+      const lim = r.maxGrade + 1e-4;
+      const yv = (i: number): number => { const k = idx.indexOf(i); return k >= 0 ? newY[k] : r.ys[i]; };
+      const i0 = Math.max(0, idx[0] - 1), i1 = Math.min(r.xs.length - 1, idx[idx.length - 1] + 1);
+      for (let i = i0; i < i1; i++) {
+        const ds = r.cum[i + 1] - r.cum[i];
+        if (ds > 0.5 && Math.abs(yv(i + 1) - yv(i)) / ds > Math.max(lim, Math.abs(r.ys[i + 1] - r.ys[i]) / ds)) return false; // never steeper than the limit (or than it already was)
+      }
+      return true;
+    };
+    // contacts: a point of road b within the asphalt of a bigger road a, at about the same level
+    type Contact = { a: RoadSpec; ia: number; sa: number; b: RoadSpec; sb: number };
+    const contacts: Contact[] = [];
+    const G = 40, grid = new Map<number, [RoadSpec, number][]>();
+    for (const r of this.roads) for (let i = 0; i < r.xs.length; i++) {
+      const k = (Math.floor(r.xs[i] / G) + 4096) * 8192 + (Math.floor(r.zs[i] / G) + 4096);
+      let l = grid.get(k); if (!l) grid.set(k, (l = [])); l.push([r, i]);
+    }
+    for (const b of this.roads) {
+      if (b.earth) continue;
+      const nb = b.xs.length, lastB = b.closed ? nb : nb - 1;
+      for (let ib = 0; ib < lastB; ib++) {
+        const jb = (ib + 1) % nb;
+        if (b.bridgeOf[ib] >= 0 || b.bridgeOf[jb] >= 0) continue;
+        const segL = Math.hypot(b.xs[jb] - b.xs[ib], b.zs[jb] - b.zs[ib]);
+        const steps = Math.max(1, Math.ceil(segL / 4)); // 4 m samples: the points of b can be farther apart than a's asphalt (>= 6 m) is wide
+        for (let m = 0; m < steps; m++) {
+          const f = m / steps;
+          const bx = b.xs[ib] + (b.xs[jb] - b.xs[ib]) * f, bz = b.zs[ib] + (b.zs[jb] - b.zs[ib]) * f, by = b.ys[ib] + (b.ys[jb] - b.ys[ib]) * f;
+          const sb = b.cum[ib] + segL * f;
+          const gx = Math.floor(bx / G), gz = Math.floor(bz / G);
+          let best: [RoadSpec, number, number] | null = null, bd = 1e9;
+          for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+            const l = grid.get((gx + dx + 4096) * 8192 + (gz + dz + 4096));
+            if (!l) continue;
+            for (const [a, ia] of l) {
+              if (a === b || a.earth || a.bridgeOf[ia] >= 0 || !bigger(a, b, sb)) continue;
+              // distance to the segment ia -> ia + 1 (the points can be 20+ m apart)
+              const ja = ia + 1 < a.xs.length ? ia + 1 : a.closed ? 0 : -1;
+              if (ja < 0 || a.bridgeOf[ja] >= 0) continue;
+              const ex = a.xs[ja] - a.xs[ia], ez = a.zs[ja] - a.zs[ia], l2 = ex * ex + ez * ez;
+              let t = l2 > 0 ? ((bx - a.xs[ia]) * ex + (bz - a.zs[ia]) * ez) / l2 : 0;
+              t = t < 0 ? 0 : t > 1 ? 1 : t;
+              const d = Math.hypot(a.xs[ia] + ex * t - bx, a.zs[ia] + ez * t - bz);
+              const ya = a.ys[ia] + (a.ys[ja] - a.ys[ia]) * t;
+              if (d < a.halfWidth && d < bd && Math.abs(ya - by) < 1.5) { bd = d; best = [a, ia, a.cum[ia] + Math.sqrt(l2) * t]; }
+            }
+          }
+          if (best) contacts.push({ a: best[0], ia: best[1], sa: best[2], b, sb });
+        }
+      }
+    }
+    const orig = new Map<RoadSpec, Float64Array>(); // the bigger roads' profiles before smoothing (the smaller roads follow the CHANGE only)
+    // 1) the bigger road: one smooth vertical curve through each junction with a grade break
+    const done = new Map<RoadSpec, number[]>(); // road -> centre stations already smoothed
+    for (const c of contacts) {
+      const a = c.a;
+      if (fixed(a)) continue;
+      const sC = c.sa;
+      const list = done.get(a) ?? [];
+      if (list.some((q) => Math.abs(q - sC) < 2 * WIN)) continue;
+      if (!a.closed && (sC < 3 * WIN || sC > a.length - 3 * WIN)) continue;
+      const g1 = (yAt(a, sC) - yAt(a, sC - WIN)) / WIN, g2 = (yAt(a, sC + WIN) - yAt(a, sC)) / WIN;
+      const dg = Math.abs(g2 - g1);
+      if (dg <= BREAK) continue;
+      let ok = false;
+      for (const fL of [1, 1.6, 2.4]) {
+      const L = Math.min(240, Math.max(40, dg * 100 * 12) * fL); // 12 m of curve per % of grade change (longer if the grade limit needs it)
+      const sA = sC - L / 2, sB = sC + L / 2;
+      // grades outside the curve, from the profile just beyond its ends
+      const gA = (yAt(a, sA) - yAt(a, sA - 10)) / 10, gB = (yAt(a, sB + 10) - yAt(a, sB)) / 10;
+      const yA = yAt(a, sA), yB = yAt(a, sB);
+      const idx: number[] = [];
+      let bad = false;
+      for (let i = 0; i < a.xs.length; i++) if (a.cum[i] > sA - 20 && a.cum[i] < sB + 20 && (a.bridgeOf[i] >= 0 || avoid(a.xs[i], a.zs[i]))) bad = true;
+      for (let i = 0; i < a.xs.length; i++) if (a.cum[i] > sA && a.cum[i] < sB) idx.push(i);
+      if (bad || idx.length === 0) break;
+      const newY = idx.map((i) => {
+        const t = (a.cum[i] - sA) / L, t2 = t * t, t3 = t2 * t;
+        return (2 * t3 - 3 * t2 + 1) * yA + (t3 - 2 * t2 + t) * L * gA + (-2 * t3 + 3 * t2) * yB + (t3 - t2) * L * gB;
+      });
+      let mx = 0;
+      idx.forEach((i, k) => { mx = Math.max(mx, Math.abs(newY[k] - a.ys[i])); });
+      if (mx > MAXSHIFT || !gradeOk(a, idx, newY)) continue;
+      if (!orig.has(a)) orig.set(a, Float64Array.from(a.ys));
+      idx.forEach((i, k) => { a.ys[i] = newY[k]; });
+      this.levelInfo.maxShift = Math.max(this.levelInfo.maxShift, mx);
+      this.levelInfo.smoothed++;
+      list.push(sC); done.set(a, list);
+      ok = true;
+      break;
+      }
+      if (!ok) this.levelInfo.skipped++;
+    }
+    // 2) every smaller road takes the bigger road's height where they meet and blends back to its own line
+    const seen = new Set<string>();
+    for (const c of contacts) {
+      const b = c.b;
+      if (fixed(b)) continue;
+      const key = b.id + ':' + Math.round(c.sb / 20);
+      if (seen.has(key)) continue;
+      const o = orig.get(c.a);
+      if (!o) continue;
+      const d = yAt(c.a, c.sa) - yAt({ ...c.a, ys: o }, c.sa); // how much the bigger road moved here
+      const FOLLOW = Math.max(FOLLOW_MIN, Math.abs(d) * 60); // at most ~2.5 % of extra grade on the smaller road
+      if (Math.abs(d) < 0.02 || Math.abs(d) > MAXSHIFT) continue;
+      seen.add(key);
+      const s0 = c.sb;
+      let near = false;
+      for (let i = 0; i < b.xs.length; i++) if (Math.abs(b.cum[i] - s0) < FOLLOW && (b.bridgeOf[i] >= 0 || avoid(b.xs[i], b.zs[i]))) near = true;
+      if (near) { this.levelInfo.skipped++; continue; }
+      const idxF: number[] = [], newF: number[] = [];
+      for (let i = 0; i < b.xs.length; i++) {
+        const dist = Math.abs(b.cum[i] - s0);
+        if (dist >= FOLLOW) continue;
+        const t = dist / FOLLOW, w = 1 - t * t * (3 - 2 * t);
+        idxF.push(i); newF.push(b.ys[i] + d * w);
+      }
+      if (idxF.length === 0 || !gradeOk(b, idxF, newF)) { this.levelInfo.skipped++; continue; }
+      idxF.forEach((i, k) => { b.ys[i] = newF[k]; });
+      this.levelInfo.followed++;
+    }
+    // 3) the smaller road's own approach: a grade break in the last metres before the mouth becomes a smooth vertical curve too
+    //    (the first MOUTH metres at the junction keep their level and grade, so the meeting height found above stays exact)
+    const MOUTH = 8;
+    const doneB = new Set<string>();
+    for (const c of contacts) {
+      const b = c.b;
+      if (fixed(b) || b.closed) continue;
+      const bEnd = Math.min(c.sb, b.length - c.sb);
+      if (bEnd > 30) continue; // b runs through: its profile there is the crossing, handled as a bigger road elsewhere
+      const dir = c.sb < b.length / 2 ? 1 : -1;
+      const sM = (dir > 0 ? 0 : b.length) + dir * (bEnd + MOUTH); // end of the kept mouth stretch
+      const key = b.id + ':' + Math.round(sM);
+      if (doneB.has(key)) continue;
+      doneB.add(key);
+      const gNear = (yAt(b, sM) - yAt(b, sM - dir * MOUTH)) / (dir * MOUTH);
+      const gFar = (yAt(b, sM + dir * WIN * 2) - yAt(b, sM + dir * WIN)) / (dir * WIN);
+      const dg = Math.abs(gFar - gNear);
+      if (dg <= BREAK) continue;
+      let okB = false;
+      for (const fL of [1, 1.6, 2.4]) {
+      const L = Math.min(240, Math.max(40, dg * 100 * 12) * fL);
+      const s0 = Math.min(sM, sM + dir * L), s1 = Math.max(sM, sM + dir * L);
+      if (s0 < 0 || s1 > b.length - 1) break;
+      let bad = false;
+      for (let i = 0; i < b.xs.length; i++) if (b.cum[i] > s0 - 20 && b.cum[i] < s1 + 20 && (b.bridgeOf[i] >= 0 || avoid(b.xs[i], b.zs[i]))) bad = true;
+      if (bad) break;
+      const g0 = (yAt(b, s0) - yAt(b, s0 - 10)) / 10, g1 = (yAt(b, s1 + 10) - yAt(b, s1)) / 10;
+      const y0 = yAt(b, s0), y1 = yAt(b, s1), Lc = s1 - s0;
+      const idx: number[] = [];
+      for (let i = 0; i < b.xs.length; i++) if (b.cum[i] > s0 && b.cum[i] < s1) idx.push(i);
+      const newY = idx.map((i) => {
+        const t = (b.cum[i] - s0) / Lc, t2 = t * t, t3 = t2 * t;
+        return (2 * t3 - 3 * t2 + 1) * y0 + (t3 - 2 * t2 + t) * Lc * g0 + (-2 * t3 + 3 * t2) * y1 + (t3 - t2) * Lc * g1;
+      });
+      let mx = 0;
+      idx.forEach((i, k) => { mx = Math.max(mx, Math.abs(newY[k] - b.ys[i])); });
+      if (idx.length === 0 || mx > MAXSHIFT || !gradeOk(b, idx, newY)) continue;
+      idx.forEach((i, k) => { b.ys[i] = newY[k]; });
+      this.levelInfo.maxShift = Math.max(this.levelInfo.maxShift, mx);
+      this.levelInfo.approaches++;
+      okB = true;
+      break;
+      }
+      if (!okB) this.levelInfo.skipped++;
+    }
+    // no rebuild here (it takes ~5 s): the next buildSegments picks the new levels up, flushLevels() makes sure one runs
+    if (this.levelInfo.smoothed + this.levelInfo.followed + this.levelInfo.approaches > 0) this.levelsDirty = true;
+  }
+
+  private levelsDirty = false;
+  /** ROAD LEVEL 1: rebuild the segments if smoothJunctionLevels changed a road and no later step rebuilt them yet. */
+  flushLevels(): void {
+    if (!this.levelsDirty) return;
+    this.chunkSegs.clear();
+    this.padCells.clear();
+    this.chunkPads.clear();
+    this.cells.clear();
+    this.j1Cells.clear();
+    this.autoCells.clear();
+    this.regCache = null;
+    this.buildSegments();
+  }
+
   /**
    * ROADS STEP 5.1: the 8-lane RING ROAD (M8) as one closed highway road. Alignment (Step 2), height (Step 3) and cross-section (Step 4.1) come from
    * roads/ring/RingRoad.ts; the surface heights are used exactly as designed (fixedY, like the interchange ramps). Nothing happens while Config.roads.ring.enabled is false.
@@ -3841,6 +4058,7 @@ export class RoadNetwork {
   }
 
   private buildSegments(): void {
+    this.levelsDirty = false;
     let total = 0;
     for (const r of this.roads) total += r.closed ? r.xs.length : r.xs.length - 1;
     this.segRoad = new Int32Array(total);
