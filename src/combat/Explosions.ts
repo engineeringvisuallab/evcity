@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { playBlast } from '../audio/BlastSound';
 import type { PeopleManager } from '../people';
 import type { TerrainGenerator } from '../terrain';
 import type { Vehicle, VehicleManager } from '../vehicles';
@@ -74,7 +75,7 @@ export class Explosions implements VehicleFx {
     origin.toLocal(at, LOCAL);
     effects.impact(LOCAL, 0xff8b28, 24);
     this.vfire.fireball(at, Math.min(2.2, radius / 6) + 0.3);
-    this.bang(at, Math.min(2.2, 0.8 + radius / 8));
+    this.bang(at, Math.min(2.2, 0.8 + radius / 8), false, power <= 0); // power 0 = a gun firing (tank cannon): flash and bang only
     if (radius >= 4) this.d.trees?.destroyInRadius(at.x, at.z, radius * 0.9, at.x, at.z);
 
     for (const p of people.onFoot) {
@@ -148,13 +149,18 @@ export class Explosions implements VehicleFx {
   }
 
   /** A low boom (explosion) or a short metal bang (crash). Quieter with distance. */
-  private bang(at: THREE.Vector3, size: number, metal = false): void {
+  private bang(at: THREE.Vector3, size: number, metal = false, cannon = false): void {
     if (this.muted || !this.ensureAudio() || !this.ctx || !this.master || !this.noise) return;
     const now = this.ctx.currentTime;
     if (now - this.lastBang < 0.05) return;
     this.lastBang = now;
     this.d.listener(SCR);
     const dist = Math.hypot(SCR.x - at.x, SCR.z - at.z);
+    if (!metal) {
+      // EVCity 2026-12-08: the real blast (crack, roar, sub thump, rumble + echo, debris), see src/audio/BlastSound.ts
+      playBlast(this.ctx, this.master, { size: cannon ? Math.max(1.4, size * 1.3) : size, dist: Math.hypot(dist, SCR.y - at.y), kind: cannon ? 'cannon' : 'blast' });
+      return;
+    }
     const vol = size / (1 + dist / 35);
     if (vol < 0.03) return;
     const src = this.ctx.createBufferSource();

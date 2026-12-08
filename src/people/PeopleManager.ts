@@ -763,14 +763,20 @@ export class PeopleManager {
   private checkAggro(p: Person, dt: number): void {
     const c = this.combat!;
     if (p.dead || p.task === 'flee') return;
-    if (p.role === 'police' || p.role === 'soldier') {
-      if (c.wanted.stars > 0 && (p.role === 'police' || this.nearPlayer(p, 140))) { p.foe = null; this.startAttack(p); return; }
+    // EVCity (Roktim 2026-12-08: "police asar jonno evcity er ager formula rakho"): the police work exactly as before the Bogura port: they attack while
+    // the player is wanted, nothing else (no thug hunting). Only the soldiers on duty (ArmyGarrison) use the new rules below.
+    if (p.role === 'police') {
+      if (c.wanted.stars > 0) this.startAttack(p);
+      return;
+    }
+    if (p.role === 'soldier') {
+      if (c.wanted.stars > 0 && this.nearPlayer(p, 140)) { p.foe = null; this.startAttack(p); return; }
       // ARMED CRIMINALS: police and soldiers go after a thug they can see (twice a second)
       if (p.task === 'engage') return;
       p.losT -= dt;
       if (p.losT > 0) return;
       p.losT = 0.5;
-      const range = p.role === 'soldier' ? 160 : 110;
+      const range = 160;
       let best: Person | null = null, bd = range;
       for (const q of this.onFoot) {
         if (q.role !== 'thug' || q.dead || q.vehicle) continue;

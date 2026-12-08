@@ -14,7 +14,7 @@ import type { Vehicle, VehicleAudioState } from './Vehicle';
  * The AudioContext is created on first use (needs a user gesture, which the game start gives).
  */
 
-type EngineType = 'ice' | 'diesel' | 'single' | 'twostroke' | 'tank' | 'ev' | 'pedal';
+export type EngineType = 'ice' | 'diesel' | 'single' | 'twostroke' | 'tank' | 'ev' | 'pedal';
 
 interface Profile {
   type: EngineType;
@@ -43,9 +43,71 @@ const PROFILES: Record<string, Profile> = {
   evbike: { type: 'ice', cyl: 4, gain: 0.55, lp: [700, 4200], am: 0.2, evTop: 0, horn: { f: [660, 880], wave: 'square', lp: 3000, gain: 0.18 }, reverseBeep: false, airBrake: false, squeal: 0.7 },
   auto: { type: 'twostroke', cyl: 2, gain: 0.55, lp: [700, 2600], am: 0.55, evTop: 0, horn: { f: [520, 640], wave: 'sawtooth', lp: 2200, gain: 0.16 }, reverseBeep: false, airBrake: false, squeal: 0.6 },
   bus: { type: 'diesel', cyl: 6, gain: 0.8, lp: [260, 1000], am: 0.35, evTop: 0, horn: { f: [185, 233], wave: 'sawtooth', lp: 1400, gain: 0.3 }, reverseBeep: true, airBrake: true, squeal: 0.4 },
-  tank: { type: 'tank', cyl: 6, gain: 0.95, lp: [200, 800], am: 0.4, evTop: 0, horn: { f: [140, 175], wave: 'sawtooth', lp: 900, gain: 0.3 }, reverseBeep: false, airBrake: false, squeal: 0 },
+  tank: { type: 'tank', cyl: 12, gain: 0.95, lp: [180, 900], am: 0.4, evTop: 0, horn: { f: [140, 175], wave: 'sawtooth', lp: 900, gain: 0.3 }, reverseBeep: false, airBrake: false, squeal: 0 },
   rickshaw: { type: 'pedal', cyl: 0, gain: 0, lp: [400, 400], am: 0, evTop: 0, horn: 'bell', reverseBeep: false, airBrake: false, squeal: 0.2 },
 };
+
+
+/**
+ * REAL ENGINE NOTE (EVCity 2026-12-08, Roktim: "vehicle gular sound gula akhono real na"). Instead of plain oscillators the engine plays a pre-made LOOP of
+ * real exhaust pulses: every cylinder firing is a pressure pulse (fast rise, exponential fall, a ringing pipe mode, a short noise puff), each cylinder a bit
+ * different in strength and timing (that unevenness is what makes an engine sound like an engine and not a buzzer). The loop is made once per engine kind
+ * at BASE firings per second and played faster / slower with the rpm (playbackRate = firing rate / BASE).
+ */
+const ENGINE_BASE = 50;
+const ENGINE_FIRINGS = 96;
+const engineLoops = new WeakMap<AudioContext, Map<string, AudioBuffer>>();
+export function engineLoop(ctx: AudioContext, type: EngineType, cyl: number): AudioBuffer {
+  let m = engineLoops.get(ctx);
+  if (!m) engineLoops.set(ctx, (m = new Map()));
+  const key = `${type}${cyl}`;
+  const have = m.get(key);
+  if (have) return have;
+  const sr = ctx.sampleRate;
+  const period = 1 / ENGINE_BASE;
+  const len = Math.round(sr * ENGINE_FIRINGS * period);
+  const buf = ctx.createBuffer(1, len, sr);
+  const d = buf.getChannelData(0);
+  let seed = 1234 + cyl * 77 + type.length * 13;
+  const rnd = (): number => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const nCyl = Math.max(1, type === 'twostroke' ? cyl : cyl);
+  // per cylinder: strength and a small timing offset (V engines / old engines fire unevenly)
+  const amp: number[] = [], off: number[] = [];
+  const uneven = type === 'diesel' ? 0.1 : type === 'tank' ? 0.14 : type === 'twostroke' ? 0.06 : 0.07;
+  for (let c = 0; c < nCyl; c++) { amp.push(0.78 + rnd() * 0.44); off.push((rnd() - 0.5) * uneven * period); }
+  // pulse shape per engine kind
+  const P = type === 'diesel' ? { rise: 0.04, fall: 0.32, ring: 5.2, ringAmt: 0.55, puff: 0.5, knock: 0.45 }
+    : type === 'tank' ? { rise: 0.06, fall: 0.45, ring: 3.4, ringAmt: 0.45, puff: 0.7, knock: 0.3 }
+      : type === 'twostroke' ? { rise: 0.02, fall: 0.22, ring: 7.5, ringAmt: 0.7, puff: 0.6, knock: 0.1 }
+        : { rise: 0.03, fall: 0.28, ring: 4.4, ringAmt: 0.5, puff: 0.35, knock: 0.05 };
+  for (let f = 0; f < ENGINE_FIRINGS; f++) {
+    const c = f % nCyl;
+    const a = amp[c] * (0.92 + rnd() * 0.16); // every firing a little different too
+    const t0 = f * period + off[c];
+    const i0 = Math.floor(t0 * sr);
+    const n = Math.floor(period * 2.2 * sr);
+    const kn = P.knock * (0.6 + rnd() * 0.8);
+    for (let k = 0; k < n; k++) {
+      const t = k / sr;
+      const x = t / period;
+      let v = (1 - Math.exp(-x / P.rise)) * Math.exp(-x / P.fall); // pressure pulse
+      v *= 1 + P.ringAmt * Math.sin(2 * Math.PI * P.ring * x) * Math.exp(-x * 2.5); // exhaust pipe ringing
+      v += (rnd() * 2 - 1) * P.puff * Math.exp(-x / 0.12); // gas puff
+      if (kn > 0.02) v += (rnd() * 2 - 1) * kn * Math.exp(-x / 0.025); // diesel knock / valve click
+      const j = (i0 + k + len) % len; // wraps round: the loop has no seam
+      d[j] += a * v;
+    }
+  }
+  // remove DC, normalise
+  let mean = 0;
+  for (let i = 0; i < len; i++) mean += d[i];
+  mean /= len;
+  let peak = 0;
+  for (let i = 0; i < len; i++) { d[i] -= mean; peak = Math.max(peak, Math.abs(d[i])); }
+  for (let i = 0; i < len; i++) d[i] /= peak || 1;
+  m.set(key, buf);
+  return buf;
+}
 
 const FALLBACK: Profile = PROFILES.sedan as Profile;
 
@@ -64,6 +126,11 @@ class Voice {
   private oscB: OscillatorNode;
   private oscC: OscillatorNode;
   private amLfo: OscillatorNode;
+  /** The real exhaust-pulse loop (engineLoop), played at rpm speed. */
+  private engSrc: AudioBufferSourceNode;
+  /** Fixed exhaust / body resonances (they do not move with the rpm). */
+  private resA: BiquadFilterNode;
+  private resB: BiquadFilterNode;
   private engFilter: BiquadFilterNode;
   private engGain: GainNode;
   private intakeFilter: BiquadFilterNode;
@@ -170,14 +237,33 @@ class Voice {
     this.amLfo.connect(amDepth);
     amDepth.connect(am.gain);
     this.engGain = gain(0);
+    // the oscillators only add a little tone under the real pulse loop now
+    mixA.gain.value = 0.06;
+    mixB.gain.value = 0.05;
+    mixC.gain.value = 0.04;
     this.oscA.connect(mixA);
     this.oscB.connect(mixB);
     this.oscC.connect(mixC);
     mixA.connect(shaper);
     mixB.connect(shaper);
     mixC.connect(shaper);
+    this.engSrc = ctx.createBufferSource();
+    this.engSrc.buffer = engineLoop(ctx, p.type, p.cyl || 1);
+    this.engSrc.loop = true;
+    this.nodes.push(this.engSrc);
+    const pulseMix = gain(p.type === 'tank' ? 0.95 : 0.85);
+    this.engSrc.connect(pulseMix);
+    pulseMix.connect(shaper);
     shaper.connect(this.engFilter);
-    this.engFilter.connect(am);
+    // exhaust + body resonances: a low boom and a mid 'growl' band, fixed in frequency like a real pipe / engine bay
+    const big = p.type === 'tank' || p.type === 'diesel';
+    this.resA = filt('peaking', big ? 95 : p.type === 'twostroke' ? 260 : 140, 1.2);
+    this.resA.gain.value = 6;
+    this.resB = filt('peaking', big ? 520 : p.type === 'twostroke' ? 1500 : 900, 1.6);
+    this.resB.gain.value = 4;
+    this.engFilter.connect(this.resA);
+    this.resA.connect(this.resB);
+    this.resB.connect(am);
     am.connect(this.engGain);
     this.engGain.connect(vg);
     const intake = nz();
@@ -344,6 +430,7 @@ class Voice {
       this.set(this.oscB.frequency, fire * 0.5, 0.03);
       this.set(this.oscC.frequency, fire * 2, 0.03);
       this.set(this.amLfo.frequency, fire, 0.03);
+      this.set(this.engSrc.playbackRate, fire / ENGINE_BASE, 0.03);
       this.set(this.engFilter.frequency, p.lp[0] + (p.lp[1] - p.lp[0]) * (0.25 * rpm01 + 0.75 * load), 0.06);
       let eg = on ? p.gain * (0.28 + 0.5 * load + 0.22 * rpm01) : 0;
       if (st.limiter && p.type !== 'tank') eg *= Math.floor(now * 22) % 2 === 0 ? 0.3 : 1; // rev limiter bounce

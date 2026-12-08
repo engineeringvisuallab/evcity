@@ -30,6 +30,9 @@ const K = ARMY_K;
 
 interface Post { x: number; z: number; heading: number; route?: number[] }
 
+/** Constables on duty at the thana (Bogura game). EVCity keeps its own police (PolicePursuitManager) only. */
+const POLICE_ON_DUTY = false as boolean;
+
 export class ArmyGarrison {
   private p = new THREE.Vector3();
   private nearT = 0;
@@ -88,9 +91,9 @@ export class ArmyGarrison {
   update(dt: number): void {
     const site = this.d.terrain.army.plan.site;
     this.d.playerWorld(this.p);
-    // police at the thana
+    // police at the thana: OFF in EVCity (Roktim 2026-12-08: the police come the old EVCity way only, PolicePursuitManager)
     this.policeT -= dt;
-    if (this.policeT <= 0) {
+    if (POLICE_ON_DUTY && this.policeT <= 0) {
       this.policeT = 4;
       if (Math.hypot(this.p.x - PROTO_POS.x, this.p.z - PROTO_POS.z) < 420) {
         const have = this.d.people.countOnDuty('police');
