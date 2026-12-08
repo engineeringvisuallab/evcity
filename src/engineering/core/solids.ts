@@ -20,7 +20,7 @@ export function collectSolids(root: THREE.Object3D): SolidShape[] {
   const up = new THREE.Vector3();
   root.traverse((o) => {
     if (!(o instanceof THREE.Mesh) || o instanceof THREE.InstancedMesh) return;
-    for (let a: THREE.Object3D | null = o; a; a = a.parent) if (a.name === 'labels' || a.name === 'environment' || a.userData.dynamic === true) return; // dynamic = moving vehicles (no fixed collider)
+    for (let a: THREE.Object3D | null = o; a; a = a.parent) if (a.name === 'labels' || a.name === 'environment') return;
     rel.multiplyMatrices(inv, o.matrixWorld);
     rel.decompose(p, q, s);
     up.set(0, 1, 0).applyQuaternion(q);

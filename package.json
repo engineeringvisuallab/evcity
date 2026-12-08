@@ -66,7 +66,6 @@
     "test:geotech": "tsx scripts/geotech-test.ts",
     "test:gas": "tsx scripts/gas-site-test.ts",
     "test:campus": "tsx scripts/campus-test.ts",
-    "test:waste": "tsx scripts/waste-test.ts",
     "test:textile": "tsx scripts/textile-test.ts",
     "test:proto-building": "tsx scripts/proto-building-test.ts",
     "test:placements": "tsx scripts/placements-test.ts",

@@ -9,7 +9,7 @@ const smoothstep = (a: number, b: number, x: number): number => {
 };
 
 export interface InfraPlacement {
-  id: 'swtp' | 'stp' | 'thermal' | 'grid' | 'mech' | 'dam' | 'chem' | 'auto' | 'renew' | 'vehicle' | 'tech' | 'aircraft' | 'textile' | 'pump' | 'mineload' | 'nuclear' | 'geotech' | 'gas' | 'offshore' | 'campus' | 'waste' | 'transport' | 'structures' | 'steel' | 'aerospace' | 'biomed' | 'fire' | 'rural' | 'quarry' | 'shipyard';
+  id: 'swtp' | 'stp' | 'thermal' | 'grid' | 'mech' | 'dam' | 'chem' | 'auto' | 'renew' | 'vehicle' | 'tech' | 'aircraft' | 'textile' | 'pump' | 'mineload' | 'nuclear' | 'geotech' | 'gas' | 'offshore' | 'campus' | 'waste';
   nameBn: string;
   /** site origin (the local (0,0) of the plant) and yaw: local +x maps to world (cos yaw, -sin yaw) */
   x: number;
@@ -99,29 +99,8 @@ export const INFRA_PLACEMENTS: InfraPlacement[] = [
   { id: 'campus', nameBn: 'Engineering Institute', x: -1930, z: -3190, yaw: 0, rect: { x0: -140, x1: 140, z0: -90, z1: 90 }, riverSide: 'none', color: '#00e5ff', mark: 'I', deep: 1.5, blend: 35, riverBlend: 35, lift: 0, keep: [{ x0: -102, x1: -78, z0: 88, z1: 188 }] }, // keep = the access drive (campus/parts/drive.ts)
   // Waste Management Complex: inside the engineering area 'eng-waste' (x 0..400, z -2900..-2600). Pad 320 x 210 m (W0, scripts/campus-site-check.ts AREA=eng-waste):
   // flat (relief 1.2 m), 39 m clear of the 6-lane road R6-13 on its south side; the gate faces south.
-  { id: 'waste', nameBn: 'Waste Management Complex', x: 210, z: -2735, yaw: 0, rect: { x0: -160, x1: 160, z0: -105, z1: 105 }, riverSide: 'none', color: '#84cc16', mark: 'B', deep: 1.5, blend: 35, riverBlend: 35, lift: 0, keep: [{ x0: -36, x1: 18, z0: 104, z1: 166 }] }, // keep = the access drive to the end of R6-13 (waste/parts/drive.ts, W4)
+  { id: 'waste', nameBn: 'Waste Management Complex', x: 210, z: -2735, yaw: 0, rect: { x0: -160, x1: 160, z0: -105, z1: 105 }, riverSide: 'none', color: '#84cc16', mark: 'B', deep: 1.5, blend: 35, riverBlend: 35, lift: 0 },
   { id: 'textile', nameBn: 'Textile & Garments Factory', x: 775, z: -2425, yaw: 0, rect: { x0: -155, x1: 155, z0: -105, z1: 105 }, riverSide: 'none', color: '#ec4899', mark: 'F', deep: 1.5, blend: 26, riverBlend: 26, lift: 0 },
-  // Highway & Traffic Engineering Centre (2026-12-08): inside 'eng-transport' (x 2250..2850, z 1550..2000), pad 300 x 200 (scripts/dev/site-scan.ts: relief ~6 m, roads > 150 m away).
-  // Gate on the south edge at local x 120; access drive to the north end of R4-22 (world 2836, 2100).
-  { id: 'transport', nameBn: 'Highway & Traffic Engineering Centre', x: 2680, z: 1880, yaw: 0, rect: { x0: -150, x1: 150, z0: -100, z1: 100 }, riverSide: 'none', color: '#f97316', mark: 'H', deep: 1.5, blend: 35, riverBlend: 35, lift: 0, keep: [{ x0: 108, x1: 170, z0: 98, z1: 222 }] },
-  // Structural Engineering & Bridge Yard (2026-12-08): inside 'eng-structures' (x 1150..1650, z -1050..-650), pad 300 x 200 (relief 12.8 m: cut + fill). Gate south at local x -40, drive to R2-17.
-  { id: 'structures', nameBn: 'Structural Engineering & Bridge Yard', x: 1465, z: -775, yaw: 0, rect: { x0: -150, x1: 150, z0: -100, z1: 100 }, riverSide: 'none', color: '#64748b', mark: 'S', deep: 1.5, blend: 45, riverBlend: 45, lift: 0, keep: [{ x0: -50, x1: -28, z0: 98, z1: 192 }] },
-  // Steel & Cement Works (2026-12-08): inside 'eng-steel' (x 800..1400, z -3900..-3450) WEST of the M8 motorway, pad 260 x 180 (relief 13.5 m). West gate (local -130, 63), drive to the end of C-8.
-  { id: 'steel', nameBn: 'Steel & Cement Works', x: 945, z: -3555, yaw: 0, rect: { x0: -130, x1: 130, z0: -90, z1: 90 }, riverSide: 'none', color: '#ef4444', mark: 'F', deep: 1.5, blend: 40, riverBlend: 40, lift: 0, keep: [{ x0: -186, x1: -128, z0: 55, z1: 84 }] },
-  // Aerospace Engineering Centre (2026-12-08): 'eng-aerospace' (x 1500..1950, z -3050..-2750), pad 300 x 200, gate south at local x 50, drive to R2-12.
-  { id: 'aerospace', nameBn: 'Aerospace Engineering Centre', x: 1675, z: -2865, yaw: 0, rect: { x0: -150, x1: 150, z0: -100, z1: 100 }, riverSide: 'none', color: '#38bdf8', mark: 'K', deep: 1.5, blend: 40, riverBlend: 40, lift: 0, keep: [{ x0: 40, x1: 66, z0: 98, z1: 201 }] },
-  // Biomedical Engineering Centre (2026-12-08): 'eng-biomed' (x -1550..-1150, z 300..650), pad 300 x 200 (relief ~26 m: cut + fill), gate NORTH, drive to J1-W.
-  { id: 'biomed', nameBn: 'Biomedical Engineering Centre', x: -1355, z: 420, yaw: 0, rect: { x0: -150, x1: 150, z0: -100, z1: 100 }, riverSide: 'none', color: '#f472b6', mark: '+', deep: 1.5, blend: 50, riverBlend: 50, lift: 0, keep: [{ x0: -14, x1: 10, z0: -232, z1: -98 }] },
-  // Fire Safety & Disaster Training Ground (2026-12-08): 'eng-fire-safety' (x -100..300, z -2000..-1650), pad 140 x 200, gate EAST at local z -25, drive to R6-12.
-  { id: 'fire', nameBn: 'Fire Safety & Disaster Training Ground', x: -15, z: -1765, yaw: 0, rect: { x0: -70, x1: 70, z0: -100, z1: 100 }, riverSide: 'none', color: '#dc2626', mark: 'Y', deep: 1.5, blend: 45, riverBlend: 45, lift: 0, keep: [{ x0: 68, x1: 158, z0: -35, z1: -15 }] },
-  // Rural Engineering Village (2026-12-08): 'eng-rural' (x -3000..-2700, z -1350..-1100), pad 260 x 180, gate EAST at local z 60, drive to the end of R6-15.
-  { id: 'rural', nameBn: 'Rural Engineering Village', x: -2845, z: -1205, yaw: 0, rect: { x0: -130, x1: 130, z0: -90, z1: 90 }, riverSide: 'none', color: '#a3e635', mark: 'U', deep: 1.0, blend: 40, riverBlend: 40, lift: 0, keep: [{ x0: 128, x1: 230, z0: 50, z1: 112 }] },
-  // Open-pit stone quarry (2026-12-08): 'eng-mining' (x -3600..-3000, z -650..-150), WEST of the Mine Fuel Load Terminal. Pad 220 x 180 CUT into the hillside: ground 34..105 m,
-  // median 65.7, lift -38 -> floor ~27.7 m, so the graded skirt (blend 110) is the quarry face on the west. East gate at local z -70 = world z -550 (the area gate and MINE_LOAD).
-  { id: 'quarry', nameBn: 'Open-Pit Stone Quarry', x: -3230, z: -480, yaw: 0, rect: { x0: -110, x1: 110, z0: -90, z1: 90 }, riverSide: 'none', color: '#a8a29e', mark: 'Q', deep: 1.0, blend: 110, riverBlend: 110, lift: -38, keep: [{ x0: 108, x1: 152, z0: -80, z1: -60 }] },
-  // Shipyard (2026-12-08): 'eng-shipyard' (x 300..800, z 2850..3200) on the coast. Pad 280 x 180 (ground 3.8..20.9, median 11.6, lift -7.6 -> floor ~4 m above the sea),
-  // dug 9.5 m for the graving dock pit; slipway + jetty run south down the beach into the sea. North gate at local x 70, drive to the R6-2/3/4 junction.
-  { id: 'shipyard', nameBn: 'Shipyard', x: 530, z: 2975, yaw: 0, rect: { x0: -140, x1: 140, z0: -90, z1: 90 }, riverSide: 'none', color: '#0ea5e9', mark: 'Z', deep: 9.5, blend: 40, riverBlend: 40, lift: -7.6, keep: [{ x0: 36, x1: 82, z0: -384, z1: -88 }, { x0: 60, x1: 160, z0: 88, z1: 200 }] },
 ];
 
 /** Floor is cut slightly BELOW the plate so the plate never z-fights with the ground. */
