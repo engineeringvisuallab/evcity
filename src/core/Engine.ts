@@ -22,7 +22,8 @@ import { HelicopterBombs } from '../combat/HelicopterBombs';
 import { Explosions } from '../combat/Explosions';
 import { TankCannon } from '../combat/TankCannon';
 import { TreeDestruction } from '../vegetation/TreeDestruction';
-import { setTreeShadows } from '../vegetation/TreeChunkBuilder';
+import { setTreeShadows, updateTreeLod } from '../vegetation/TreeChunkBuilder';
+import { DetailCull } from './DetailCull';
 import { BusStops } from '../traffic/BusStops';
 import { BirdManager } from '../birds';
 import { AnimalManager } from '../animals';
@@ -371,6 +372,8 @@ export class Engine {
   private shadows!: ShadowManager;
   /** Auto class only: remembers a PC that is too slow even at the lowest settings (next start uses the lighter class). */
   private slowWatch: SlowDeviceWatch | null = null;
+  /** PHONE PERF: small parts of far models (DetailCull.ts). */
+  private detailCull!: DetailCull;
 
   /**
    * Starts the downloads that do not need the page: Rapier WASM (a separate .wasm file, streamed), the Bangla fonts (the mall's canvas signs need them)
@@ -404,6 +407,7 @@ export class Engine {
   ) {
     bootMark('constructor start (renderer next)');
     // --- rendering ---
+    this.detailCull = new DetailCull(this.scene);
     this.renderer = new THREE.WebGLRenderer({ antialias: Q.antialias, powerPreference: Q.powerPreference });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, Q.maxDpr));
     this.renderer.setSize(container.clientWidth, container.clientHeight);
@@ -1437,6 +1441,8 @@ export class Engine {
 
     // the few road mirrors nearest to the camera draw the real scene (a small extra render each, before the main picture)
 
+    this.detailCull.update(dt, this.camera.position); // PHONE PERF: small parts of far cars / buses not drawn
+    updateTreeLod(this.camera.position); // PHONE PERF: near trees detailed, far trees in the same near chunks cheap
     const shadowEvery = this.shadows.interval;
     if (shadowEvery > 1) {
       // low shadow level: the sun shadow map is redrawn only every n-th frame (the shadow box still follows the camera in texel steps)

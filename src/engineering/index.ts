@@ -23,6 +23,8 @@ import { aerospaceDef } from './aerospace';
 import { biomedDef } from './biomedical';
 import { fireDef } from './safety';
 import { ruralDef } from './rural';
+import { quarryDef } from './resource/quarry';
+import { shipyardDef } from './marine/shipyard';
 
 export * from './core/types';
 export { InfraTour, estimateSpeech } from './core/InfraTour';
@@ -58,5 +60,7 @@ export function registerBuiltinInfrastructure(): void {
   registerInfrastructure(biomedDef);
   registerInfrastructure(fireDef);
   registerInfrastructure(ruralDef);
+  registerInfrastructure(quarryDef);
+  registerInfrastructure(shipyardDef);
   // registerInfrastructure(wtpGroundwaterDef);  // later ...
 }

@@ -125,6 +125,7 @@ export const ENGINEERING_GATES: Readonly<Record<string, { side: 'N' | 'S' | 'E' 
   'eng-biomed': { side: 'N', at: -1355, width: 30 },
   'eng-fire-safety': { side: 'E', at: -1790, width: 30 },
   'eng-rural': { side: 'E', at: -1145, width: 30 },
+  'eng-shipyard': { side: 'N', at: 600, width: 30 },
 };
 
 export const ENGINEERING_BY_ID: ReadonlyMap<string, EngineeringArea> = new Map(ENGINEERING_AREAS.map((a) => [a.id, a]));

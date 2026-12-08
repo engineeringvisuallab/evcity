@@ -9,7 +9,7 @@ const smoothstep = (a: number, b: number, x: number): number => {
 };
 
 export interface InfraPlacement {
-  id: 'swtp' | 'stp' | 'thermal' | 'grid' | 'mech' | 'dam' | 'chem' | 'auto' | 'renew' | 'vehicle' | 'tech' | 'aircraft' | 'textile' | 'pump' | 'mineload' | 'nuclear' | 'geotech' | 'gas' | 'offshore' | 'campus' | 'waste' | 'transport' | 'structures' | 'steel' | 'aerospace' | 'biomed' | 'fire' | 'rural';
+  id: 'swtp' | 'stp' | 'thermal' | 'grid' | 'mech' | 'dam' | 'chem' | 'auto' | 'renew' | 'vehicle' | 'tech' | 'aircraft' | 'textile' | 'pump' | 'mineload' | 'nuclear' | 'geotech' | 'gas' | 'offshore' | 'campus' | 'waste' | 'transport' | 'structures' | 'steel' | 'aerospace' | 'biomed' | 'fire' | 'rural' | 'quarry' | 'shipyard';
   nameBn: string;
   /** site origin (the local (0,0) of the plant) and yaw: local +x maps to world (cos yaw, -sin yaw) */
   x: number;
@@ -116,6 +116,12 @@ export const INFRA_PLACEMENTS: InfraPlacement[] = [
   { id: 'fire', nameBn: 'Fire Safety & Disaster Training Ground', x: -15, z: -1765, yaw: 0, rect: { x0: -70, x1: 70, z0: -100, z1: 100 }, riverSide: 'none', color: '#dc2626', mark: 'Y', deep: 1.5, blend: 45, riverBlend: 45, lift: 0, keep: [{ x0: 68, x1: 158, z0: -35, z1: -15 }] },
   // Rural Engineering Village (2026-12-08): 'eng-rural' (x -3000..-2700, z -1350..-1100), pad 260 x 180, gate EAST at local z 60, drive to the end of R6-15.
   { id: 'rural', nameBn: 'Rural Engineering Village', x: -2845, z: -1205, yaw: 0, rect: { x0: -130, x1: 130, z0: -90, z1: 90 }, riverSide: 'none', color: '#a3e635', mark: 'U', deep: 1.0, blend: 40, riverBlend: 40, lift: 0, keep: [{ x0: 128, x1: 230, z0: 50, z1: 112 }] },
+  // Open-pit stone quarry (2026-12-08): 'eng-mining' (x -3600..-3000, z -650..-150), WEST of the Mine Fuel Load Terminal. Pad 220 x 180 CUT into the hillside: ground 34..105 m,
+  // median 65.7, lift -38 -> floor ~27.7 m, so the graded skirt (blend 110) is the quarry face on the west. East gate at local z -70 = world z -550 (the area gate and MINE_LOAD).
+  { id: 'quarry', nameBn: 'Open-Pit Stone Quarry', x: -3230, z: -480, yaw: 0, rect: { x0: -110, x1: 110, z0: -90, z1: 90 }, riverSide: 'none', color: '#a8a29e', mark: 'Q', deep: 1.0, blend: 110, riverBlend: 110, lift: -38, keep: [{ x0: 108, x1: 152, z0: -80, z1: -60 }] },
+  // Shipyard (2026-12-08): 'eng-shipyard' (x 300..800, z 2850..3200) on the coast. Pad 280 x 180 (ground 3.8..20.9, median 11.6, lift -7.6 -> floor ~4 m above the sea),
+  // dug 9.5 m for the graving dock pit; slipway + jetty run south down the beach into the sea. North gate at local x 70, drive to the R6-2/3/4 junction.
+  { id: 'shipyard', nameBn: 'Shipyard', x: 530, z: 2975, yaw: 0, rect: { x0: -140, x1: 140, z0: -90, z1: 90 }, riverSide: 'none', color: '#0ea5e9', mark: 'Z', deep: 9.5, blend: 40, riverBlend: 40, lift: -7.6, keep: [{ x0: 36, x1: 82, z0: -384, z1: -88 }, { x0: 60, x1: 160, z0: 88, z1: 200 }] },
 ];
 
 /** Floor is cut slightly BELOW the plate so the plate never z-fights with the ground. */
