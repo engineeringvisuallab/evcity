@@ -589,10 +589,10 @@ export function nodeViaduct(roads: RoadNetwork, b: BridgeSpec): MeshData {
 }
 
 /** Geometry of structure number `k` (0-based, station order) of the ring. */
-export function buildStructure(roads: RoadNetwork, b: BridgeSpec, k: number, piers = true): MeshData {
+export function buildStructure(roads: RoadNetwork, b: BridgeSpec, k: number, piers = true, skip?: readonly [number, number]): MeshData {
   if (isNodeViaduct(roads, b)) return nodeViaduct(roads, b); // STEP HK-8d-2: before the design list (the node structure is last in ringStructures, so no design number moves)
   if (isStraitStructure(roads, b)) return straitGirder(roads, b); // 17.1g-b: chosen by the road name (M6-1), so the order of the list does not matter
-  if (isOtherRoadStructure(roads, b)) return roadViaduct(roads, b, piers); // STEP BRIDGE-ALL: R6 / R4 / R2 / C / L roads (chosen by the road name, k is not used)
+  if (isOtherRoadStructure(roads, b)) return roadViaduct(roads, b, piers, skip); // STEP BRIDGE-ALL: R6 / R4 / R2 / C / L roads (chosen by the road name, k is not used)
   const design = RING_DESIGNS[k] ?? 'plain';
   if (design === 'cable-stayed') return cableStayed(roads, b);
   if (design === 'network-arch') return networkArch(roads, b);
@@ -674,7 +674,7 @@ function roadUnder(roads: RoadNetwork, selfId: number, x: number, z: number): bo
 }
 
 /** Plain box-girder bridge on piers that follow the deck width (R6 / R4 / R2 / C / L roads). */
-export function roadViaduct(roads: RoadNetwork, b: BridgeSpec, piers = true): MeshData {
+export function roadViaduct(roads: RoadNetwork, b: BridgeSpec, piers = true, skip?: readonly [number, number]): MeshData {
   const r = roads.roads[b.roadId];
   const m = new Mesher();
   deck(m, roads, r, b);
@@ -693,6 +693,7 @@ export function roadViaduct(roads: RoadNetwork, b: BridgeSpec, piers = true): Me
     for (const sh of RB.shifts) {
       const s = s0 + (L * i) / n + sh;
       if (s <= s0 + 4 || s >= s1 - 4) continue;
+      if (skip && s > skip[0] && s < skip[1]) { placed = true; break; } // STEP 5+7 EV: no pier in the navigation span (the pylons carry it)
       const f = frameAt(r, s);
       const k = Math.round(s / r.step);
       let low = Infinity;

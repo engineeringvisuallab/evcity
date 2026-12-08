@@ -2,7 +2,18 @@
  * Central configuration. Every magic number lives here.
  * Units: metres, seconds.
  */
+/** The Bogura-only code paths (ported from the Our Bogura game 2026-12-08) stay OFF in EVCity. */
+const BOGURA = false as boolean;
+
 export const Config = {
+  /** Our Bogura switch: always off here. Kept so the shared code (vehicles, people, planes, army, emergency) reads the same in both games. */
+  bogura: {
+    enabled: BOGURA,
+    start: { X: 0, Y: 0, headingDeg: 0 },
+    fleet: { X: 0, Y: 0, headingDeg: 0 },
+    evcShift: { x: 0, z: 0 },
+    townRows: false,
+  },
   world: {
     /** World is exactly 10 km x 10 km (the playable area). */
     size: 10_000,
@@ -33,8 +44,8 @@ export const Config = {
      * so 0.50..0.64 was about half of the land; 0.30..0.44 makes soil the main ground (~80 %), with green patches in between.
      * Lower both = more soil, higher = more green.
      */
-    soilFrom: 0.3, // soil is the main ground again: grass only in patches (was 0.8 / 0.95 = grass everywhere, too heavy for the PC)
-    soilTo: 0.44,
+    soilFrom: BOGURA ? 0.56 : 0.3, // soil is the main ground again: grass only in patches (was 0.8 / 0.95 = grass everywhere, too heavy for the PC)
+    soilTo: BOGURA ? 0.74 : 0.44, // OUR BOGURA (Roktim 2026-12-07 "ground real lage na"): green Bengal land, bare earth only in patches (~25 %)
     /**
      * GREEN CITY GROUND: inside the planned city areas (CityPlan: distance to the site hub < maxRadius) the ground is lawn green, not brown soil.
      * The chunk worker builds a per-vertex greenness mask (`aCity`): 1 inside the city, falling to 0 over `fadeOut` metres outside it.

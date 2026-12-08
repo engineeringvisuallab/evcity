@@ -20,6 +20,7 @@ import { planRing, sectionFields } from './ring/RingRoad';
 import { SECTION_M6, SECTION_M8 } from './standards/SectionTable';
 import { RING_DESIGN_SPEED } from './alignment/RingAlignment';
 import { J1_ARM_DATA, type J1ArmData } from './junction/J1ArmData';
+import { SEA_LINK_PLANS, designSeaLink } from './sealink/SeaLinkDesign';
 import { ISLAND_LINK_DATA } from './island/IslandLinkData';
 import { R6_LINE_DATA } from './r6/R6LineData';
 import { R6_NEW_LINE_DATA } from './r6/R6NewLineData';
@@ -87,6 +88,11 @@ const DAY_SOFT = 1.0;
 const DAY_EASE_RUN = 2;
 /** Where the hill is steeper than the 1:2 cut slope, the cut face gets steeper (a rock cut) up to this rise per metre of run (4 = 76 degrees); steeper hills stay a wall (needs a tunnel / retaining wall). User decision: if a hill must be cut, cut it. */
 const DAY_CUT_MAX = 4;
+/**
+ * STEP 6 EV (Roktim 2026-12-08: "road er 2 pase 3 m flat, tarpor slope; sob road"): beyond the asphalt + shoulder / sidewalk of EVERY on-ground road the ground stays
+ * at the road level for this many metres on both sides (a flat berm), and only then the cut / fill slope or the embankment blend starts. Bridges, tunnels and earth tracks: none.
+ */
+export const ROAD_BERM = 3;
 const BRIDGE_MIN_WET = 1; // wet width (m) from which a bridge is built. Every river crossing is a bridge: an embankment would dam the river
 /** Fill higher than this (m) beside a river valley is replaced by a viaduct (a long bridge) instead of a huge earth dam. */
 const VIADUCT_FILL = 7.5;
@@ -3588,6 +3594,50 @@ export class RoadNetwork {
     return log;
   }
 
+  /** STEP 5+7 EV: road tunnels (sea links): point range i0..i1 of road `roadId` runs inside the mountain; the terrain is left natural there (no road cell). */
+  readonly tunnels: { roadId: number; i0: number; i1: number; s0: number; s1: number }[] = [];
+  private seaLinksAdded = false;
+
+  /** Is the segment i..j of road r inside a tunnel (both ends within one tunnel range)? */
+  inTunnel(roadId: number, i: number, j: number): boolean {
+    for (const t of this.tunnels) if (t.roadId === roadId && Math.min(i, j) >= t.i0 && Math.max(i, j) <= t.i1) return true;
+    return false;
+  }
+
+  /**
+   * STEP 5+7 EV (user 2026-12-08): the SEA LINKS SL-W / SL-N (src/roads/sealink/SeaLinkDesign.ts): a 4-lane R4 road that continues R4-5 / R4-3 from their dead end in the rim
+   * mountains: tunnel -> along the outer hillside -> a long curved sea bridge -> Island 20 / Island 14. Finished levels used exactly (fixedY), daylight slopes, the sea / valley
+   * stretches are structures (bridgeArm, sea counted), the tunnel ranges are kept in `tunnels`. Called by TerrainGenerator after addHkCdRoads (last of all: no old road sees them).
+   */
+  addSeaLinks(): void {
+    if (this.seaLinksAdded || !Config.roads.r4New.enabled) return;
+    this.seaLinksAdded = true;
+    const before = this.roads.length;
+    const c = CLASS_R4_OPEN;
+    const el = (kind: string): number => c.elements.find((e) => e.kind === kind)?.width ?? 0;
+    const sec = { halfWidth: c.pavementEdge, medianHalf: el('median'), shyMedian: el('shoulder-in'), laneW: c.laneW, lanesPerDir: c.lanesPerDir, shyOuter: el('shoulder-out'), shoulder: el('ditch') };
+    for (const p of SEA_LINK_PLANS) {
+      const parent = this.roads.find((r) => r.name === p.from);
+      if (!parent) continue;
+      const d = designSeaLink(p, parent, (x, z) => { this.natural(x, z, this.scratch); return this.scratch.h; });
+      this.addRoad({ tier: 1, kind: 'highway', name: p.name, closed: false, pts: d.pts, fixedY: d.ys.slice(), halfWidth: sec.halfWidth, shoulder: sec.shoulder, lanes: sec.lanesPerDir * 2, speedKmh: 60, maxGrade: 0.06, section: sec, daylight: true });
+      const r = this.roads[this.roads.length - 1];
+      if (r.name !== p.name) continue;
+      this.bridgeArm(r, { name: p.name, s: d.s, pts: d.pts, ys: d.ys, structs: d.structs } as unknown as J1ArmData, true);
+      const n = r.xs.length, sA = d.s[0], sB = d.s[d.s.length - 1];
+      const idx = (q: number): number => Math.max(0, Math.min(n - 1, Math.round(((q - sA) / (sB - sA)) * (n - 1))));
+      for (const [s0, s1] of d.tunnels) this.tunnels.push({ roadId: r.id, i0: idx(s0), i1: idx(s1), s0, s1 });
+    }
+    if (this.roads.length === before) return;
+    this.chunkSegs.clear();
+    this.padCells.clear();
+    this.chunkPads.clear();
+    this.cells.clear();
+    this.j1Cells.clear();
+    this.autoCells.clear();
+    this.buildSegments();
+  }
+
   addHkCdRoads(): void {
     if (!Config.roads.hatikamrul.enabled || this.hkCdAdded) return;
     this.hkCdAdded = true;
@@ -4015,7 +4065,7 @@ export class RoadNetwork {
    */
   private daylightReach(r: RoadSpec): { reach: Float32Array; cut: Float32Array } {
     const n = r.xs.length;
-    const core0 = r.halfWidth + r.shoulder;
+    const core0 = r.halfWidth + r.shoulder + (r.earth ? 0 : ROAD_BERM); // STEP 6 EV: the slope starts after the 3 m berm
     const raw = new Float32Array(n);
     const rawCut = new Float32Array(n);
     const hs: number[] = [];
@@ -4120,6 +4170,7 @@ export class RoadNetwork {
         this.scity[s] = city ? 1 : 0;
         this.score[s] = r.halfWidth + (city ? Math.max(r.shoulder, walk) : r.shoulder);
         this.splat[s] = r.plateau && r.bridgeOf[i] < 0 && r.bridgeOf[j] < 0 ? (r.plateau[i] + r.plateau[j]) / 2 : 0;
+        if (!r.earth && r.bridgeOf[i] < 0 && r.bridgeOf[j] < 0) this.splat[s] += ROAD_BERM; // STEP 6 EV: flat 3 m berm on both sides of every on-ground road
         this.searth[s] = r.earth ? 1 : 0;
         // STEP 5.3b: the piece that joins the embankment to a structure (one end on the deck, one on the ground) is still a daylight piece (with the ordinary embankment it would pull the ground up under the slab)
         this.sday[s] = r.daylight && !(r.bridgeOf[i] >= 0 && r.bridgeOf[i] === r.bridgeOf[j]) ? 1 : 0;
@@ -4141,7 +4192,8 @@ export class RoadNetwork {
         const x1 = Math.max(r.xs[i], r.xs[j]) + reach;
         const z0 = Math.min(r.zs[i], r.zs[j]) - reach;
         const z1 = Math.max(r.zs[i], r.zs[j]) + reach;
-        for (let cz = Math.floor(z0 / CELL); cz <= Math.floor(z1 / CELL); cz++) {
+        const tunnelSeg = this.tunnels.length > 0 && this.inTunnel(r.id, i, j); // STEP 5+7 EV: a tunnel segment never touches the terrain (no cell)
+        if (!tunnelSeg) for (let cz = Math.floor(z0 / CELL); cz <= Math.floor(z1 / CELL); cz++) {
           for (let cx = Math.floor(x0 / CELL); cx <= Math.floor(x1 / CELL); cx++) {
             const k = (cx + 512) * 1024 + (cz + 512);
             let a = temp.get(k);

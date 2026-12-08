@@ -11,7 +11,8 @@ const gen = new TerrainGenerator(Config.world.seed);
 const ring = gen.roads.roads.find((r) => r.name === 'M8')!;
 const linkRoad = process.env.ISLAND === '1' ? gen.roads.roads.find((r) => r.name === 'M6-1') : undefined;
 const linkNear = (x: number, z: number): boolean => { if (!linkRoad) return false; for (let q = 0; q < linkRoad.xs.length; q++) if (Math.hypot(x - linkRoad.xs[q], z - linkRoad.zs[q]) < linkRoad.halfWidth + linkRoad.shoulder + 40) return true; return false; }; // within the link's platform + slope zone
-const core = ring.halfWidth + ring.shoulder; // flat platform half width
+import { ROAD_BERM } from '../src/roads/RoadNetwork';
+const core = ring.halfWidth + ring.shoulder + ROAD_BERM; // flat platform half width (STEP 6 EV: + the 3 m berm)
 const o = { h: 0, water: NaN, fx: 0, fz: 0 };
 const nat = (x: number, z: number): { h: number; wet: boolean } => { gen.sampleNatural(x, z, o); return { h: o.h, wet: !Number.isNaN(o.water) && o.h < o.water + 0.3 }; };
 const fin = (x: number, z: number): number => { gen.sampleGround(x, z, o); gen.roads.apply(x, z, o); return o.h; }; // ground + ROAD cut only (sample() adds rail, port, city flattening)

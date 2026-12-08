@@ -165,8 +165,10 @@ function geoms(): Geoms {
 
   // ---- hair: short cut (tilted dome, nape) + eyebrows ----
   const hairParts = [
-    cap(grow(1.07), [0, HEAD_Y + 0.003, -0.004], 0, Math.PI * 0.46, 0, Math.PI * 2, -0.32),
-    sph([0.093, 0.08, 0.085], [0, 0.715, -0.035], 10, 7),
+    // REAL HAIR (2026-12-07): the old dome was built for the small rigid head and sank into the bigger skinned skull at the front / top,
+    // so many people looked bald with a ring of hair. This one wraps the skinned skull: hairline ~5 cm above the brows, full crown, nape at the back.
+    cap([0.088, 0.112, 0.112], [0, 0.805, -0.006], 0, Math.PI * 0.5, 0, Math.PI * 2, -0.45),
+    sph([0.072, 0.07, 0.08], [0, 0.745, -0.04], 10, 7),
     sph([0.022, 0.005, 0.008], [-0.037, 0.796, 0.099], 8, 5), // eyebrows
     sph([0.022, 0.005, 0.008], [0.037, 0.796, 0.099], 8, 5),
   ];
@@ -205,10 +207,17 @@ function geoms(): Geoms {
   visor.translate(0, 0.815, 0.07);
   const capG = mergeGeometries([cap(grow(1.11), [0, HEAD_Y + 0.01, -0.002], 0, Math.PI * 0.38, 0, Math.PI * 2, -0.12), visor], false);
 
-  const brim = new THREE.CylinderGeometry(0.16, 0.16, 0.016, 18, 1);
-  brim.translate(0, 0.812, 0.012);
+  // a real construction hard hat (2026-12-07, reference photo): a dome with a narrow rolled rim all round and a short peak at the front
+  // (it was a wide flat brim all round, like a sun hat)
+  const rim = new THREE.CylinderGeometry(0.128, 0.132, 0.016, 20, 1);
+  rim.translate(0, 0.79, 0.004);
+  const brim = new THREE.CylinderGeometry(0.15, 0.15, 0.012, 16, 1, false, -Math.PI / 2, Math.PI);
+  brim.scale(0.82, 1, 0.62);
+  brim.rotateX(0.1);
+  brim.translate(0, 0.796, 0.045);
   const helmet = mergeGeometries([
     cap(grow(1.16), [0, 0.765, 0], 0, Math.PI * 0.42),
+    rim,
     brim,
     sph([0.013, 0.012, 0.12], [0, 0.89, 0], 8, 5), // ridge
   ], false);

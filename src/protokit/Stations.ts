@@ -65,7 +65,7 @@ function colRow(b: ProtoBuilder, x0: number, x1: number, z: number, y0: number, 
 }
 
 /** Box building with a row of windows (and doors) on both long faces. */
-function building(b: ProtoBuilder, x: number, z: number, w: number, d: number, h: number, wall: MatKey, roof: MatKey | null, win: MatKey = 'window', arched = false, floors = 1): void {
+export function building(b: ProtoBuilder, x: number, z: number, w: number, d: number, h: number, wall: MatKey, roof: MatKey | null, win: MatKey = 'window', arched = false, floors = 1): void {
   b.box(wall, x, h / 2, z, w, h, d);
   if (roof) b.box(roof, x, h + 0.2, z, w + 1, 0.4, d + 1);
   const fh = h / floors;

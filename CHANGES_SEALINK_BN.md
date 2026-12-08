@@ -1,0 +1,23 @@
+# Step 5+7: Sea links (tunnel + hillside + long curved sea bridge)
+
+- **SL-W:** starts at the dead end of R4-5 (x -3248, in the hills).
+  - 2.5 km tunnel under the 500 m west ridge.
+  - About 600 m along the hillside (a coastal viaduct beside the face).
+  - 1.86 km curved (S-curve) sea bridge to Island 20.
+- **SL-N:** starts at the dead end of R4-3.
+  - Turns north, then a 1.4 km tunnel.
+  - About 300 m on the hillside at 60 m.
+  - 1.66 km curved sea bridge to Island 14.
+- Both are 4-lane R4 section (no 2-lane). Max grade 4.5%, min radius about 190 m (SL-N) / 600 m (SL-W).
+- **Design:** `src/roads/sealink/SeaLinkDesign.ts`, a pure function (main thread = workers).
+  - Alignment: legs or waypoints (Catmull-Rom).
+  - Profile: vertical control plus lower envelope.
+  - Tunnel where cover > 16 m; bridge over water or where the road is more than 9 m above ground.
+- **RoadNetwork.addSeaLinks():** called after addHkCdRoads, so neither the railway nor the old roads see these links. In a tunnel segment the road does not change the terrain (`tunnels`, `inTunnel`).
+- **Tunnel** (`src/roads/sealink/RoadTunnel.ts`):
+  - Horseshoe lining with walkways, light strips and an orange safety band.
+  - Portal head wall with a green board, and an outer shell.
+  - Floor collider (RingStructureLayer solids → physics).
+  - The terrain mesh and terrain collider get a hole at the tunnel (TunnelHoles + road boxes).
+- **Sea bridge:** box girder + twin piers (roadViaduct), plus a 320 m cable-stayed navigation span over the highest point. It has 2 A-H pylons of 72 m, 2×2×14 stays each, and no piers in the main span.
+- **Tests:** tsc, road-bridges-check, ring-structures-check, ring-bridge-physics-check PASS. eng-zones and infra failure counts are unchanged.

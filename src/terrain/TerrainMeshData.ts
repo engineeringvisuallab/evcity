@@ -4,6 +4,7 @@ import { buildRoadMask, buildRoadMesh, type RoadMeshData } from '../roads/RoadMe
 import { buildCityMask } from '../city/CityGreen';
 import { buildRailMesh, type RailMeshData } from '../rail/RailMesh';
 import { TunnelHoles, terrainTrianglesWithHoles } from '../rail/RailTunnel';
+import { roadTunnelHoles } from '../roads/sealink/RoadTunnel';
 import { buildPortMesh, getPortLayout, type PortMeshData } from '../port';
 import type { TerrainGenerator } from './TerrainGenerator';
 
@@ -47,7 +48,7 @@ const holesOf = new WeakMap<TerrainGenerator, TunnelHoles>();
 function tunnelHoles(gen: TerrainGenerator): TunnelHoles {
   let h = holesOf.get(gen);
   if (!h) {
-    h = new TunnelHoles(gen.rail);
+    h = new TunnelHoles(gen.rail, roadTunnelHoles(gen.roads));
     holesOf.set(gen, h);
   }
   return h;

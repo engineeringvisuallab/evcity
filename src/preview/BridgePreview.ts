@@ -41,7 +41,7 @@ export function bridge(): THREE.Object3D {
   for (let i = 0; i < tp.count; i++) { const x = tp.getX(i) + cx, z = tp.getZ(i) + cz; tp.setXYZ(i, x, g.heightAt(x, z), z); }
   tg.computeVertexNormals();
   const t = new THREE.Mesh(tg, new THREE.MeshLambertMaterial({ color: 0x7e9a66 })); t.receiveShadow = true; root.add(t);
-  if (b.waterY > 0) { const w = new THREE.Mesh(new THREE.PlaneGeometry(S, S), new THREE.MeshLambertMaterial({ color: 0x3f79a8, transparent: true, opacity: 0.85 })); w.rotation.x = -Math.PI / 2; w.position.set(cx, b.waterY, cz); root.add(w); }
+  if (b.waterY > -1) { const w = new THREE.Mesh(new THREE.PlaneGeometry(S, S), new THREE.MeshLambertMaterial({ color: 0x3f79a8, transparent: true, opacity: 0.85 })); w.rotation.x = -Math.PI / 2; w.position.set(cx, b.waterY, cz); root.add(w); }
   root.position.set(-cx, -r.ys[Math.round((b.i0 + b.i1) / 2)], -cz);
   console.log('plan', JSON.stringify(plan));
   return root;

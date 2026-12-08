@@ -121,6 +121,13 @@ export class Helicopter implements OrbitTarget {
   private headingDeg = 0;
   private hSpeed = 0;
   private vz = 0;
+  /** Vertical / horizontal speed of the step before (the impact speed, before the ground stopped the body). */
+  private lastVy = 0;
+  private lastHs = 0;
+  /** Set once when the flown helicopter hits the ground too hard (the manager blows it up). Cleared by the manager. */
+  crashImpact = 0;
+  /** True while the wreck burns: no lift, no control. */
+  wrecked = false;
   private agl = 0;
   private altitude = 0;
   private thrust = 0;
@@ -220,6 +227,16 @@ export class Helicopter implements OrbitTarget {
     const left = this.left.set(1, 0, 0).applyQuaternion(this.q.set(r.x, r.y, r.z, r.w));
     const t = this.body.translation();
     return this.d.origin.toWorld(out.set(t.x + left.x * 2.6, t.y, t.z + left.z * 2.6), out);
+  }
+
+  /** Crash: the wreck tips over onto its side and skids on a little (a push and a spin). */
+  knockOver(dirX: number, dirZ: number, impact: number): void {
+    const side = Math.random() < 0.5 ? -1 : 1;
+    const lv = this.body.linvel();
+    this.body.setLinvel({ x: lv.x * 0.5 + dirX * 3, y: 3, z: lv.z * 0.5 + dirZ * 3 }, true);
+    // roll about the travel direction
+    const w = side * (2.5 + Math.min(3, impact * 0.08));
+    this.body.setAngvel({ x: dirX * w, y: (Math.random() - 0.5) * 2, z: dirZ * w }, true);
   }
 
   /** Level the helicopter again (after a roll-over / crash), keeping position and heading. */
@@ -445,6 +462,16 @@ export class Helicopter implements OrbitTarget {
     this.tq.set(HELI.inertia.x * ax * r2, HELI.inertia.y * ay * r2, HELI.inertia.z * az * r2).applyQuaternion(this.q);
     body.addTorque({ x: this.tq.x, y: this.tq.y, z: this.tq.z }, true);
 
+    // ---- CRASH (Roktim 2026-12-08): the flown helicopter hits the ground / water too hard, or lands on its side / roof ----
+    if (input && !this.wrecked && agl < 1.0) {
+      const down = -Math.min(lv.y, this.lastVy);
+      const side = Math.max(this.hSpeed, this.lastHs);
+      if (down > 11 || (agl < 0.5 && side > 28) || (this.up.y < 0.35 && agl < 2)) this.crashImpact = Math.max(1, Math.hypot(down, side));
+    }
+    this.lastVy = lv.y;
+    this.lastHs = this.hSpeed;
+    if (this.wrecked) { body.resetForces(false); body.resetTorques(false); this.thrust = 0; this.rpm = 0; this.engineOn = false; }
+
     // ---- safety nets ----
     // Never below the ground / water surface (colliders may not exist yet at high speed).
     if (agl < -0.3) {
@@ -468,6 +495,31 @@ export class Helicopter implements OrbitTarget {
 
   update(alpha: number, dt: number): void {
     this.syncModel(alpha, dt);
+    // doors (boarding) and the pilot in the cockpit
+    for (let i = 0; i < 2; i++) {
+      if (this.doorGoal[i] === 0 && this.doorT[i] === 0) continue;
+      if (this.doorGoal[i] === 1 && this.doorT[i] >= 1) {
+        this.doorHold[i] -= dt;
+        if (this.doorHold[i] <= 0) this.doorGoal[i] = 0;
+      }
+      this.doorT[i] = this.doorGoal[i] === 1 ? Math.min(1, this.doorT[i] + dt / 0.35) : Math.max(0, this.doorT[i] - dt / 0.35);
+      const t = this.doorT[i];
+      this.model.setDoor(i === 0 ? -1 : 1, t * t * (3 - 2 * t));
+    }
+    this.model.setPilot(this.occupied && !this.boardingNow);
+  }
+
+  private doorT = [0, 0];
+  private doorGoal = [0, 0];
+  private doorHold = [0, 0];
+  /** true while the getting in / out animation shows its own person (the seated pilot is hidden meanwhile) */
+  boardingNow = false;
+
+  /** Open a cabin door and shut it again after `hold` s. side -1 = pilot's (-X) door, +1 = the other. */
+  openDoor(hold: number, side = -1): void {
+    const i = side < 0 ? 0 : 1;
+    this.doorGoal[i] = 1;
+    this.doorHold[i] = hold;
   }
 
   private syncModel(alpha: number, dt: number): void {

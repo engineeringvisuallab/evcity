@@ -152,6 +152,7 @@ export class TerrainGenerator {
       (x, z) => this.residentialFlat.weightAt(x, z),
       PLATEAU_M,
     );
+    this.roads.addSeaLinks(); // STEP 5+7 EV: tunnel + hillside + sea bridge links to Island 20 / Island 14 (no old road / the railway sees them)
     this.roads.addHkCdRoads(); // STEP HK-9c-2 sub-step 2: the dry stretches of the Hatikamrul C-D roads + slips (Config.roads.hatikamrul.enabled), after reprofileResidential, last of all so no old road sees them
     this.roads.smoothJunctionLevels((x, z) => this.railForm.inCorridor(x, z, 40)); // ROAD LEVEL 1: smooth levels through the junctions (never near the railway); the rebuild below picks it up
     if (Config.terrain.bigWater.enabled) this.bridgeLog = this.roads.liftBridges(Config.terrain.bigWater.bridges); // BIG WATER step B2: longer + higher bridges at chosen river crossings

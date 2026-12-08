@@ -204,7 +204,7 @@ export class TunnelHoles {
   private cells = new Map<number, number[]>();
   readonly boxes: HoleBox[] = [];
 
-  constructor(rail: RailNetwork) {
+  constructor(rail: RailNetwork, extra: readonly HoleBox[] = []) {
     const edges = trackEdgesOf(rail);
     for (const L of linedSegments(rail)) {
       const e = edges[L.edge];
@@ -225,16 +225,21 @@ export class TunnelHoles {
           yLo: Math.min(a.y, c.y) - D.ballast - TUNNEL.floorThick,
           yHi: Math.max(a.y, c.y) + H + TUNNEL.roof,
         };
-        const id = this.boxes.push(b) - 1;
-        const r = Math.hypot(b.hl, b.hw) + 1;
-        for (let cz = Math.floor((b.z - r) / CELL); cz <= Math.floor((b.z + r) / CELL); cz++) {
-          for (let cx = Math.floor((b.x - r) / CELL); cx <= Math.floor((b.x + r) / CELL); cx++) {
-            const key = ckey(cx, cz);
-            const list = this.cells.get(key);
-            if (list) list.push(id);
-            else this.cells.set(key, [id]);
-          }
-        }
+        this.addBox(b);
+      }
+    }
+    for (const b of extra) this.addBox(b); // STEP 5+7 EV: road tunnels (src/roads/sealink/RoadTunnel.ts)
+  }
+
+  private addBox(b: HoleBox): void {
+    const id = this.boxes.push(b) - 1;
+    const r = Math.hypot(b.hl, b.hw) + 1;
+    for (let cz = Math.floor((b.z - r) / CELL); cz <= Math.floor((b.z + r) / CELL); cz++) {
+      for (let cx = Math.floor((b.x - r) / CELL); cx <= Math.floor((b.x + r) / CELL); cx++) {
+        const key = ckey(cx, cz);
+        const list = this.cells.get(key);
+        if (list) list.push(id);
+        else this.cells.set(key, [id]);
       }
     }
   }

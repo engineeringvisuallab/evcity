@@ -9,7 +9,7 @@ import type { BridgeSpec, RoadSpec } from '../RoadTypes';
 import { STRUCT } from './RingStructures';
 import { ProtoBuilder, v3, type MatKey, type V3 } from '../../protokit/ProtoKit';
 
-export type SkinKind = 'stayed' | 'arch' | 'truss' | 'camel' | 'pony' | 'bow';
+export type SkinKind = 'stayed' | 'arch' | 'truss' | 'camel' | 'pony' | 'bow' | 'seaStayed';
 
 export interface SkinPlan {
   kind: SkinKind;
@@ -35,6 +35,9 @@ export const SKIN = {
   maxSub: { truss: 100, camel: 125, pony: 60, arch: 140, bow: 60 },
   /** Narrow road = deck half width up to this. */
   narrowW: 8,
+  /** Sea link navigation span (m) between the two pylons, and the back span the stays reach on the outer side. */
+  seaMain: 320,
+  seaBack: 140,
 } as const;
 
 interface F { x: number; y: number; z: number; nx: number; nz: number }
@@ -105,6 +108,14 @@ export function planSkin(roads: RoadNetwork, b: BridgeSpec, signature: boolean, 
   const s0 = r.cum[k0], s1 = r.cum[k1];
   const Lm = s1 - s0;
   if (Lm < SKIN.minSpan) return null;
+  // STEP 5+7 EV: the long curved sea bridges of the sea links get a cable-stayed NAVIGATION span (320 m) over the highest deck point (the ship channel)
+  if (r.name.startsWith('SL-')) {
+    if (Lm < 700) return null;
+    let kc = k0;
+    for (let k = k0; k <= k1; k++) if (r.ys[k] > r.ys[kc] + 0.01) kc = k;
+    const sc = Math.min(s1 - 320, Math.max(s0 + 320, r.cum[kc]));
+    return { kind: 'seaStayed', roadId: r.id, joints: [sc - SKIN.seaMain / 2, sc + SKIN.seaMain / 2], W: b.deckHalfWidth, narrow: false, steel: 'steelWhite' };
+  }
   const ax = r.xs[b.i0], az = r.zs[b.i0], bx = r.xs[b.i1], bz = r.zs[b.i1];
   const L = Math.hypot(bx - ax, bz - az) || 1;
   let dev = 0;
@@ -269,6 +280,39 @@ export function buildSkin(roads: RoadNetwork, p: SkinPlan): THREE.Group {
     // auxiliary piers in the side spans
     pierAt(s0 + Lm * 0.125, true);
     pierAt(s1 - Lm * 0.125, true);
+  }
+  if (p.kind === 'seaStayed') {
+    const [pa, pb] = p.joints;
+    const Hp = 72;
+    const legU = U + 1.8;
+    for (const sp of [pa, pb]) {
+      const f = frameAt(r, sp);
+      const foot = natAt(r, sp) - 3;
+      for (const sd of sides) { // A-leaning H pylon: legs lean in above the deck
+        const base = P(sp, sd * legU, 0), q = P(sp, sd * (legU - 2.5), Hp);
+        b.beam('concrete', v3(base.x, foot, base.z), v3(base.x, f.y, base.z), 4.2, 5.2);
+        b.beam('concrete', v3(base.x, f.y, base.z), q, 3.0, 4.0);
+        b.box('concreteDark', base.x, Math.max(foot + 2, -0.5), base.z, 11, 4, 11, 0); // pile cap at the water line
+        const top = P(sp, sd * (legU - 2.5), Hp + 3);
+        b.box('steelRed', top.x, top.y, top.z, 1.2, 1.2, 1.2, 0);
+      }
+      b.beam('concrete', P(sp, -legU, -STRUCT.deckDepth - 1), P(sp, legU, -STRUCT.deckDepth - 1), 3.4, 2.0); // deck cross girder
+      b.beam('concrete', P(sp, -(legU - 2.5), Hp - 2), P(sp, legU - 2.5, Hp - 2), 2.6, 2.6); // top strut (clear 60 m over the lanes)
+      b.beam('concrete', P(sp, -(legU - 1.3), Hp * 0.5), P(sp, legU - 1.3, Hp * 0.5), 2.4, 2.2);
+      // semi-fan stays: 14 to the main span (half of it) and 14 to the back span, anchored on the upper 35 % of the legs
+      const nc = 14;
+      for (const sd of sides) for (const dir of [-1, 1]) {
+        const toMain = (sp === pa && dir > 0) || (sp === pb && dir < 0);
+        const reach = toMain ? SKIN.seaMain / 2 - 6 : SKIN.seaBack;
+        for (let c = 1; c <= nc; c++) {
+          const s2 = sp + dir * (10 + ((reach - 10) * c) / nc);
+          const anchor = P(sp, sd * (legU - 2.5), Hp - 4 - ((nc - c) * (Hp * 0.33)) / nc);
+          b.rod('cable', anchor, P(s2, sd * U, 0.3), 0.11, 6);
+        }
+      }
+    }
+    tie(pa - SKIN.seaBack - 8, pb + SKIN.seaBack + 8, 'steelWhite', 0.9, 1.6, -0.35); // edge girders of the cable-stayed part
+    for (let s = pa - SKIN.seaBack; s <= pb + SKIN.seaBack + 0.1; s += 10) bracket(s);
   }
   const g = b.build(`bogura-skin-${p.kind}`);
   return g;

@@ -12,7 +12,7 @@ export interface EngineSpec {
   launchRpm?: number;
 }
 
-export type VehicleId = 'sedan' | 'jeep' | 'hypercar' | 'evhypar' | 'evbike' | 'rickshaw' | 'auto' | 'bus' | 'tank' | 'tractor' | 'combine' | 'pickup' | 'suprim' | 'truck' | 'tanker' | 'ambulance';
+export type VehicleId = 'sedan' | 'jeep' | 'hypercar' | 'evhypar' | 'evbike' | 'rickshaw' | 'auto' | 'bus' | 'tank' | 'tractor' | 'combine' | 'pickup' | 'suprim' | 'truck' | 'tanker' | 'ambulance' | 'firetruck';
 
 /** One wheel of the raycast vehicle. `drive` = share of the drive force, `side` = track side for skid steering (+1 left, -1 right). */
 export interface WheelDef {
@@ -102,6 +102,8 @@ export interface VehicleSpec {
   crashDv?: number;
   /** Open vehicle: a crash with at least this delta-v (m/s) throws everybody off (the rickshaw tips over, driver + passengers fall out). */
   crashEject?: number;
+  /** Own ground speed limit (km/h) instead of the 250 km/h one for every vehicle (the Volt R bike: 300). */
+  topKmh?: number;
   /** Orbit camera: start distance, min, max. */
   camera?: { dist: number; min: number; max: number };
   /** Windscreen / cabin line: chassis-local y above which the people inside are visible to bullets (enclosed vehicles). */
@@ -188,7 +190,7 @@ export const SEDAN: VehicleSpec = {
   windowY: 0.28,
   bulletsToKill: 10,
   fragile: 1,
-  camera: { dist: 9, min: 5, max: 28 },
+  camera: { dist: 6.8, min: 4, max: 28 },
 };
 
 export const JEEP: VehicleSpec = {
@@ -234,7 +236,7 @@ export const JEEP: VehicleSpec = {
   windowY: 0.42,
   bulletsToKill: 15,
   fragile: 0.8,
-  camera: { dist: 9, min: 5, max: 28 },
+  camera: { dist: 7.2, min: 4, max: 28 },
 };
 
 /**
@@ -306,7 +308,7 @@ export const RICKSHAW: VehicleSpec = finish({
   reckless: 0.7,
   recklessSpeed: 14,
   crashDv: 4,
-  crashEject: 6,
+  crashEject: 10, // 2026-12-07: "sohoje kono vehicle theke pore jabe na" - only a real crash throws the riders off (was 6)
   camera: { dist: 7, min: 3, max: 18 },
 }, 0.25, 0.98, [0.66]);
 
@@ -517,12 +519,12 @@ export const HYPERCAR: VehicleSpec = finish({
   enclosed: true,
   bulletsToKill: 12,
   fragile: 1.2,
-  camera: { dist: 9.5, min: 5, max: 28 },
+  camera: { dist: 7, min: 4, max: 28 },
 }, 0.13, 0.43, [0.43], undefined, 0.8);
 
 /**
- * EVCity Volt R: high-speed electric superbike for the player (not in AI traffic). Two wheels with the roll controller (like a bike),
- * long wheelbase for stability, strong motor with a 3-speed e-gearbox: about 225 km/h, 0-100 km/h in roughly 3.5 s.
+ * EVCity Volt R: high-speed electric superbike (AI riders use it in town traffic too). Two wheels with the roll controller (like a bike),
+ * long wheelbase for stability, strong motor with a 6-speed e-gearbox: about 300 km/h, 0-100 km/h in roughly 3 s.
  */
 export const EVBIKE: VehicleSpec = finish({
   id: 'evbike',
@@ -536,8 +538,8 @@ export const EVBIKE: VehicleSpec = finish({
   wheelbaseHalf: 0.72,
   connY: -0.02,
   susp: { rest: 0.28, travel: 0.18, stiffness: 49, compression: 3.0, relaxation: 3.6 },
-  frictionSlip: 11,
-  sideFriction: 1.05,
+  frictionSlip: 15,
+  sideFriction: 1.3,
   drive: 'rwd',
   frontShare: 0,
   wheels: [
@@ -548,19 +550,23 @@ export const EVBIKE: VehicleSpec = finish({
     idleRpm: 600,
     redlineRpm: 16000,
     launchRpm: 2500,
-    // electric motor: full torque from standstill, tapering at high rpm
-    torque: [[600, 110], [5000, 110], [9000, 100], [13000, 72], [16000, 48]],
-    engineBraking: 28, // regenerative braking
+    // 2026-12-07 (Roktim: "300 speed e cholte parbe"): 6 speeds, the limiter (16000 rpm in 6th) is at ~305 km/h and the motor still pulls
+    // there (drag at 300 km/h ~1.3 kN, the motor gives ~1.6 kN), so 300 is really reached. Launch is held at 0.95 g by the anti-wheelie control.
+    torque: [[600, 130], [6000, 135], [10000, 125], [13000, 105], [16000, 85]],
+    engineBraking: 40, // regenerative braking
   },
-  gears: [1.9, 1.3, 1.0],
-  reverse: 2.0,
-  finalDrive: 8.9,
+  gears: [2.6, 1.95, 1.55, 1.3, 1.12, 1.0],
+  reverse: 2.6,
+  finalDrive: 6.53,
   efficiency: 0.93,
-  brakeMax: brakeFor(240, 2, 9),
+  brakeMax: brakeFor(240, 2, 12),
   maxSteer: 0.45,
   cd: 0.6,
   frontalArea: 0.5,
-  use: USE.none(),
+  // AI BIKES (2026-12-07, Roktim: "ai bike and ai people bike chalasse"): bikes ride in town traffic (not on the freeway), at a
+  // sensible ~70 km/h; the player can still take one to 300 km/h
+  use: USE.bike(0.22),
+  cruiseMax: 20,
   look: { kind: 'evbike', body: 0xe6eaed, accent: 0x15181b },
   seat: { x: 0, y: 0, z: -0.2, scale: 0.9 },
   seats: [{ x: 0, y: 0, z: -0.74, scale: 0.86 }],
@@ -569,6 +575,7 @@ export const EVBIKE: VehicleSpec = finish({
   bulletsToKill: 10,
   fragile: 1.7,
   balance: true,
+  topKmh: 450,
   camera: { dist: 6.5, min: 3, max: 18 },
 }, 0.2, 0.82, [0.82]);
 
@@ -622,7 +629,7 @@ export const EVHYPAR: VehicleSpec = finish({
   enclosed: true,
   bulletsToKill: 18,
   fragile: 0.8,
-  camera: { dist: 10, min: 5.5, max: 30 },
+  camera: { dist: 7.4, min: 4.5, max: 30 },
 }, 0.2, 0.7, [0.7], undefined, 1.2);
 
 
@@ -892,8 +899,20 @@ export const AMBULANCE: VehicleSpec = {
   fragile: 0.5,
 };
 
+/**
+ * FIRE ENGINE (Roktim 2026-12-07 "fire gari banaw, agun lagle fire gari ase agun nivabe"): the fire service truck that comes to a burning vehicle
+ * (src/emergency/EmergencyServices.ts). Pickup chassis with a red equipment body, roller-shutter lockers, a roof ladder, a water cannon and a light bar.
+ */
+export const FIRETRUCK: VehicleSpec = {
+  ...AMBULANCE,
+  id: 'firetruck',
+  nameBn: 'ফায়ার সার্ভিসের গাড়ি',
+  mass: 4200,
+  look: { kind: 'pickup', body: 0xc8161d, accent: 0xf2f2f2 },
+};
+
 // the farm vehicles come LAST: scripts/vehicle-test.ts places every vehicle by its index in this object, so the older ones must keep their index
-export const SPECS: Record<VehicleId, VehicleSpec> = { sedan: SEDAN, jeep: JEEP, hypercar: HYPERCAR, evhypar: EVHYPAR, evbike: EVBIKE, rickshaw: RICKSHAW, auto: AUTO, bus: BUS, tank: TANK, tractor: TRACTOR, combine: COMBINE, pickup: PICKUP, suprim: SUPRIM, truck: TRUCK, tanker: TANKER, ambulance: AMBULANCE };
+export const SPECS: Record<VehicleId, VehicleSpec> = { sedan: SEDAN, jeep: JEEP, hypercar: HYPERCAR, evhypar: EVHYPAR, evbike: EVBIKE, rickshaw: RICKSHAW, auto: AUTO, bus: BUS, tank: TANK, tractor: TRACTOR, combine: COMBINE, pickup: PICKUP, suprim: SUPRIM, truck: TRUCK, tanker: TANKER, ambulance: AMBULANCE, firetruck: FIRETRUCK };
 
 
 /**
@@ -905,7 +924,7 @@ export const SPEED_BOOST: Record<VehicleId, number> = {
   jeep: 2,
   hypercar: 2,
   evhypar: 2,
-  evbike: 2,
+  evbike: 1.5, // EVCity: the Bogura 300 km/h Volt R x 1.5 = 450 km/h, the same top speed as before (no speed cut in EVCity)
   rickshaw: 3, // 3 x the old 50 km/h = 150 km/h (set 1 for the old pedal speed)
   auto: 2,
   bus: 2,
@@ -918,6 +937,7 @@ export const SPEED_BOOST: Record<VehicleId, number> = {
   truck: 1.7,
   tanker: 1.72, // jeep base x 1.72 -> ~200 km/h (checked by scripts/tanker-test.ts)
   ambulance: 1.5,
+  firetruck: 1.3,
 };
 
 /**

@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { Appearance } from './PersonModel';
 import type { HumanRig } from './HumanBody';
 import { BONE, HEAD_LIFT, HIP_X, J, SHOULDER_X, propsOf, type BodyType } from './SkinMath';
-import { SLOTS, buildParts, buildStripes, type Outfit, type Part } from './BodyParts';
+import { SLOTS, buildParts, buildVestParts, type Outfit, type Part } from './BodyParts';
 
 /**
  * A realistic person as ONE continuous skinned mesh on a 17-bone skeleton (bone names follow Mixamo, so a scanned GLB
@@ -31,6 +31,8 @@ interface Base {
   geometry: THREE.BufferGeometry;
   /** Reflective vest bands (not skinned, parented to the chest bone, chest-bone space). */
   stripes: THREE.BufferGeometry;
+  /** hi-vis vest body (over the shirt) */
+  vest: THREE.BufferGeometry;
 }
 
 const bases = new Map<string, Base>();
@@ -67,8 +69,8 @@ function buildBase(type: BodyType, lod: 0 | 1, outfit: Outfit): Base {
   // merge each material slot, then all slots with one group per slot (group i uses material i)
   const merged = lists.map((l) => mergeGeometries(l, false));
   const geometry = mergeGeometries(merged, true);
-  const stripes = mergeGeometries(buildStripes(type).map((t) => plainGeo(t.pos, t.idx)), false);
-  return { geometry, stripes };
+  const [vp, sp] = buildVestParts(type);
+  return { geometry, stripes: partGeo(sp), vest: partGeo(vp) };
 }
 
 function headParts(hp: HeadParts): NonNullable<typeof headCache> {
@@ -150,10 +152,25 @@ export function buildSkinnedBody(look: Appearance, mat: (colour: number) => THRE
     solidMesh(geo, colour, head).scale.set(P.headX, 1, P.headZ);
   };
   addHead(look.beard ? heads.hairBeard : heads.hair, look.hair);
-  if (look.headwear === 'cap') addHead(heads.cap, look.headwearColor);
-  else if (look.headwear === 'helmet') addHead(heads.helmet, look.headwearColor);
-  else if (look.headwear === 'topi') addHead(heads.topi, look.headwearColor);
-  if (look.vest) solidMesh(base.stripes, 0xe5e4d7, chest);
+  // hats sit OVER the (fuller) hair: a little bigger, so no hair pokes through them
+  const hat = (geo: THREE.BufferGeometry, k: number, kz = k): void => {
+    solidMesh(geo, look.headwearColor, head).scale.set(P.headX * k, k, P.headZ * kz);
+  };
+  if (look.headwear === 'cap') hat(heads.cap, 1.07);
+  else if (look.headwear === 'helmet') hat(heads.helmet, 1.06);
+  else if (look.headwear === 'topi') hat(heads.topi, 1.04, 1.24);
+  if (look.vest) {
+    // orange hi-vis vest over the t-shirt + reflective bands: SKINNED like the shirt, so they bend with the body
+    for (const [geo, colour] of [[base.vest, 0xff6a10], [base.stripes, 0xe5e4d7]] as const) {
+      const vm = new THREE.SkinnedMesh(geo, mat(colour));
+      vm.position.y = -J.hips;
+      vm.castShadow = true;
+      pivot.add(vm);
+      vm.bind(skeleton, mesh.bindMatrix);
+      vm.computeBoundingSphere();
+      if (vm.boundingSphere) vm.boundingSphere.radius *= 1.3;
+    }
+  }
 
   // ---- eyelids: a skin-coloured shell over each eye; scale.y = 0.3 (resting) .. 1 (closed), see HumanMotion.blink ----
   if (!lidGeo) {

@@ -173,9 +173,17 @@ const BLAST_TOUGHNESS = 0.65;
 const RHO = 1.2;
 const ROLL_RES = 0.012;
 /** Motorbike: the most sideways acceleration the rider asks of the tyres (in g). tan(lean) = a / g, so 0.7 g = 35 degrees of lean. */
-const BIKE_MAX_LAT_G = 0.7;
+const BIKE_MAX_LAT_G = 0.62;
 /** Motorbike: the bike goes down when it leans further than this (rad, ~58 deg) or stands on its tail / nose. */
-const BIKE_FALL_LEAN = 1.02;
+const BIKE_FALL_LEAN = 1.2;
+/** Motorbike (2026-12-07, Roktim: "chalale pore jai"): the most the motor may push (in g of bike + rider). More lifts the front wheel and the
+ *  bike flipped over backwards at launch (a wheelie the rider could not hold). 0.95 g = 0-100 km/h in about 3 s. */
+const BIKE_MAX_DRIVE_G = 0.95;
+/** Motorbike: a crash with less velocity change than this (m/s) does not throw the rider off (a kerb, a bump, a light touch). */
+const BIKE_FALL_DV = 8.5;
+/** Motorbike: only a crash harder than this (m/s of velocity change, ~60 km/h into a wall) throws the rider off. A smaller crash, too much
+ *  lean or a wheelie / stoppie just makes the bike wobble: the rider catches it (saveBike) and rides on (Roktim: "sohoje pore jabe na"). */
+const BIKE_THROW_DV = 16;
 /** Tyre grip multiplier per surface under the wheel (STAGE 6): natural ground (baseline), gravel shoulder, asphalt. */
 const SURFACE_GRIP = [1.0, 1.0, 1.15] as const;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -270,6 +278,8 @@ export class Vehicle implements OrbitTarget {
   /** Motorbike: lean angle of the last step (rad), used to share the tyre grip between braking and cornering. */
   private bikeRoll = 0;
   private bikeTrim = 0;
+  /** how long the bike has been leaning past BIKE_FALL_LEAN (s): only a lean that lasts throws the rider */
+  private bikeOverLean = 0;
   private inertia = { x: 1, y: 1, z: 1 };
   private tmpV2 = new THREE.Vector3();
   /** Normal cars in water: how much water has got into the cabin (0 dry .. 1 flooded) and whether the engine has drowned. */
@@ -408,9 +418,14 @@ export class Vehicle implements OrbitTarget {
     return out.set(this.renderPos.x, this.renderPos.y + 1.3, this.renderPos.z);
   }
 
+  /** Chase camera: ground speed (m/s). */
+  chaseSpeed(): number {
+    return Math.abs(this.speed);
+  }
+
   /** Camera yaw that puts the camera behind the car (only while driving fast enough to matter). */
   followYaw(): number | null {
-    if (Math.abs(this.speed) < 2.5) return null;
+    if (Math.abs(this.speed) < 1.2 || this.speed < -0.5) return null; // (reversing: the camera stays where it is)
     this.forwardVector(this.fwd);
     return Math.atan2(-this.fwd.x, -this.fwd.z);
   }
@@ -499,6 +514,10 @@ export class Vehicle implements OrbitTarget {
 
   private doorOpen = 0;
   private doorGoal = 0;
+  /** the other (+X, passenger) door */
+  private door2Open = 0;
+  private door2Goal = 0;
+  private door2Hold = 0;
   private doorHold = 0;
 
   /** Show or hide the seated player (hidden in the driver's-eye view: the camera sits inside his head). */
@@ -650,6 +669,7 @@ export class Vehicle implements OrbitTarget {
     this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
     this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
     if (this.state !== 'wrecked') this.fallen = false;
+    if (this.spec.balance) this.body.setAngularDamping(0.5);
   }
 
   /** Called every fixed step BEFORE the physics world steps. */
@@ -759,16 +779,23 @@ export class Vehicle implements OrbitTarget {
     const av = Math.abs(v);
     const skid = s.skid;
     let target = 0;
+    let lock = s.maxSteer;
     if (s.balance) {
       target = this.bikeSteer(clamp(inp.steer, -1, 1), v, dt);
     } else if (!skid) {
-      const gripCap = ((s.balance ? 0.75 : 1.9) * -PhysicsConfig.gravity * 2 * s.wheelbaseHalf) / (av * av + 1);
+      const gripCap = ((s.balance ? 0.75 : 2.3) * -PhysicsConfig.gravity * 2 * s.wheelbaseHalf) / (av * av + 1);
       // two-wheelers (balance) keep the old, careful values: a quick steering change makes the bike fall over
-      const maxAngle = Math.max(s.balance ? 0.03 : 0.05, Math.min(s.maxSteer / (1 + Math.pow(av / (s.balance ? 16 : 24), 2)), gripCap));
+      const maxAngle = Math.max(s.balance ? 0.03 : 0.05, Math.min(s.maxSteer / (1 + Math.pow(av / (s.balance ? 16 : 34), 2)), gripCap)); // cars keep more lock at speed (was v/24): a quick, sharp turn
       target = clamp(inp.steer, -1, 1) * maxAngle;
+      lock = maxAngle;
     }
-    // keyboard steering is on / off: the wheels must follow within ~0.1 s, otherwise a tap on A / D turns the car only slowly
-    const rate = s.balance ? (Math.abs(target) > Math.abs(this.steerAngle) ? 3.2 : 5.0) : Math.abs(target) > Math.abs(this.steerAngle) ? 6.0 : 7.0;
+    // REAL STEERING FEEL (2026-12-07, Roktim: "real a jemon ghurale hothat ghurbe seta ase kina"): a driver needs ~0.3 s to wind
+    // the wheel to full lock, and the wheel returns to centre a bit quicker (self-aligning). Before, any lock was reached in
+    // ~0.05-0.1 s, so a tap on A / D jerked the car. The rate is a share of the current lock, so it feels the same at any speed.
+    const winding = Math.abs(target) > Math.abs(this.steerAngle) && Math.sign(target) === Math.sign(this.steerAngle || target);
+    const rate = s.balance
+      ? (Math.abs(target) > Math.abs(this.steerAngle) ? 3.2 : 5.0)
+      : Math.max(0.6, lock / (winding ? 0.12 : 0.08)); // (2026-12-07 later: 0.3 s felt too slow - Roktim: "taratari gari ghurano jai na")
     this.steerAngle += clamp(target - this.steerAngle, -rate * dt, rate * dt);
 
     // ---- apply to wheels ----
@@ -785,6 +812,13 @@ export class Vehicle implements OrbitTarget {
       const lost = this.lostWheel[i];
       this.controller.setWheelFrictionSlip(i, s.frictionSlip * SURFACE_GRIP[this.wheelSurface[i]] * (lost ? 0.15 : 1));
       let force = braking || lost || outOfEnergy ? 0 : pt.wheelForce * w.drive * health;
+      if (s.balance) {
+        // anti-wheelie traction control: never more push than the front wheel can stay down with, and less while it is in the air
+        const cap = BIKE_MAX_DRIVE_G * (s.mass + 80) * -PhysicsConfig.gravity;
+        force = clamp(force, -cap, cap);
+        const frontUp = this.defs.some((q, k) => q.z > 0 && !this.controller.wheelIsInContact(k)) && this.wheelsOnGround > 0;
+        if (frontUp) force *= 0.3;
+      }
       // a tracked vehicle turns by driving its two sides at different speeds (left turn: left side slower, right side faster)
       if (skid && !braking) force -= (skidSteer * w.side * skid.turnForce) / nSide;
       this.controller.setWheelEngineForce(i, force);
@@ -1520,10 +1554,11 @@ export class Vehicle implements OrbitTarget {
     const aReal = av.y * v;
     const aAsk = v > 0 ? this.bikeKappa * v * v : aReal;
     this.bikeRoll = roll;
-    const wanted = clamp(-Math.atan((0.5 * aReal + 0.5 * aAsk) / g), -0.75, 0.75);
+    const wanted = clamp(-Math.atan((0.5 * aReal + 0.5 * aAsk) / g), -0.62, 0.62);
     // falls: too far over, or on its tail / nose (a wheelie that went too far, an endo)
-    if (Math.abs(roll) > BIKE_FALL_LEAN || Math.abs(this.fwd.y) > 0.9) {
-      this.fall(Math.abs(v));
+    this.bikeOverLean = Math.abs(roll) > BIKE_FALL_LEAN ? this.bikeOverLean + 1 / 60 : 0;
+    if (this.bikeOverLean > 0.3 || Math.abs(this.fwd.y) > 0.75) {
+      this.saveBike(); // the rider catches it: no fall, no spin
       return;
     }
     // The rider works like a velocity servo on the roll rate (a torque spring would have to fight the m h^2 inertia of the whole
@@ -1531,6 +1566,25 @@ export class Vehicle implements OrbitTarget {
     const wDes = clamp(BIKE_KV * (wanted - roll), -BIKE_MAX_ROLL_RATE, BIKE_MAX_ROLL_RATE);
     const dw = (wDes - wRoll) * 0.85;
     this.body.setAngvel({ x: av.x + this.fwd.x * dw, y: av.y + this.fwd.y * dw, z: av.z + this.fwd.z * dw }, true);
+    // SMOOTH AT SPEED (2026-12-07, Roktim: "chalbe smooth"): a single-track raycast vehicle jitters in yaw at high speed (the two tyres
+    // fight each other; on a real bike the trail of the fork damps this). The rider asks for a curve (bikeKappa): with both wheels down the
+    // yaw rate is pulled towards kappa x v, so the bike runs on the line it is steered and does not wobble at 200-300 km/h.
+    if (this.wheelsOnGround >= 2 && Math.abs(v) > 6) {
+      const av3 = this.body.angvel();
+      const yawWant = this.bikeKappa * v;
+      const k = Math.min(0.6, 0.15 + Math.abs(v) / 120);
+      this.body.setAngvel({ x: av3.x, y: av3.y + (yawWant - av3.y) * k, z: av3.z }, true);
+    }
+    // the rider also holds the pitch: a sudden nose-up / nose-down (wheelie, stoppie, landing a jump) is damped like a rider shifting
+    // his weight, so the bike does not flip over its tail or its nose. The slow pitch of a hill is not touched (|rate| < 0.8 rad/s).
+    const rx = this.tmp.x, ry = this.tmp.y, rz = this.tmp.z; // chassis +X (lateral axis) in world
+    const av2 = this.body.angvel();
+    const wPitch = av2.x * rx + av2.y * ry + av2.z * rz;
+    const excess = Math.sign(wPitch) * Math.max(0, Math.abs(wPitch) - 0.8);
+    if (excess !== 0) {
+      const dp = -excess * 0.35;
+      this.body.setAngvel({ x: av2.x + rx * dp, y: av2.y + ry * dp, z: av2.z + rz * dp }, true);
+    }
   }
 
   /**
@@ -1554,17 +1608,43 @@ export class Vehicle implements OrbitTarget {
     return clamp(Math.atan(this.bikeKappa * L) + this.bikeTrim, -s.maxSteer, s.maxSteer);
   }
 
-  /** The bike goes down (crash or too much lean): the rider is thrown off by VehicleManager. */
+  /**
+   * The rider catches the bike: it is put upright again where it is (same heading), it loses some speed, and every spin is stopped.
+   * Used for too much lean, a wheelie / stoppie and knocks that are not a real crash, so the bike never lies on the road spinning.
+   */
+  private saveBike(): void {
+    if (this.fallen || this.state === 'wrecked') return;
+    this.forwardVector(this.fwd);
+    const yaw = Math.atan2(this.fwd.x, this.fwd.z);
+    const q = new THREE.Quaternion().setFromAxisAngle(UP, yaw);
+    const t = this.body.translation();
+    this.body.setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }, true);
+    this.body.setTranslation({ x: t.x, y: t.y + 0.12, z: t.z }, true);
+    const lv = this.body.linvel();
+    this.body.setLinvel({ x: lv.x * 0.7, y: Math.max(0, lv.y), z: lv.z * 0.7 }, true);
+    this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    this.bikeOverLean = 0;
+    this.bikeKappa = 0;
+    this.bikeTrim = 0;
+    this.forwardVector(this.fwd);
+  }
+
+  /** The bike goes down (a real crash): the rider is thrown off by VehicleManager. */
   private fall(speed: number): void {
     if (this.fallen) return;
     this.fallen = true;
-    this.events.push({ type: 'fall', lethal: speed > 13 });
+    // a fallen bike slides and stops: it does not spin like a top (Roktim: "ghure jasse")
+    if (this.spec.balance) this.body.setAngularDamping(5);
+    this.events.push({ type: 'fall', lethal: speed > 25 });
   }
 
   // ------------------------------------------------------------------ damage
   /** A whole crash is over: the net velocity change was `dv` m/s. */
   private impact(dv: number): void {
-    if (this.spec.balance && !this.fallen && dv > 3.6) this.fall(Math.abs(this.speed) + dv);
+    if (this.spec.balance && !this.fallen && dv > BIKE_FALL_DV) {
+      if (dv > BIKE_THROW_DV) this.fall(Math.abs(this.speed) + dv); // a real crash: the rider is thrown off
+      else this.saveBike(); // a knock: the bike wobbles, the rider stays on and rides on
+    }
     // an open vehicle (rickshaw) tips over in a real crash: driver and passengers are thrown out onto the road
     const eject = this.spec.crashEject;
     if (eject !== undefined && !this.fallen && dv > eject) this.fall(Math.max(Math.abs(this.speed), this.crashSpeed) * 0.6 + dv);
@@ -1692,10 +1772,21 @@ export class Vehicle implements OrbitTarget {
   }
 
   /** Open the driver's door and shut it again after `hold` seconds (getting in / out). No door = nothing happens. */
-  openDoor(hold: number): void {
+  openDoor(hold: number, side = -1): void {
+    if (side > 0) {
+      if (!this.model.passengerDoor) return;
+      this.door2Goal = 1;
+      this.door2Hold = hold;
+      return;
+    }
     if (!this.model.driverDoor) return;
     this.doorGoal = 1;
     this.doorHold = hold;
+  }
+
+  /** Has a door on that side (-1 = driver's -X side, +1 = passenger's +X side)? */
+  hasDoorOn(side: number): boolean {
+    return (side < 0 ? this.model.driverDoor : this.model.passengerDoor) !== null;
   }
 
   hasDoor(): boolean {
@@ -1703,6 +1794,15 @@ export class Vehicle implements OrbitTarget {
   }
 
   private animateDoor(dt: number): void {
+    if (this.model.passengerDoor && (this.door2Open > 0 || this.door2Goal > 0)) {
+      if (this.door2Goal === 1 && this.door2Open >= 1) {
+        this.door2Hold -= dt;
+        if (this.door2Hold <= 0) this.door2Goal = 0;
+      }
+      this.door2Open = this.door2Goal === 1 ? Math.min(1, this.door2Open + dt / 0.28) : Math.max(0, this.door2Open - dt / 0.28);
+      const t2 = this.door2Open;
+      this.model.setDoor(t2 * t2 * (3 - 2 * t2), 1);
+    }
     if (!this.model.driverDoor || (this.doorOpen === 0 && this.doorGoal === 0)) return;
     if (this.doorGoal === 1 && this.doorOpen >= 1) {
       this.doorHold -= dt;
@@ -1770,6 +1870,14 @@ export class Vehicle implements OrbitTarget {
   }
 
   /** A crash fire has burnt itself out: the car is a black write-off, but nothing blew up. */
+  /** The fire service put the fire out: a charred wreck that no longer burns, smokes or explodes. */
+  extinguish(): void {
+    if (this.state !== 'burning') return;
+    this.explosive = false;
+    this.burnOut();
+    this.wreckedFor = 30;
+  }
+
   private burnOut(): void {
     this.state = 'wrecked';
     this.wreckedFor = 0;

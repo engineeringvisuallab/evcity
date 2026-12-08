@@ -1,4 +1,4 @@
-import { stationAccesses, type StationAccess } from './StationAccess';
+import { fobRange, stationAccesses, stationFobs, type StationAccess } from './StationAccess';
 import { BOARD } from './StationSigns';
 import { chunkKey, chunkOriginX, chunkOriginZ, worldToChunkCoord } from '../world/WorldGrid';
 import { RAIL_DESIGN as D } from './RailPlan';
@@ -432,7 +432,7 @@ export function buildRailMesh(rail: RailNetwork, cx: number, cz: number, lod: nu
         // canopy over the platform
         const clat = sg * (half + 1.7 + 2.9);
         if (lod === 0) {
-          em.box(p.x + wx * clat, y + 4.8, p.z + wz * clat, tx, tz, D.platform / 2 - 15, 0.14, 3.2, C.canopy);
+          void clat; // STEP 4 EV: the flat canopy slab is replaced by the station roof of StationArchitecture (vault / wave / butterfly)
           for (let q = -D.platform / 2 + 20; q <= D.platform / 2 - 20; q += 15) {
             em.box(p.x + tx * q + wx * sg * (half + 1.7 + 4.1), y + 2.5, p.z + tz * q + wz * sg * (half + 1.7 + 4.1), tx, tz, 0.18, 2.3, 0.18, C.mast, false);
           }
@@ -444,6 +444,8 @@ export function buildRailMesh(rail: RailNetwork, cx: number, cz: number, lod: nu
     }
     // the way up to the platforms: stairs with walls, gate shelter, signs (StationAccess; the very boxes RailPhysics makes solid)
     if (lod <= 1) for (const a of stationAccesses(rail, groundAt)) if (a.station === st.id && a.arrival === ai) emitAccess(em, a);
+    // STEP 4 EV: the foot overbridge of this platform pair (same box format as the accesses)
+    if (lod <= 1) for (const f of stationFobs(rail, groundAt)) if (f.station === st.id && f.arrival === ai) emitAccess(em, f as unknown as StationAccess);
     // buffer stops: the line ends 70 m from the station centre
     // (an end that a station link continues has no buffer stop)
     const linked = rail.links.some((l) => (l.a.edgeId === ar.edgeId && l.a.end === ar.end) || (l.b.edgeId === ar.edgeId && l.b.end === ar.end));
@@ -633,7 +635,8 @@ function emitPlatformDetail(em: Emit, p: { x: number; z: number }, tx: number, t
   for (let q = -P / 2 + 20; q <= P / 2 - 20; q += 15) {
     put(q, e0 + 4.1, top + 0.05, 0.3, 0.05, 0.3, C.concrete);
     put(q, e0 + 2.9, y + 4.58, 0.14, 0.14, 3.2, C.mast); // cross beam under the roof
-    if (q < P / 2 - 20) {
+    const [f0, f1] = fobRange();
+    if (q < P / 2 - 20 && !(q + 15 > f0 && q < f1)) { // STEP 4 EV: no benches / bin in the foot overbridge bay
       // two benches per bay, at 3 m and 12 m after the column: the middle of the bay (7.5 m) belongs to the stair (StationAccess), keep it free
       for (const qc of [q + 3.0, q + 12.0]) {
         put(qc, e0 + 3.4, top + 0.46, 0.9, 0.03, 0.22, C.wood);
@@ -644,10 +647,10 @@ function emitPlatformDetail(em: Emit, p: { x: number; z: number }, tx: number, t
     }
   }
   // canopy: dark fascia along both long edges (the roof slab is 6.4 m wide, 0.14 half thick)
-  for (const d of [-1, 1]) put(0, e0 + 2.9 + d * 3.2, y + 4.8 + 0.12, P / 2 - 15, 0.24, 0.06, C.fascia);
+  // (STEP 4 EV: no fascia: the flat canopy slab is gone, StationArchitecture roofs the platform)
   // lamps under the roof, self-lit
   em.glowFn = () => 1;
-  for (let q = -P / 2 + 22.5; q <= P / 2 - 22; q += 7.5) put(q, e0 + 2.9, y + 4.64, 0.7, 0.025, 0.14, C.lamp);
+  for (let q = -P / 2 + 22.5; q <= P / 2 - 22; q += 7.5) { const [f0, f1] = fobRange(); if (q > f0 - 1 && q < f1 + 1) continue; put(q, e0 + 2.9, y + 4.64, 0.7, 0.025, 0.14, C.lamp); }
   // hanging station boards (blue; the English + Bangla name is drawn on both faces by StationSignLayer) in the middle and near both ends
   for (const q of BOARD.qs(P)) put(q, e0 + BOARD.lat, y + BOARD.y, BOARD.hl, BOARD.hh, BOARD.hw, C.sign);
   em.glowFn = null;

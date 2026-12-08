@@ -39,6 +39,8 @@ interface Section {
   ht: number;
   r: number;
   rb?: number;
+  /** sideways offset of the section centre (thin side walls of a hollow body) */
+  cx?: number;
 }
 
 /** Linear interpolation of a section table at `z`. */
@@ -56,17 +58,44 @@ function sectionAt(t: Section[], z: number): Section {
   return { ...t[t.length - 1], z };
 }
 
-/** Sedan: lower body (hood, wings, doors, deck). Nose +Z. Heights above the ground in metres. */
+/**
+ * Sedan: lower body (hood, wings, doors, deck) WITH the bumpers moulded in (2026-12-07 realistic pass: a compact family sedan like the
+ * ones on Bangladeshi roads: short rounded nose, tall boot deck, body-colour bumpers). Nose +Z. Heights above the ground in metres.
+ */
 const SEDAN_LOWER: Section[] = [
-  { z: -2.0, w: 0.8, hb: 0.4, ht: 0.9, r: 0.14 },
-  { z: -1.9, w: 0.85, hb: 0.3, ht: 0.94, r: 0.17, rb: 0.12 },
-  { z: -1.4, w: 0.88, hb: 0.22, ht: 0.93, r: 0.16, rb: 0.1 },
-  { z: -0.2, w: 0.89, hb: 0.2, ht: 0.9, r: 0.16, rb: 0.1 },
-  { z: 0.8, w: 0.89, hb: 0.2, ht: 0.89, r: 0.16, rb: 0.1 },
-  { z: 1.4, w: 0.88, hb: 0.22, ht: 0.84, r: 0.15, rb: 0.11 },
-  { z: 1.85, w: 0.84, hb: 0.26, ht: 0.74, r: 0.15 },
-  { z: 2.0, w: 0.78, hb: 0.34, ht: 0.66, r: 0.16 },
+  // boxier three-box classic (Roktim's photo): flat bonnet and boot, upright nose and tail, small corner radii
+  { z: -2.2, w: 0.82, hb: 0.3, ht: 0.9, r: 0.06, rb: 0.07 },
+  { z: -2.15, w: 0.86, hb: 0.26, ht: 0.95, r: 0.08, rb: 0.09 },
+  { z: -2.03, w: 0.875, hb: 0.24, ht: 0.97, r: 0.1, rb: 0.1 },
+  { z: -1.7, w: 0.88, hb: 0.23, ht: 0.975, r: 0.11, rb: 0.1 },
+  { z: -1.1, w: 0.885, hb: 0.21, ht: 0.96, r: 0.12, rb: 0.1 },
+  { z: -0.2, w: 0.885, hb: 0.2, ht: 0.93, r: 0.12, rb: 0.1 },
+  { z: 0.8, w: 0.88, hb: 0.2, ht: 0.9, r: 0.11, rb: 0.1 },
+  { z: 1.4, w: 0.875, hb: 0.22, ht: 0.86, r: 0.1, rb: 0.1 },
+  { z: 1.85, w: 0.87, hb: 0.24, ht: 0.83, r: 0.09, rb: 0.1 },
+  { z: 2.08, w: 0.86, hb: 0.27, ht: 0.8, r: 0.08, rb: 0.09 },
+  { z: 2.2, w: 0.82, hb: 0.3, ht: 0.75, r: 0.06, rb: 0.08 },
 ];
+
+/** Catmull-Rom resampling of a section table into `n` sections (smooth curved body instead of straight facets between the key sections). */
+function smoothSections(t: Section[], n: number): Section[] {
+  const keys = ['z', 'w', 'hb', 'ht', 'r'] as const;
+  const get = (i: number, k: (typeof keys)[number] | 'rb'): number => {
+    const c = t[Math.max(0, Math.min(t.length - 1, i))];
+    return k === 'rb' ? (c.rb ?? c.r) : c[k];
+  };
+  const out: Section[] = [];
+  for (let q = 0; q < n; q++) {
+    const u = (q / (n - 1)) * (t.length - 1);
+    const i = Math.min(t.length - 2, Math.floor(u)), f = u - i;
+    const cr = (k: (typeof keys)[number] | 'rb'): number => {
+      const p0 = get(i - 1, k), p1 = get(i, k), p2 = get(i + 1, k), p3 = get(i + 2, k);
+      return 0.5 * (2 * p1 + (-p0 + p2) * f + (2 * p0 - 5 * p1 + 4 * p2 - p3) * f * f + (-p0 + 3 * p1 - 3 * p2 + p3) * f * f * f);
+    };
+    out.push({ z: cr('z'), w: cr('w'), hb: cr('hb'), ht: cr('ht'), r: cr('r'), rb: cr('rb') });
+  }
+  return out;
+}
 
 /** Sedan: greenhouse (glass). Narrower on top (tumblehome), sloping windscreen and rear window. */
 const SEDAN_CABIN: Section[] = [
@@ -199,16 +228,27 @@ const PICK_CABIN: Section[] = [
   { z: 1.0, w: 0.86, hb: 1.3, ht: 1.36, r: 0.02, rb: 0.02 },
 ];
 
+/** Pickup: one smooth body from the cab back wall to the nose (doors, wings, bonnet). Heights above the ground. */
+const PICK_LOWER: Section[] = [
+  { z: -0.44, w: 0.9, hb: 0.52, ht: 1.33, r: 0.07, rb: 0.08 },
+  { z: 0.5, w: 0.905, hb: 0.52, ht: 1.33, r: 0.07, rb: 0.08 },
+  { z: 1.0, w: 0.905, hb: 0.52, ht: 1.33, r: 0.08, rb: 0.08 },
+  { z: 1.6, w: 0.9, hb: 0.52, ht: 1.29, r: 0.1, rb: 0.08 },
+  { z: 2.2, w: 0.895, hb: 0.54, ht: 1.22, r: 0.12, rb: 0.08 },
+  { z: 2.5, w: 0.88, hb: 0.6, ht: 1.17, r: 0.14, rb: 0.08 },
+  { z: 2.62, w: 0.84, hb: 0.7, ht: 1.12, r: 0.12, rb: 0.06 },
+];
+
 /** Cargo truck cab-over cab: painted lower shell, glass band, roof. */
 const TRUCK_CAB_LOW: Section[] = [
-  { z: 3.15, w: 1.25, hb: 1.0, ht: 2.0, r: 0.08, rb: 0.05 },
-  { z: 4.95, w: 1.25, hb: 1.0, ht: 2.0, r: 0.08, rb: 0.05 },
-  { z: 5.1, w: 1.2, hb: 1.05, ht: 1.98, r: 0.1, rb: 0.08 },
+  { z: 3.15, w: 1.25, hb: 1.0, ht: 1.8, r: 0.08, rb: 0.05 },
+  { z: 4.95, w: 1.25, hb: 1.0, ht: 1.8, r: 0.08, rb: 0.05 },
+  { z: 5.1, w: 1.2, hb: 1.05, ht: 1.78, r: 0.1, rb: 0.08 },
 ];
 const TRUCK_CAB_GLASS: Section[] = [
-  { z: 3.18, w: 1.22, hb: 2.0, ht: 2.88, r: 0.08, rb: 0.02 },
-  { z: 4.92, w: 1.22, hb: 2.0, ht: 2.88, r: 0.08, rb: 0.02 },
-  { z: 5.06, w: 1.2, hb: 2.0, ht: 2.3, r: 0.03, rb: 0.02 },
+  { z: 3.18, w: 1.22, hb: 1.8, ht: 2.88, r: 0.08, rb: 0.02 },
+  { z: 4.92, w: 1.22, hb: 1.8, ht: 2.88, r: 0.08, rb: 0.02 },
+  { z: 5.06, w: 1.2, hb: 1.8, ht: 2.3, r: 0.03, rb: 0.02 },
 ];
 const TRUCK_CAB_ROOF: Section[] = [
   { z: 3.12, w: 1.27, hb: 2.86, ht: 3.0, r: 0.1, rb: 0.01 },
@@ -231,6 +271,8 @@ export class VehicleModel {
   muzzle: THREE.Object3D | null = null;
   /** Driver's door, hinged at its front edge (sedan, jeep, bus). null on open vehicles (bike, rickshaw, auto, tank). */
   driverDoor: THREE.Group | null = null;
+  /** Passenger's door on the other (+X) side, also cut from the body (2026-12-07: "door 2 pash theke khulbe"). null if there is none. */
+  passengerDoor: THREE.Group | null = null;
   private mats: AnyMat[] = [];
   private geos: THREE.BufferGeometry[] = [];
   private gy: number;
@@ -300,8 +342,9 @@ export class VehicleModel {
 
   /** Dark tinted, glossy window glass (you still see the people inside). */
   private carGlass(): THREE.MeshPhysicalMaterial {
-    const m = this.pbr(0x0b1722, { metalness: 0.15, roughness: 0.04, transparent: true, opacity: 0.58, envMapIntensity: 1.6 });
-    m.userData.baseOpacity = 0.58;
+    // clear glass with a light blue-grey tint (Roktim 2026-12-07: the dark glass looked like a solid wall: you must see the people inside)
+    const m = this.pbr(0x8fa6b4, { metalness: 0, roughness: 0.02, transparent: true, opacity: 0.28, envMapIntensity: 0.9, depthWrite: false });
+    m.userData.baseOpacity = 0.28;
     this.glassMats.push(m);
     return m;
   }
@@ -454,14 +497,45 @@ export class VehicleModel {
     arc(w - rt, sec.ht - rt, rt, 0);
     arc(-(w - rt), sec.ht - rt, rt, Math.PI / 2);
     arc(-(w - rb), sec.hb + rb, rb, Math.PI);
+    if (sec.cx) for (const q of pts) q[0] += sec.cx;
     return pts;
+  }
+
+  /**
+   * HOLLOW BODY (Roktim 2026-12-07: "bhitore akta mesh er moto"): a closed loft was a solid block up to the window line, so from outside the
+   * cabin looked like a table top and the people inside could not be seen. The cabin part (z0 .. z1) is now an open shell: two thin side
+   * walls (doors) and a floor; only the part in front of z1 (bonnet / nose) and behind z0 (boot) stay closed (their end caps are the
+   * firewall and the rear bulkhead).
+   */
+  private hollowLoft(t: Section[], z0: number, z1: number, m: THREE.Material, stage: ModelPart['stage'] = 0, floorH = 0.08, gap: [number, number] | null = null): void {
+    const front = [sectionAt(t, z1), ...t.filter((q) => q.z > z1 + 0.005)];
+    const rear = [...t.filter((q) => q.z < z0 - 0.005), sectionAt(t, z0)];
+    this.loft(front.length >= 2 ? front : [sectionAt(t, z1 - 0.04), sectionAt(t, z1)], m, stage);
+    this.loft(rear.length >= 2 ? rear : [sectionAt(t, z0), sectionAt(t, z0 + 0.04)], m, stage);
+    const mid = [sectionAt(t, z0), ...t.filter((q) => q.z > z0 && q.z < z1), sectionAt(t, z1)];
+    const th = 0.035;
+    const wall = (sx: number, sec: Section[]): void => {
+      if (sec.length < 2 || sec[sec.length - 1].z - sec[0].z < 0.01) return;
+      this.loft(sec.map((q) => ({ z: q.z, w: th, cx: sx * (q.w - th), hb: q.hb, ht: q.ht, r: Math.min(0.03, q.r), rb: Math.min(0.03, q.rb ?? q.r) })), m, stage);
+    };
+    for (const sx of [1, -1]) {
+      if (gap) {
+        // the door openings on BOTH sides: the wall stops at the door's back edge and starts again at its front edge
+        const [zb, zf] = gap;
+        wall(sx, [...mid.filter((q) => q.z < zb), sectionAt(t, zb)]);
+        wall(sx, [sectionAt(t, zf), ...mid.filter((q) => q.z > zf)]);
+        // the sill below the door stays (you step over it)
+        this.loft([sectionAt(t, zb), sectionAt(t, zf)].map((q) => ({ z: q.z, w: th, cx: sx * (q.w - th), hb: q.hb, ht: q.hb + 0.1, r: 0.01, rb: Math.min(0.03, q.rb ?? q.r) })), m, stage);
+      } else wall(sx, mid);
+    }
+    this.loft(mid.map((q) => ({ z: q.z, w: q.w - 0.02, hb: q.hb, ht: q.hb + floorH, r: 0.02, rb: q.rb ?? q.r })), m, stage); // floor pan
   }
 
   /**
    * A smooth shell through the sections (rear -> front): rounded corners, smooth shading along the body, flat end caps.
    * The geometry is centred on its own middle so the piece spins around itself when it breaks off.
    */
-  private loft(sections: Section[], m: THREE.Material, stage: ModelPart['stage'] = 0, parent: THREE.Object3D = this.root, base: number = this.gy): THREE.Mesh {
+  private loft(sections: Section[], m: THREE.Material, stage: ModelPart['stage'] = 0, parent: THREE.Object3D = this.root, base: number = this.gy, openBottom = false): THREE.Mesh {
     const rings = sections.map((sec) => this.ring(sec));
     const N = rings[0].length;
     const S = sections.length;
@@ -470,6 +544,7 @@ export class VehicleModel {
     for (let i = 0; i < S; i++) for (let j = 0; j < N; j++) pos.push(rings[i][j][0], base + rings[i][j][1], sections[i].z);
     for (let i = 0; i < S - 1; i++) {
       for (let j = 0; j < N; j++) {
+        if (openBottom && j === N - 1) continue; // glass greenhouse: no glass sheet across the cabin at the window line
         const a = i * N + j;
         const b = i * N + ((j + 1) % N);
         const c = (i + 1) * N + ((j + 1) % N);
@@ -518,6 +593,22 @@ export class VehicleModel {
     mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), vb.sub(va).normalize());
     mesh.castShadow = r > 0.02;
     if (parent === this.root) this.parts.push({ obj: mesh, stage });
+    return mesh;
+  }
+
+  /**
+   * A smooth round strip along the upper corner of a section table (pillars + roof rail of a greenhouse), side `sx`, through the sections at `zs`.
+   * `drop` moves it down from the corner (a window frame under the pillar).
+   */
+  private cornerStrip(t: Section[], sx: number, zs: number[], r: number, m: THREE.Material, stage: ModelPart['stage'] = 0, drop = 0): THREE.Mesh {
+    const pts = zs.map((z) => {
+      const s = sectionAt(t, z);
+      const rr = Math.min(s.r, s.ht - s.hb);
+      return new THREE.Vector3(sx * (s.w - rr * 0.29 + 0.004), this.gy + s.ht - rr * 0.29 - drop, z);
+    });
+    const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), zs.length * 6, r, 8, false);
+    const mesh = this.mesh(g, m, 0, 0, 0);
+    this.parts.push({ obj: mesh, stage });
     return mesh;
   }
 
@@ -687,12 +778,16 @@ export class VehicleModel {
     const chrome = this.chromeMat();
     const plate = this.mat(0xe9e6d8);
     const lightF = this.pbr(0xeef5ff, { emissive: 0xaecdff, emissiveIntensity: 0.55, roughness: 0.04, metalness: 0 });
-    const lightR = this.pbr(0xd01414, { emissive: 0x7a0000, roughness: 0.15, metalness: 0 });
+    const lightR = this.pbr(0xd01414, { emissive: 0xa00000, roughness: 0.15, metalness: 0 });
+    const revL = this.pbr(0xf2f2f2, { roughness: 0.1, metalness: 0 });
+    const amber = this.pbr(0xff8a1a, { emissive: 0x5a2400, roughness: 0.15, metalness: 0 });
+    const tint = this.pbr(0x161c22, { roughness: 0.04, metalness: 0.3, transparent: true, opacity: 0.9, envMapIntensity: 1.6 });
     const H = (h: number) => this.gy + h; // height above ground -> chassis-local y
 
     // ---- shell: lower body + greenhouse (glass) + roof ----
-    this.loft(SEDAN_LOWER, paint, 0);
-    this.loft(SEDAN_CABIN, glass, 4);
+    const sedanLow = smoothSections(SEDAN_LOWER, 34);
+    this.hollowLoft(sedanLow, -1.25, 0.82, paint, 0, 0.12, [-0.24, 0.62]);
+    this.loft(smoothSections(SEDAN_CABIN, 16), glass, 4, this.root, this.gy, true);
     // roof: a 10 cm thick hat over the top of the glass (a little wider than the glass = roof edge), with the header rails
     const roof: Section[] = [-1.12, -0.9, -0.7, -0.1, 0.3, 0.34].map((z) => {
       const g = sectionAt(SEDAN_CABIN, z);
@@ -709,35 +804,19 @@ export class VehicleModel {
     this.loft(panel([0.45, 0.9, 1.4, 1.7, 1.9]), paint, 3);
     this.loft(panel([-1.88, -1.5, -1.2, -0.95]), paint, 2);
 
-    // ---- bumpers ----
-    this.loft(
-      [
-        { z: 1.93, w: 0.8, hb: 0.24, ht: 0.5, r: 0.1 },
-        { z: 2.12, w: 0.81, hb: 0.22, ht: 0.5, r: 0.1 },
-        { z: 2.22, w: 0.74, hb: 0.26, ht: 0.46, r: 0.1 },
-      ],
-      trim,
-      1,
-    );
-    this.loft(
-      [
-        { z: -2.22, w: 0.74, hb: 0.28, ht: 0.5, r: 0.1 },
-        { z: -2.12, w: 0.81, hb: 0.24, ht: 0.54, r: 0.1 },
-        { z: -1.93, w: 0.8, hb: 0.24, ht: 0.54, r: 0.1 },
-      ],
-      trim,
-      2,
-    );
-
+    // ---- bumpers: moulded into the body (SEDAN_LOWER); only the black lower intake / rear diffuser and a rubbing strip are separate ----
+    this.loft([{ z: 2.05, w: 0.6, hb: 0.26, ht: 0.37, r: 0.05 }, { z: 2.215, w: 0.58, hb: 0.28, ht: 0.36, r: 0.05 }], dark, 1); // lower air intake
+    this.loft([{ z: -2.19, w: 0.62, hb: 0.3, ht: 0.38, r: 0.05 }, { z: -2.07, w: 0.66, hb: 0.27, ht: 0.38, r: 0.05 }], dark, 2); // rear diffuser
     // ---- pillars, mirrors ----
     for (const sx of [1, -1]) {
-      const a = this.box(0.055, 0.78, 0.07, paint, sx * 0.69, H(1.17), 0.575, 4); // A pillar
-      a.rotation.x = -0.83;
-      this.box(0.05, 0.34, 0.08, paint, sx * 0.71, H(1.07), -0.23, 4); // B pillar
-      const c = this.box(0.09, 0.62, 0.08, paint, sx * 0.66, H(1.12), -1.02, 4); // C pillar
-      c.rotation.x = 0.95;
-      this.box(0.14, 0.08, 0.07, paint, sx * 0.98, H(1.0), 0.6, 3); // mirror
-      this.box(0.09, 0.03, 0.03, dark, sx * 0.92, H(0.98), 0.6, 3); // mirror arm
+      this.cornerStrip(SEDAN_CABIN, sx, [0.82, 0.68, 0.5, 0.3, -0.1, -0.5, -0.8, -1.02, -1.22], 0.045, paint, 4); // A pillar, roof rail, C pillar
+      this.cornerStrip(SEDAN_CABIN, sx, [0.8, 0.62, 0.42, 0.25, -0.1, -0.5, -0.8, -0.98, -1.18], 0.014, dark, 4, 0.035); // black window frame below it
+      const b = this.box(0.03, 0.5, 0.09, dark, sx * 0.712, H(1.13), -0.23, 4); // B pillar (black, between the side windows)
+      b.rotation.z = sx * 0.06;
+      const mir = this.mesh(new THREE.SphereGeometry(0.08, 12, 8), paint, sx * 0.95, H(0.99), 0.6); // mirror housing (rounded)
+      mir.scale.set(1.0, 0.65, 0.55);
+      this.parts.push({ obj: mir, stage: 3 });
+      this.box(0.12, 0.025, 0.04, dark, sx * 0.86, H(0.96), 0.62, 3); // mirror arm
     }
 
     // ---- door seams, handles, wheel arches ----
@@ -755,38 +834,64 @@ export class VehicleModel {
       this.root.add(arch);
     }
 
-    this.addDoor(0.89, 0.52, 0.74, 0.3, 0.5, 0.05, paint, chrome, dark); // driver's door (right-hand drive)
+    this.shapedDoor(sedanLow, -0.24, 0.62, paint, chrome, interior, glass, SEDAN_CABIN); // driver's door (right-hand drive), cut from the body
 
     // ---- realism extras: LED lamps, chrome window trim, skirts, spoiler lip, fog lamps, aerial ----
-    const ledStrip = this.mat(0xffffff, { emissive: 0xdff0ff });
     const redBar = this.mat(0xe01010, { emissive: 0x8a0000 });
     for (const sx of [1, -1]) {
-      const led = this.box(0.28, 0.014, 0.012, ledStrip, sx * 0.54, H(0.635), 2.03, 2); // daytime running strip
-      led.rotation.y = sx * 0.3;
-      this.box(0.1, 0.055, 0.04, lightF, sx * 0.6, H(0.31), 2.212, 1); // fog lamps
       this.box(0.02, 0.012, 1.8, chrome, sx * 0.735, H(0.905), -0.2, 0); // chrome window-base trim
       this.box(0.03, 0.07, 1.85, trim, sx * 0.9, H(0.27), -0.2, 0); // side skirts
     }
-    this.box(0.88, 0.03, 0.02, redBar, 0, H(0.82), -2.015, 2); // light bar joining the tail lamps
-    this.box(1.1, 0.025, 0.1, paint, 0, H(0.97), -1.93, 2); // boot spoiler lip
+    this.box(0.56, 0.02, 0.02, redBar, 0, H(0.8), -2.215, 2); // thin bar joining the tail lamps
+    this.box(1.2, 0.02, 0.08, paint, 0, H(0.985), -2.0, 2); // boot lid lip
     const aerial = this.mesh(new THREE.CylinderGeometry(0.005, 0.007, 0.42, 6), dark, 0.5, H(1.33), -0.95);
     this.parts.push({ obj: aerial, stage: 3 });
 
     // ---- lights, grille, plates, exhaust ----
     for (const sx of [1, -1]) {
-      const hl = this.box(0.3, 0.09, 0.05, lightF, sx * 0.54, H(0.57), 2.0, 2);
-      hl.rotation.y = sx * 0.3;
-      const tl = this.box(0.32, 0.1, 0.05, lightR, sx * 0.6, H(0.8), -2.0, 2);
+      // CLASSIC FRONT (Roktim's photo 2026-12-07: the old Bangladeshi family saloon): twin round headlamps in chrome rings set into a full-width grille
+      for (const lx of [0.43, 0.6]) {
+        this.ucyl(0.078, 0.078, 0.05, chrome, sx * lx, 0.6, 2.215, 'z', 2, this.root, 18); // chrome ring
+        this.ucyl(0.064, 0.064, 0.05, lightF, sx * lx, 0.6, 2.232, 'z', 2, this.root, 18); // lamp glass
+      }
+      this.box(0.12, 0.05, 0.05, amber, sx * 0.62, H(0.43), 2.235, 2); // indicator under the lamps, on the bumper
+      // chrome bumper end caps (wrap round the corners)
+      this.rbox(0.08, 0.1, 0.3, 0.03, chrome, sx * 0.8, 0.37, 2.12, 1);
+      this.rbox(0.08, 0.1, 0.3, 0.03, chrome, sx * 0.79, 0.39, -2.1, 2);
+      // tail lamp cluster (2026-12-07): black bezel, big red lens, a white reverse segment and an amber indicator, so it reads on any paint colour
+      const bez = this.box(0.42, 0.17, 0.06, dark, sx * 0.53, H(0.8), -2.19, 2);
+      bez.rotation.y = -sx * 0.2;
+      const tl = this.box(0.39, 0.14, 0.06, lightR, sx * 0.535, H(0.805), -2.205, 2); // wraparound tail lamp
       tl.rotation.y = -sx * 0.2;
+      const rev = this.box(0.09, 0.045, 0.02, revL, sx * 0.43, H(0.77), -2.245, 2); // reverse lamp
+      rev.rotation.y = -sx * 0.2;
+      const ind = this.box(0.09, 0.045, 0.02, amber, sx * 0.61, H(0.77), -2.225, 2); // indicator
+      ind.rotation.y = -sx * 0.2;
+      const tl2 = this.box(0.06, 0.13, 0.22, lightR, sx * 0.83, H(0.81), -2.04, 2); // its side part
+      tl2.rotation.y = sx * 0.12;
+      this.box(0.06, 0.04, 0.02, dark, sx * 0.28, H(0.36), -2.25, 2); // rear reflector / fog lamp housing
+      this.box(0.05, 0.025, 0.02, lightR, sx * 0.28, H(0.36), -2.262, 2);
     }
-    this.box(0.6, 0.1, 0.04, dark, 0, H(0.47), 2.01, 2); // grille
-    this.box(0.62, 0.012, 0.04, chrome, 0, H(0.53), 2.015, 2);
-    this.box(0.3, 0.075, 0.012, plate, 0, H(0.34), 2.23, 1); // number plates
-    this.box(0.3, 0.075, 0.012, plate, 0, H(0.4), -2.23, 2);
-    this.box(0.09, 0.06, 0.12, chrome, 0.5, H(0.26), -2.25, 2); // exhaust tip
+    this.box(1.42, 0.2, 0.04, chrome, 0, H(0.6), 2.2, 2); // grille surround (chrome)
+    this.box(0.56, 0.15, 0.03, dark, 0, H(0.6), 2.215, 2); // grille between the lamps
+    for (const gy of [0.56, 0.6, 0.64]) this.box(0.54, 0.012, 0.02, chrome, 0, H(gy), 2.232, 2); // horizontal chrome bars
+    this.rbox(1.56, 0.1, 0.1, 0.035, chrome, 0, 0.37, 2.24, 1); // chrome bumpers, front and rear
+    this.rbox(1.52, 0.1, 0.1, 0.035, chrome, 0, 0.39, -2.235, 2);
+    this.box(1.6, 0.03, 0.02, dark, 0, H(0.37), 2.293, 1); // rubber strip on the bumper
+    this.box(0.36, 0.11, 0.012, plate, 0, H(0.28), 2.25, 1); // number plates (Bangladesh: white, two lines)
+    this.box(0.4, 0.15, 0.02, dark, 0, H(0.58), -2.215, 2); // plate recess
+    this.box(0.36, 0.11, 0.012, plate, 0, H(0.58), -2.23, 2);
+    this.box(0.22, 0.022, 0.004, dark, 0, H(0.605), -2.238, 2); // plate text: two lines (BOGURA METRO / number)
+    this.box(0.3, 0.032, 0.004, dark, 0, H(0.56), -2.238, 2);
+    this.box(0.3, 0.025, 0.02, chrome, 0, H(0.69), -2.225, 2); // boot garnish with the badge
+    // tinted rear screen (the side windows stay clear so the people inside are seen), with the third brake lamp on top
+    const rs = this.rbox(1.3, 0.31, 0.012, 0.04, tint, 0, 1.08, -1.205, 4);
+    rs.rotation.x = 0.55;
+    this.box(0.3, 0.03, 0.03, lightR, 0, H(1.19), -1.135, 3);
+    this.box(0.09, 0.06, 0.12, chrome, 0.5, H(0.29), -2.2, 2); // exhaust tip
 
     // ---- interior seen through the glass ----
-    this.box(1.3, 0.02, 1.75, interior, 0, H(0.905), -0.2, 4); // floor / seat tops
+    this.box(1.6, 0.02, 2.0, interior, 0, H(0.33), -0.2, 4); // carpet on the floor pan
     this.buildCockpit(); // dash, live speedometer, steering wheel, seats, windscreen, wipers, headliner, mirror
 
     // ---- real car inside: seat cushions, console, gear lever, hand brake, steering column, gauges, screen, vents, door trim, mirror, dome light ----
@@ -795,7 +900,7 @@ export class VehicleModel {
     this.tube(PT(0, 1.03, 0.2), PT(0, 1.17, 0.14), 0.012, chrome, 4); // gear lever
     this.box(0.04, 0.04, 0.04, dark, 0, H(1.18), 0.14, 4); // gear knob
     this.tube(PT(0.1, 1.04, -0.05), PT(0.1, 1.09, 0.1), 0.01, chrome, 4); // hand brake
-    this.box(0.12, 0.01, 0.2, ledStrip, 0, H(1.335), -0.2, 4); // dome light
+    this.box(0.12, 0.01, 0.2, this.mat(0xffffff, { emissive: 0xdff0ff }), 0, H(1.335), -0.2, 4); // dome light
     for (const sx of [1, -1]) for (const z of [0.15, -0.65]) this.box(0.05, 0.06, 0.5, interior, sx * 0.7, H(0.97), z, 4); // door trim + armrest
     // ---- real car underneath: chassis rails, axles, differential, drive shaft, springs, fuel tank, exhaust ----
     const steelM = this.pbr(0x3b4046, { metalness: 0.7, roughness: 0.5 });
@@ -836,8 +941,8 @@ export class VehicleModel {
     const H = (h: number) => this.gy + h;
 
     // ---- shell, glass, roof, bonnet, bumpers ----
-    this.loft(JEEP_SHELL, paint, 0);
-    this.loft(JEEP_CABIN, glass, 4);
+    this.hollowLoft(JEEP_SHELL, -1.84, 0.5, paint, 0, 0.1, [-0.48, 0.45]);
+    this.loft(JEEP_CABIN, glass, 4, this.root, this.gy, true);
     this.loft(
       [
         { z: -1.9, w: 0.856, hb: 1.74, ht: 1.848, r: 0.08, rb: 0.01 },
@@ -921,7 +1026,7 @@ export class VehicleModel {
     this.box(0.34, 0.1, 0.012, plate, 0, H(0.52), -2.2, 2); // rear plate
     for (const z of [-1.7, -1.1, -0.5, 0.1]) this.box(1.3, 0.03, 0.05, trim, 0, H(1.95), z, 3); // roof rack bars
 
-    this.addDoor(0.915, 0.45, 0.93, 0.52, 0.52, 0.05, paint, trim, dark); // driver's door (right-hand drive)
+    this.shapedDoor(JEEP_SHELL, -0.48, 0.45, paint, trim, dark, glass, JEEP_CABIN); // driver's door (right-hand drive)
 
     // ---- realism extras: rock sliders, snorkel, bonnet vents, skid plate, LED daytime strips ----
     for (const sx of [1, -1]) {
@@ -949,7 +1054,7 @@ export class VehicleModel {
     this.logo('badge', true, 0.52, 0.52, 0, H(1.0), -2.283, Math.PI, 3); // EVCity cover on the spare wheel
 
     // ---- interior seen through the glass ----
-    this.box(1.6, 0.02, 2.3, interior, 0, H(1.06), -0.7, 4); // floor / seat tops
+    this.box(1.6, 0.02, 2.3, interior, 0, H(0.52), -0.7, 4); // floor carpet
     this.buildCockpit(); // dash, live speedometer, steering wheel, seats, windscreen, wipers, headliner, mirror
   }
 
@@ -969,8 +1074,8 @@ export class VehicleModel {
     const H = (h: number) => this.gy + h;
 
     // ---- shell: lower body, glass canopy, carbon roof, bonnet ----
-    this.loft(HYPER_LOWER, paint, 0);
-    this.loft(HYPER_CABIN, glass, 4);
+    this.hollowLoft(HYPER_LOWER, -1.0, 0.7, paint, 0, 0.1, [-0.15, 0.66]);
+    this.loft(HYPER_CABIN, glass, 4, this.root, this.gy, true);
     const roof: Section[] = [-1.0, -0.5, 0.1, 0.17].map((z) => {
       const g = sectionAt(HYPER_CABIN, z);
       const ht = g.ht + 0.008;
@@ -1030,10 +1135,10 @@ export class VehicleModel {
       arch.rotation.y = sx * (Math.PI / 2);
       this.root.add(arch);
     }
-    this.addDoor(0.9, 0.7, 0.8, 0.26, 0.44, 0.05, paint, chrome, dark); // driver's door (right-hand drive)
+    this.shapedDoor(HYPER_LOWER, -0.15, 0.66, paint, chrome, dark, glass, HYPER_CABIN); // driver's door (right-hand drive)
 
     // ---- interior seen through the glass ----
-    this.box(1.2, 0.02, 1.5, interior, 0, H(0.56), -0.2, 4); // floor / seat bases
+    this.box(1.2, 0.02, 1.5, interior, 0, H(0.27), -0.2, 4); // floor carpet
     this.buildCockpit(); // dash, live speedometer, steering wheel, bucket seats, windscreen
   }
 
@@ -1090,8 +1195,8 @@ export class VehicleModel {
     const side = (z: number) => sectionAt(EVH_SHELL, z).w; // body half width at z
 
     // ---- shell, glass, roof, panoramic roof glass, bonnet ----
-    this.loft(EVH_SHELL, paint, 0);
-    this.loft(EVH_CABIN, glass, 4);
+    this.hollowLoft(EVH_SHELL, -1.6, 0.9, paint, 0, 0.1, [-0.1, 0.86]);
+    this.loft(EVH_CABIN, glass, 4, this.root, this.gy, true);
     const roof: Section[] = [-1.5, -0.9, -0.1, 0.5, 0.95].map((z) => {
       const gl = sectionAt(EVH_CABIN, z);
       return { z, w: gl.w + 0.006, hb: gl.ht - 0.15, ht: gl.ht + 0.035, r: 0.12, rb: 0.01 };
@@ -1149,7 +1254,7 @@ export class VehicleModel {
         this.root.add(arch);
       }
     }
-    this.addDoor(0.97, 0.9, 1.0, 0.32, 0.54, 0.04, paint, chrome, dark); // driver's door (right-hand drive)
+    this.shapedDoor(EVH_SHELL, -0.1, 0.86, paint, chrome, dark, glass, EVH_CABIN); // driver's door (right-hand drive)
 
     // ---- rear: LED light bar, ducktail spoiler, diffuser, plate ----
     this.box(1.5, 0.045, 0.016, redBar, 0, H(0.92), -2.456, 2); // full-width tail light bar
@@ -1165,7 +1270,7 @@ export class VehicleModel {
     rr.rotation.x = 0.1;
 
     // ---- interior seen through the glass ----
-    this.box(1.7, 0.02, 2.5, interior, 0, H(0.5), -0.55, 4); // floor
+    this.box(1.7, 0.02, 2.5, interior, 0, H(0.3), -0.55, 4); // floor carpet
     this.buildCockpit(); // dash, live speedometer, steering wheel, sport seats, windscreen, wipers, mirror
   }
 
@@ -1190,8 +1295,8 @@ export class VehicleModel {
     const side = (z: number) => sectionAt(SUP_SHELL, z).w;
 
     // ---- shell, canopy, roof, bonnet ----
-    this.loft(SUP_SHELL, paint, 0);
-    this.loft(SUP_CABIN, glass, 4);
+    this.hollowLoft(SUP_SHELL, -1.05, 0.75, paint, 0, 0.1, [-0.25, 0.72]);
+    this.loft(SUP_CABIN, glass, 4, this.root, this.gy, true);
     const roof: Section[] = [-1.0, -0.5, 0.2, 0.27].map((z) => {
       const gl = sectionAt(SUP_CABIN, z);
       return { z, w: gl.w * 0.55, hb: gl.ht - 0.12, ht: gl.ht + 0.03, r: 0.1, rb: 0.01 };
@@ -1237,7 +1342,7 @@ export class VehicleModel {
         this.root.add(arch);
       }
     }
-    this.addDoor(0.95, 0.9, 1.05, 0.28, 0.46, 0.04, paint, chrome, dark); // driver's door (right-hand drive)
+    this.shapedDoor(SUP_SHELL, -0.25, 0.72, paint, chrome, dark, glass, SUP_CABIN); // driver's door (right-hand drive)
 
     // ---- rear: light bar, ducktail, diffuser ----
     this.box(1.5, 0.04, 0.016, redBar, 0, H(0.8), -2.402, 2);
@@ -1455,41 +1560,54 @@ export class VehicleModel {
     this.tube(P(-0.18, 0.34, -0.22), P(-0.18, 0.34, -0.06), 0.01, chrome, 0); // gear shifter
     this.tube(P(0.22, 0.32, -0.3), P(0.22, 0.32, -0.5), 0.01, chrome, 0); // rear brake pedal
     this.tube(P(-0.14, 0.4, -0.32), P(-0.28, 0.07, -0.22), 0.011, black, 0); // side stand
-    // ---- tank cover, side fairings, tail (pearl white) ----
-    this.loft(
-      [
-        { z: -0.1, w: 0.1, hb: 0.66, ht: 0.88, r: 0.05 },
-        { z: 0.1, w: 0.16, hb: 0.62, ht: 0.95, r: 0.07 },
-        { z: 0.38, w: 0.17, hb: 0.62, ht: 0.96, r: 0.07 },
-        { z: 0.6, w: 0.12, hb: 0.66, ht: 0.9, r: 0.05 },
-      ],
-      body,
-      2,
-    );
-    this.loft(
-      [
-        { z: -0.25, w: 0.14, hb: 0.3, ht: 0.7, r: 0.05 },
-        { z: 0.1, w: 0.2, hb: 0.27, ht: 0.8, r: 0.07 },
-        { z: 0.45, w: 0.18, hb: 0.34, ht: 0.84, r: 0.07 },
-        { z: 0.52, w: 0.12, hb: 0.62, ht: 0.82, r: 0.05 },
-      ],
-      body,
-      2,
-    );
-    this.loft(
-      [
-        { z: -1.0, w: 0.05, hb: 0.7, ht: 0.8, r: 0.025 },
-        { z: -0.65, w: 0.1, hb: 0.68, ht: 0.84, r: 0.04 },
-        { z: -0.3, w: 0.13, hb: 0.66, ht: 0.84, r: 0.05 },
-      ],
-      body,
-      3,
-    );
-    this.boxG(0.2, 0.06, 0.5, carbon, 0, 0.84, -0.25, 4); // seat
+    // ---- NEW BODYWORK (2026-12-07, Roktim: "sundor design kore motor cycle"): a sculpted superbike: smooth tank with knee cut-outs, full
+    // side fairing that wraps the engine and ends in a belly pan, a sharp up-swept tail with a pillion cowl, two-tone paint, carbon trim ----
+    const stripe = this.carPaint(0x0f6f63); // deep teal second colour
+    this.loft(smoothSections([
+      { z: -0.16, w: 0.1, hb: 0.7, ht: 0.86, r: 0.05 },
+      { z: -0.02, w: 0.15, hb: 0.66, ht: 0.95, r: 0.07 },
+      { z: 0.18, w: 0.175, hb: 0.64, ht: 1.0, r: 0.08 },
+      { z: 0.4, w: 0.15, hb: 0.66, ht: 0.97, r: 0.07 },
+      { z: 0.52, w: 0.1, hb: 0.72, ht: 0.92, r: 0.05 },
+    ], 14), body, 2); // fuel tank
+    this.loft(smoothSections([
+      { z: -0.26, w: 0.1, hb: 0.5, ht: 0.66, r: 0.04 },
+      { z: -0.06, w: 0.17, hb: 0.34, ht: 0.74, r: 0.07 },
+      { z: 0.2, w: 0.2, hb: 0.3, ht: 0.8, r: 0.08 },
+      { z: 0.42, w: 0.19, hb: 0.4, ht: 0.86, r: 0.07 },
+      { z: 0.56, w: 0.17, hb: 0.6, ht: 0.9, r: 0.06 },
+    ], 16), body, 2); // side fairing around the engine
+    this.loft(smoothSections([
+      { z: -0.22, w: 0.12, hb: 0.15, ht: 0.3, r: 0.05 },
+      { z: 0.05, w: 0.17, hb: 0.13, ht: 0.3, r: 0.07 },
+      { z: 0.36, w: 0.15, hb: 0.2, ht: 0.34, r: 0.06 },
+    ], 10), carbon, 2); // belly pan
+    this.loft(smoothSections([
+      { z: -1.04, w: 0.035, hb: 0.86, ht: 0.92, r: 0.017 },
+      { z: -0.86, w: 0.085, hb: 0.79, ht: 0.93, r: 0.04 },
+      { z: -0.6, w: 0.12, hb: 0.72, ht: 0.9, r: 0.05 },
+      { z: -0.34, w: 0.14, hb: 0.66, ht: 0.84, r: 0.06 },
+      { z: -0.18, w: 0.13, hb: 0.66, ht: 0.8, r: 0.05 },
+    ], 14), body, 3); // up-swept tail
+    for (const sx of [1, -1]) {
+      this.loft(smoothSections([
+        { z: -0.98, w: 0.01, hb: 0.84, ht: 0.87, r: 0.004, cx: sx * 0.05 },
+        { z: -0.7, w: 0.012, hb: 0.77, ht: 0.81, r: 0.005, cx: sx * 0.11 },
+        { z: -0.4, w: 0.012, hb: 0.7, ht: 0.74, r: 0.005, cx: sx * 0.137 },
+      ], 8), stripe, 3); // teal flash along the tail
+      this.loft([
+        { z: -0.05, w: 0.012, hb: 0.36, ht: 0.42, r: 0.005, cx: sx * 0.19 },
+        { z: 0.25, w: 0.012, hb: 0.3, ht: 0.38, r: 0.005, cx: sx * 0.216 },
+        { z: 0.42, w: 0.012, hb: 0.38, ht: 0.46, r: 0.005, cx: sx * 0.2 },
+      ], stripe, 2); // teal flash along the lower fairing
+      this.rbox(0.012, 0.1, 0.16, 0.01, carbon, sx * 0.214, 0.6, 0.28, 2); // side vent
+    }
+    this.rbox(0.25, 0.075, 0.46, 0.03, carbon, 0, 0.86, -0.3, 4); // rider's seat (rounded, stitched black)
+    this.rbox(0.16, 0.06, 0.24, 0.025, carbon, 0, 0.93, -0.74, 4); // pillion seat
+    this.rbox(0.2, 0.012, 0.05, 0.005, chrome, 0, 0.9, -0.1, 4); // tank-seat trim
     this.boxG(0.18, 0.025, 0.02, tail, 0, 0.78, -1.01, 3); // tail light bar
     for (const sx of [1, -1]) {
-      this.boxG(0.012, 0.025, 0.5, teal, sx * 0.203, 0.45, 0.12, 2); // teal side stripe
-      this.logo('wordmark', false, 0.34, 0.085, sx * 0.205, this.gy + 0.58, 0.12, sx * (Math.PI / 2), 2); // on the fairing
+      this.logo('wordmark', false, 0.3, 0.075, sx * 0.205, this.gy + 0.66, 0.05, sx * (Math.PI / 2), 2); // on the fairing
     }
     // ---- fork, clip-on bars, nose fairing, screen, LED lamps, winglets, mirrors (all turn with the front wheel) ----
     this.frontFork = (g: THREE.Group) => {
@@ -1501,17 +1619,28 @@ export class VehicleModel {
         this.mesh(new THREE.BoxGeometry(0.24, 0.03, 0.03), carbon, sx * 0.18, y(0.82), -0.12, g); // clip-on bar
         this.mesh(new THREE.BoxGeometry(0.012, 0.06, 0.012), carbon, sx * 0.22, y(0.93), -0.1, g); // mirror stem
         this.mesh(new THREE.BoxGeometry(0.07, 0.04, 0.03), carbon, sx * 0.23, y(0.96), -0.1, g); // mirror
-        const wing = this.mesh(new THREE.BoxGeometry(0.12, 0.012, 0.09), carbon, sx * 0.2, y(0.78), 0.22, g); // aero winglet
-        wing.rotation.z = sx * 0.1;
-        this.mesh(new THREE.BoxGeometry(0.1, 0.04, 0.05), lamp, sx * 0.1, y(0.855), 0.465, g); // LED headlamp
+        const wing = this.mesh(new THREE.BoxGeometry(0.1, 0.01, 0.12), carbon, sx * 0.17, y(0.8), 0.14, g); // aero winglet
+        wing.rotation.z = sx * 0.12;
+        const hl = this.mesh(new THREE.BoxGeometry(0.075, 0.022, 0.06), lamp, sx * 0.06, y(0.89), 0.35, g); // slim LED headlamp (angry eye)
+        hl.rotation.z = sx * 0.22;
+        const drl = this.mesh(new THREE.BoxGeometry(0.06, 0.008, 0.03), teal, sx * 0.07, y(0.865), 0.355, g); // teal DRL under it
+        drl.rotation.z = sx * 0.35;
       }
       this.mesh(new THREE.BoxGeometry(0.13, 0.03, 0.42), carbon, 0, y(0.7), 0.02, g); // front mudguard
-      this.mesh(new THREE.BoxGeometry(0.3, 0.28, 0.4), body, 0, y(0.86), 0.1, g); // fairing
-      const nose = this.mesh(new THREE.BoxGeometry(0.22, 0.16, 0.26), body, 0, y(0.8), 0.32, g);
-      nose.rotation.x = -0.25;
-      const screen = this.mesh(new THREE.BoxGeometry(0.22, 0.24, 0.02), glass, 0, y(1.08), -0.02, g);
-      screen.rotation.x = -0.55;
-      this.mesh(new THREE.BoxGeometry(0.24, 0.012, 0.02), teal, 0, y(0.79), 0.465, g); // teal DRL line
+      // smooth front fairing: wide at the tank, a sharp beak over the wheel; a tall tinted screen on top; a ram-air intake in the nose
+      this.loft(smoothSections([
+        { z: -0.2, w: 0.2, hb: 0.6, ht: 1.0, r: 0.08 },
+        { z: -0.02, w: 0.2, hb: 0.64, ht: 1.0, r: 0.08 },
+        { z: 0.16, w: 0.17, hb: 0.7, ht: 0.97, r: 0.07 },
+        { z: 0.3, w: 0.12, hb: 0.76, ht: 0.93, r: 0.05 },
+        { z: 0.4, w: 0.05, hb: 0.82, ht: 0.89, r: 0.022 },
+      ], 14), body, 0, g, -wr);
+      this.loft(smoothSections([
+        { z: -0.16, w: 0.15, hb: 0.98, ht: 1.15, r: 0.06 },
+        { z: -0.02, w: 0.145, hb: 0.97, ht: 1.08, r: 0.05 },
+        { z: 0.12, w: 0.12, hb: 0.95, ht: 0.99, r: 0.015 },
+      ], 8), glass, 0, g, -wr); // wind screen
+      this.mesh(new THREE.BoxGeometry(0.05, 0.035, 0.03), black, 0, y(0.84), 0.39, g); // ram-air intake
       this.mesh(new THREE.BoxGeometry(0.1, 0.03, 0.006), dial, 0, y(0.97), -0.02, g).rotation.x = -0.5; // display frame
       this.addMini(g, 0.095, 0.05, 220, 150, 0, y(0.975), -0.034, -0.5); // live speedometer / power display
       this.logo('mark', false, 0.08, 0.08, 0, y(0.86), 0.458, 0, 0, g); // EVCity mark on the nose
@@ -1715,8 +1844,9 @@ export class VehicleModel {
     const dark = this.mat(0x12171b);
     const trim = this.mat(0x2b3238);
     const teal = this.mat(EV_TEAL, { emissive: 0x0d6f5d });
-    const glass = this.mat(0x0f1a22, { transparent: true, opacity: 0.55 });
-    glass.userData.baseOpacity = 0.55;
+    // CLEAR GLASS (2026-12-07, Roktim: "bus er seat gula akhono dekha jai na"): light, see-through glass like the cars
+    const glass = this.mat(0x8fa6b4, { transparent: true, opacity: 0.26, depthWrite: false });
+    glass.userData.baseOpacity = 0.26;
     this.glassMats.push(glass);
     const lampW = this.mat(0xf2fbff, { emissive: 0xa9dcff });
     const tail = this.mat(0xd01818, { emissive: 0x4d0505 });
@@ -1728,7 +1858,9 @@ export class VehicleModel {
 
     // ---- shell: lower body with real wheel arches, nose and tail caps, black glass band, roof ----
     const poly: [number, number][] = [[-4.85, 0.38], ...this.arch(WZ[1], 0.5, 0.68, 0.38), ...this.arch(WZ[0], 0.5, 0.68, 0.38), [4.85, 0.38], [4.85, 1.3], [-4.85, 1.3]];
-    this.profile(poly, -W, W, 0.05, white, 0);
+    // HOLLOW BODY: two side walls (not one solid block whose top was a lid across the whole cabin at the window line)
+    this.profile(poly, -W, -W + 0.07, 0.02, white, 0);
+    this.profile(poly, W - 0.07, W, 0.02, white, 0);
     this.uloft([
       { z: 4.8, w: W, hb: 0.38, ht: 1.3, r: 0.06, rb: 0.08 },
       { z: 5.15, w: 1.26, hb: 0.42, ht: 1.24, r: 0.1, rb: 0.12 },
@@ -1742,14 +1874,14 @@ export class VehicleModel {
     // dark wheel wells + black rocker panel
     for (const z of WZ) for (const s of [-1, 1]) this.box(0.04, 1.05, 1.5, dark, s * 0.86, this.gy + 0.78, z, 0);
     for (const s of [-1, 1]) this.boxG(0.02, 0.17, 9.6, trim, s * (W + 0.006), 0.47, 0, 2);
-    this.uloft([
+    this.loft([
       { z: -5.22, w: 1.18, hb: 1.3, ht: 2.34, r: 0.2, rb: 0 },
       { z: -4.95, w: 1.27, hb: 1.3, ht: 2.52, r: 0.12, rb: 0 },
       { z: -4.5, w: 1.275, hb: 1.3, ht: 2.55, r: 0.05, rb: 0 },
       { z: 4.4, w: 1.275, hb: 1.3, ht: 2.55, r: 0.05, rb: 0 },
       { z: 4.95, w: 1.26, hb: 1.3, ht: 2.5, r: 0.1, rb: 0 },
       { z: 5.23, w: 1.15, hb: 1.3, ht: 1.88, r: 0.12, rb: 0 },
-    ], glass, 4);
+    ], glass, 4, this.root, this.gy, true); // open bottom: no glass sheet across the cabin
     this.uloft([
       { z: -5.25, w: 1.12, hb: 2.4, ht: 2.92, r: 0.2, rb: 0.05 },
       { z: -4.8, w: 1.27, hb: 2.48, ht: 3.05, r: 0.28, rb: 0.04 },
@@ -1776,7 +1908,7 @@ export class VehicleModel {
     this.fuse(pil, white, 4);
     for (const s of [-1, 1]) this.rbox(0.012, 0.045, 9.7, 0.005, teal, s * (W + 0.008), 1.22, 0, 2);
     for (const zc of [3.15, -0.3]) {
-      this.rbox(0.03, 2.02, 1.28, 0.02, dark, W + 0.012, 1.46, zc, 3); // door glass
+      this.rbox(0.03, 2.02, 1.28, 0.02, glass, W + 0.012, 1.46, zc, 3); // door glass (see-through)
       this.rbox(0.04, 2.0, 0.025, 0.004, silver, W + 0.02, 1.46, zc, 3); // meeting stile
       this.rbox(0.04, 0.05, 1.3, 0.004, teal, W + 0.02, 2.5, zc, 3);
     }
@@ -2072,6 +2204,41 @@ export class VehicleModel {
    * A hinged driver's door on the right-hand side (x < 0) over the body side at half width `S`, hinged at its front edge (z = `zHinge`),
    * `len` long, from `y0` to `y0 + h` above the ground. Behind it a dark doorway shows when it opens. Optional glass above the panel.
    */
+  /**
+   * REAL DOOR (2026-12-07): the driver's door is cut out of the body itself: its outer skin follows the curved body sections `t` between zb and zf
+   * (the same shape as the wall around it), it carries its window glass up to the greenhouse line `cabin`, a handle and a dark inner trim panel,
+   * and it swings open about a hinge at its FRONT edge (like a real car door). Use with hollowLoft(..., gap = [zb, zf]).
+   */
+  private shapedDoor(t: Section[], zb: number, zf: number, paint: THREE.Material, handle: THREE.Material, inner: THREE.Material, glassM?: THREE.Material, cabin?: Section[]): void {
+    this.shapedDoorSide(-1, t, zb, zf, paint, handle, inner, glassM, cabin); // driver (right-hand drive)
+    this.shapedDoorSide(1, t, zb, zf, paint, handle, inner, glassM, cabin); // passenger
+  }
+
+  private shapedDoorSide(sd: number, t: Section[], zb: number, zf: number, paint: THREE.Material, handle: THREE.Material, inner: THREE.Material, glassM?: THREE.Material, cabin?: Section[]): void {
+    const th = 0.035;
+    const f = sectionAt(t, zf);
+    const hx = sd * f.w;
+    const hinge = new THREE.Group();
+    hinge.position.set(hx, 0, zf);
+    const n = 6;
+    const zs = Array.from({ length: n }, (_, i) => zb + ((zf - zb) * i) / (n - 1));
+    const sec = zs.map((z) => sectionAt(t, z));
+    const rel = (q: Section, w: number, cx: number, hb: number, ht: number, r: number): Section => ({ z: q.z - zf, w, cx: cx - hx, hb, ht, r, rb: Math.min(0.03, q.rb ?? q.r) });
+    this.loft(sec.map((q) => rel(q, th, sd * (q.w - th), q.hb + 0.1, q.ht, Math.min(0.03, q.r))), paint, 0, hinge, this.gy); // outer skin
+    this.loft(sec.map((q) => rel(q, 0.012, sd * (q.w - 2 * th - 0.012), q.hb + 0.14, q.ht - 0.05, 0.01)), inner, 0, hinge, this.gy); // inner trim
+    if (glassM && cabin) {
+      const g = zs.map((z) => ({ low: sectionAt(t, z), cab: sectionAt(cabin, z) }));
+      this.loft(g.map(({ low, cab }) => rel(low, 0.008, sd * (cab.w - 0.03), low.ht, Math.max(low.ht + 0.05, cab.ht - cab.r * 0.6 - 0.03), 0.004)), glassM, 0, hinge, this.gy);
+    }
+    const mid = sectionAt(t, zf - (zf - zb) * 0.8);
+    this.mesh(new THREE.BoxGeometry(0.014, 0.03, 0.14), handle, sd * (mid.w + 0.008) - hx, this.gy + mid.ht - 0.12, -(zf - zb) * 0.8, hinge); // outside handle
+    this.mesh(new THREE.BoxGeometry(0.012, 0.025, 0.1), handle, sd * (mid.w - 2 * th - 0.03) - hx, this.gy + mid.ht - 0.1, -(zf - zb) * 0.75, hinge); // inside handle
+    this.root.add(hinge);
+    this.parts.push({ obj: hinge, stage: 2 });
+    if (sd < 0) this.driverDoor = hinge;
+    else this.passengerDoor = hinge;
+  }
+
   private addDoor(S: number, zHinge: number, len: number, y0: number, h: number, thick: number, panel: THREE.Material, handle: THREE.Material, dark: THREE.Material, glass?: { m: THREE.Material; h: number }): void {
     const x = -(S + thick / 2 + 0.012);
     this.box(0.012, h, len, dark, -(S + 0.003), this.gy + y0 + h / 2, zHinge - len / 2, 0); // doorway
@@ -2086,10 +2253,10 @@ export class VehicleModel {
   }
 
   /** Door angle: 0 = shut, 1 = wide open (about 66 degrees). Ignored once the door has broken off. */
-  setDoor(open: number): void {
-    const d = this.driverDoor;
-    // right side: a positive yaw swings the rear edge out towards -X
-    if (d && d.parent === this.root) d.rotation.y = open * 1.15;
+  setDoor(open: number, side = -1): void {
+    const d = side < 0 ? this.driverDoor : this.passengerDoor;
+    // right side: a positive yaw swings the rear edge out towards -X; the left (+X) door swings the other way
+    if (d && d.parent === this.root) d.rotation.y = -side * open * 1.15;
   }
 
   /** EVCity logo decal (a flat plane a hair off the body). `rotY`: 0 = faces +Z (nose), PI = faces the tail, +-PI/2 = left / right side. */
@@ -2180,29 +2347,56 @@ export class VehicleModel {
     const glass = this.carGlass();
     const lamp = this.pbr(0xeef5ff, { emissive: 0xaecdff, emissiveIntensity: 0.6, roughness: 0.04, metalness: 0 });
     const tail = this.pbr(0xd01414, { emissive: 0x8a0000, roughness: 0.15, metalness: 0 });
-    this.boxG(1.8, 0.45, 4.9, dark, 0, 0.75, 0); // chassis / sills
+    this.boxG(1.6, 0.4, 4.9, dark, 0, 0.72, 0); // chassis frame (under the body)
     const H = (h: number) => this.gy + h;
     const interior = this.cabin(0x2d3136);
-    this.boxG(1.8, 0.42, 1.5, paint, 0, 1.11, 1.7, 3); // bonnet (top = the cowl line, 1.32)
-    // cab: painted lower shell, glass greenhouse with a raked windscreen, roof in the accent colour, pillars, mirrors, handles
-    this.loft([{ z: -0.42, w: 0.9, hb: 0.98, ht: 1.32, r: 0.06, rb: 0.04 }, { z: 1.0, w: 0.9, hb: 0.98, ht: 1.32, r: 0.06, rb: 0.04 }], paint, 0);
-    this.loft(PICK_CABIN, glass, 4);
+    const chrome = this.chromeMat();
+    // REAL PICKUP (2026-12-07, like the double-cab pickups on Bangladeshi roads): one smooth painted body from the cab back wall to the nose:
+    // doors, front wings and a bonnet that drops a little to a rounded nose (it used to be a box on a box)
+    const pickLow = smoothSections(PICK_LOWER, 26);
+    this.hollowLoft(pickLow, -0.44, 1.0, paint, 0, 0.1, [-0.38, 0.95]);
+    this.shapedDoor(pickLow, -0.38, 0.95, paint, this.chromeMat(), this.cabin(0x2d3136), glass, PICK_CABIN); // driver's door
+    this.loft(smoothSections(PICK_LOWER.filter((q) => q.z >= 1.05).map((q) => ({ z: q.z, w: q.w - 0.06, hb: q.ht + 0.012 - 0.03, ht: q.ht + 0.012, r: 0.03 })), 12), paint, 3); // bonnet panel
+    this.loft(PICK_CABIN, glass, 4, this.root, this.gy, true);
+    for (const sx of [1, -1]) {
+      this.cornerStrip(PICK_CABIN, sx, [0.98, 0.82, 0.64, 0.45, 0.1, -0.2, -0.36, -0.42], 0.05, paint, 4); // A pillar, roof rail, rear pillar
+      this.box(0.05, 0.62, 0.09, dark, sx * 0.865, H(1.63), 0.2, 4); // B pillar (black)
+      this.box(0.012, 0.012, 1.32, dark, sx * 0.885, H(1.31), 0.28, 0); // black window seal along the door tops
+    }
+    // wheel arches: dark openings + black plastic flares round them
+    const archG = new THREE.CircleGeometry(spec.wheelRadius + 0.07, 24, 0, Math.PI);
+    const flareG = new THREE.TorusGeometry(spec.wheelRadius + 0.08, 0.035, 6, 24, Math.PI);
+    this.geos.push(archG, flareG);
+    for (const d of wheelDefs(spec)) {
+      const sx = d.x > 0 ? 1 : -1;
+      const arch = new THREE.Mesh(archG, dark);
+      arch.position.set(sx * (d.z < -0.44 ? 0.925 : sectionAt(PICK_LOWER, d.z).w + 0.004), H(spec.wheelRadius), d.z);
+      arch.rotation.y = sx * (Math.PI / 2);
+      this.root.add(arch);
+      const fl = new THREE.Mesh(flareG, dark);
+      fl.position.copy(arch.position);
+      fl.rotation.y = sx * (Math.PI / 2);
+      this.root.add(fl);
+    }
     this.loft([{ z: -0.46, w: 0.88, hb: 1.93, ht: 2.0, r: 0.07, rb: 0.01 }, { z: 0.5, w: 0.88, hb: 1.93, ht: 2.0, r: 0.07, rb: 0.01 }, { z: 0.66, w: 0.86, hb: 1.86, ht: 1.93, r: 0.05, rb: 0.01 }], trim, 3);
     for (const sx of [1, -1]) {
-      const a = this.box(0.07, 0.72, 0.08, paint, sx * 0.9, H(1.655), 0.81, 4); // A pillar (raked)
-      a.rotation.x = -0.5;
-      this.box(0.07, 0.64, 0.1, paint, sx * 0.9, H(1.62), 0.2, 4); // B
-      this.box(0.07, 0.64, 0.1, paint, sx * 0.9, H(1.62), -0.38, 4); // C
-      this.box(0.1, 0.18, 0.12, dark, sx * 1.0, H(1.52), 0.95, 3); // mirror
+      const mir = this.mesh(new THREE.SphereGeometry(0.1, 12, 8), dark, sx * 1.0, H(1.47), 0.93); // mirror housing
+      mir.scale.set(0.7, 1.0, 0.55);
+      this.parts.push({ obj: mir, stage: 3 });
       this.box(0.012, 0.035, 0.14, trim, sx * 0.91, H(1.24), 0.0, 3); // door handle
       this.box(0.006, 0.32, 0.012, dark, sx * 0.906, H(1.15), 0.5, 0); // door seam
     }
     this.box(1.6, 0.02, 1.4, interior, 0, H(1.0), 0.3, 4); // cab floor
     this.buildCockpit(); // dash, live speedometer, steering wheel, seats, windscreen, wipers, headliner, mirror
-    this.boxG(1.8, 0.12, 2.3, trim, 0, 0.98, -1.55); // bed floor
-    for (const sx of [-1, 1]) this.boxG(0.08, 0.5, 2.3, paint, sx * 0.86, 1.28, -1.55);
-    this.boxG(1.8, 0.5, 0.08, paint, 0, 1.28, -0.42);
-    this.boxG(1.8, 0.5, 0.08, paint, 0, 1.28, -2.7, 2); // tailgate
+    this.boxG(1.64, 0.06, 2.3, dark, 0, 1.0, -1.55); // bed floor (ribbed liner)
+    for (let i = -3; i <= 3; i++) this.boxG(0.04, 0.02, 2.28, trim, i * 0.22, 1.04, -1.55);
+    for (const sx of [-1, 1]) {
+      this.loft([{ z: -2.72, w: 0.9, hb: 0.55, ht: 1.52, r: 0.05, rb: 0.08 }, { z: -2.6, w: 0.9, hb: 0.52, ht: 1.53, r: 0.05, rb: 0.08 }, { z: -0.44, w: 0.9, hb: 0.52, ht: 1.53, r: 0.05, rb: 0.08 }].map((q) => ({ ...q, w: 0.06 })), paint, 0, this.root, this.gy).position.x += sx * 0.86; // bed side (outer skin, down over the frame)
+      this.boxG(0.1, 0.03, 2.3, dark, sx * 0.86, 1.545, -1.57); // rail cap
+    }
+    this.boxG(1.8, 0.95, 0.08, paint, 0, 1.0, -0.44); // cab back wall
+    this.boxG(1.78, 0.62, 0.07, paint, 0, 1.2, -2.7, 2); // tailgate
+    this.boxG(0.3, 0.05, 0.02, chrome, 0, 1.42, -2.74, 2); // tailgate handle
     if (spec.id === 'tanker') {
       // the fuel tank on the bed: a long red drum with white bands, a filler hatch on top and a rear outlet
       const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.78, 0.78, 2.5, 20), paint);
@@ -2235,12 +2429,61 @@ export class VehicleModel {
       this.boxG(0.38, 0.1, 0.26, redLamp, 0.24, 2.65, -0.75);
       this.boxG(0.38, 0.1, 0.26, blue, -0.24, 2.65, -0.75);
     }
-    this.boxG(1.9, 0.25, 0.2, dark, 0, 0.55, 2.55, 1); // front bumper
-    this.boxG(1.9, 0.25, 0.2, dark, 0, 0.55, -2.55, 2);
-    for (const sx of [-1, 1]) {
-      this.boxG(0.24, 0.14, 0.06, lamp, sx * 0.62, 1.2, 2.45, 4);
-      this.boxG(0.16, 0.14, 0.05, tail, sx * 0.8, 1.2, -2.75, 4);
+    if (spec.id === 'firetruck') {
+      // fire engine body: red equipment box with aluminium roller-shutter lockers, white reflective band, roof ladder, water cannon, hose reel, light bar
+      const alu = this.pbr(0xc9ced3, { metalness: 0.8, roughness: 0.35 });
+      const white = this.pbr(0xf4f4f0, { roughness: 0.4, metalness: 0 });
+      const blue = this.pbr(0x1a6bff, { emissive: 0x0a3fb8, emissiveIntensity: 1.2, roughness: 0.2, metalness: 0 });
+      const redLamp = this.pbr(0xff2a2a, { emissive: 0xc00000, emissiveIntensity: 1.3, roughness: 0.2, metalness: 0 });
+      const yellow = this.pbr(0xf2c21a, { roughness: 0.5, metalness: 0 });
+      this.boxG(1.9, 1.45, 3.0, paint, 0, 1.78, -1.2); // equipment body
+      for (const sx of [-1, 1]) {
+        for (const z of [-0.35, -1.25, -2.15]) {
+          this.boxG(0.02, 1.0, 0.8, alu, sx * 0.955, 1.95, z); // roller-shutter locker
+          for (let i = 0; i < 9; i++) this.boxG(0.024, 0.012, 0.78, dark, sx * 0.958, 1.5 + i * 0.11, z); // shutter slats
+        }
+        this.boxG(0.02, 0.12, 3.02, white, sx * 0.957, 1.58, -1.2); // reflective band
+        this.boxG(0.022, 0.05, 3.02, yellow, sx * 0.958, 1.5, -1.2);
+      }
+      // roof ladder: two rails and rungs, on a frame
+      for (const sx of [-1, 1]) this.boxG(0.05, 0.08, 3.6, alu, sx * 0.32, 2.62, -0.9);
+      for (let i = 0; i < 13; i++) this.boxG(0.62, 0.03, 0.03, alu, 0, 2.64, 0.8 - i * 0.28);
+      this.boxG(0.9, 0.12, 0.12, dark, 0, 2.52, 0.6);
+      this.boxG(0.9, 0.12, 0.12, dark, 0, 2.52, -2.4);
+      // water cannon (monitor) on the cab roof side, hose reel at the back
+      this.boxG(0.22, 0.25, 0.22, dark, 0.62, 2.55, -0.1);
+      const nz = this.boxG(0.08, 0.08, 0.5, alu, 0.62, 2.78, 0.1);
+      nz.rotation.x = -0.35;
+      const reel = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.5, 16), dark);
+      reel.rotation.z = Math.PI / 2;
+      reel.position.set(0, this.gy + 1.4, -2.78);
+      this.root.add(reel);
+      this.boxG(1.6, 0.06, 0.06, dark, 0, 1.0, -2.8);
+      // light bar on the cab roof + side beacons
+      this.boxG(1.2, 0.08, 0.3, dark, 0, 2.15, 0.35);
+      this.boxG(0.5, 0.12, 0.26, redLamp, 0.3, 2.22, 0.35);
+      this.boxG(0.5, 0.12, 0.26, blue, -0.3, 2.22, 0.35);
+      for (const sx of [-1, 1]) this.boxG(0.06, 0.1, 0.1, redLamp, sx * 0.97, 2.4, -2.6);
+      // "FIRE SERVICE" panel above the windscreen
+      this.boxG(1.0, 0.16, 0.04, white, 0, 1.98, 0.62);
     }
+    // front: chrome-framed grille between swept headlamps, a body-colour bumper with a black lower lip, fog lamps
+    this.loft([{ z: 2.5, w: 0.9, hb: 0.5, ht: 0.8, r: 0.1, rb: 0.06 }, { z: 2.64, w: 0.86, hb: 0.52, ht: 0.78, r: 0.1, rb: 0.06 }, { z: 2.7, w: 0.76, hb: 0.55, ht: 0.74, r: 0.08, rb: 0.05 }], paint, 1); // front bumper
+    this.boxG(1.3, 0.08, 0.06, dark, 0, 0.56, 2.69, 1); // lower lip
+    this.boxG(0.86, 0.26, 0.05, dark, 0, 0.98, 2.625, 1); // grille
+    for (let i = 0; i < 3; i++) this.boxG(0.84, 0.025, 0.02, chrome, 0, 0.9 + i * 0.08, 2.655, 1); // grille bars
+    this.boxG(0.92, 0.03, 0.03, chrome, 0, 1.12, 2.63, 1); // grille top trim
+    this.boxG(0.92, 0.03, 0.03, chrome, 0, 0.845, 2.63, 1);
+    for (const sx of [-1, 1]) {
+      const hl = this.boxG(0.34, 0.13, 0.08, lamp, sx * 0.66, 1.04, 2.58, 4);
+      hl.rotation.y = sx * 0.35;
+      this.boxG(0.1, 0.06, 0.04, lamp, sx * 0.62, 0.66, 2.69, 1); // fog lamp
+      const tl = this.boxG(0.07, 0.36, 0.12, tail, sx * 0.9, 1.25, -2.66, 4); // tall tail lamp on the bed corner
+      tl.rotation.y = sx * 0.1;
+    }
+    this.loft([{ z: -2.86, w: 0.84, hb: 0.48, ht: 0.64, r: 0.05 }, { z: -2.72, w: 0.9, hb: 0.48, ht: 0.66, r: 0.05 }], chrome, 2); // rear step bumper
+    this.box(0.36, 0.11, 0.012, this.mat(0xe9e6d8), 0, H(0.78), 2.715, 1); // number plates
+    this.box(0.36, 0.11, 0.012, this.mat(0xe9e6d8), 0, H(1.0), -2.745, 2);
   }
 
   /** Cargo truck: orange cab at the front (+z), a white box body behind it. Nose = +z, ground = y 0. */
@@ -2254,30 +2497,73 @@ export class VehicleModel {
     const lamp = this.pbr(0xeef5ff, { emissive: 0xaecdff, emissiveIntensity: 0.6, roughness: 0.04, metalness: 0 });
     const tail = this.pbr(0xd01414, { emissive: 0x8a0000, roughness: 0.15, metalness: 0 });
     this.boxG(2.3, 0.45, 10.4, dark, 0, 0.78, 0); // chassis frame
-    this.boxG(2.5, 2.3, 6.9, box, 0, 2.2, -1.8); // cargo box
-    this.boxG(2.55, 0.12, 6.95, trim, 0, 3.4, -1.8, 3); // box roof edge
-    this.boxG(2.55, 0.08, 6.95, trim, 0, 1.05, -1.8); // box floor edge
+    // REAL BANGLADESHI TRUCK BODY (2026-12-07): painted wooden body with plank lines, a hand-painted art band along the top, steel corner posts
+    // and a green tarpaulin roof tied over the bows (it used to be a plain white box)
+    void box;
+    const wood = this.pbr(0xd9a11e, { metalness: 0, roughness: 0.75 }); // painted planks (deep yellow)
+    const plank = this.mat(0x6b4a1c);
+    const artR = this.mat(0xc62828);
+    const artG = this.mat(0x1f7a3a);
+    const artB = this.mat(0x1d4fa3);
+    const tarp = this.pbr(0x2f5d3a, { metalness: 0, roughness: 0.9 });
+    const rope = this.mat(0xd8cfb0);
+    const L = 6.9, zc = -1.8, W = 2.5;
+    this.boxG(W, 0.14, L, plank, 0, 1.05, zc); // body floor
+    for (const sx of [-1, 1]) {
+      this.boxG(0.08, 1.55, L, wood, sx * (W / 2 - 0.04), 1.9, zc); // side wall
+      for (let i = 1; i <= 6; i++) this.boxG(0.012, 0.018, L - 0.1, plank, sx * (W / 2 + 0.001), 1.13 + i * 0.22, zc); // plank grooves
+      for (const z of [zc - L / 2 + 0.05, zc - L / 6, zc + L / 6, zc + L / 2 - 0.05]) this.boxG(0.1, 1.6, 0.1, trim, sx * (W / 2), 1.9, z); // steel posts
+      // the hand-painted art band (red / green / blue blocks) along the top of the wall
+      for (let k = 0; k < 9; k++) this.boxG(0.014, 0.22, L / 9 - 0.06, [artR, artG, artB][k % 3], sx * (W / 2 + 0.003), 2.48, zc - L / 2 + (k + 0.5) * (L / 9));
+    }
+    this.boxG(W, 1.55, 0.08, wood, 0, 1.9, zc + L / 2 - 0.04); // front wall
+    this.boxG(W, 1.2, 0.08, wood, 0, 1.72, zc - L / 2 + 0.04, 2); // tailgate
+    for (let k = 0; k < 4; k++) this.boxG(W / 4 - 0.05, 0.22, 0.014, [artR, artG, artB, artR][k], -W / 2 + (k + 0.5) * (W / 4), 2.06, zc - L / 2 - 0.002, 2);
+    // tarpaulin over the bows: a low domed roof, a little sagging between the bows, with ropes down the sides
+    this.loft(smoothSections([
+      { z: zc - L / 2, w: W / 2 + 0.03, hb: 2.62, ht: 3.15, r: 0.55, rb: 0.02 },
+      { z: zc, w: W / 2 + 0.03, hb: 2.62, ht: 3.12, r: 0.55, rb: 0.02 },
+      { z: zc + L / 2, w: W / 2 + 0.03, hb: 2.62, ht: 3.15, r: 0.55, rb: 0.02 },
+    ], 8), tarp, 3);
+    for (const z of [zc - 2.6, zc - 1.3, zc, zc + 1.3, zc + 2.6]) for (const sx of [-1, 1]) this.boxG(0.02, 0.5, 0.025, rope, sx * (W / 2 + 0.035), 2.45, z);
     const H = (h: number) => this.gy + h;
     const interior = this.cabin(0x2d3136);
-    this.loft(TRUCK_CAB_LOW, cab, 0); // cab: painted lower shell, glass band, roof
-    this.loft(TRUCK_CAB_GLASS, glass, 4);
+    this.hollowLoft(TRUCK_CAB_LOW, 3.15, 4.95, cab, 0, 0.2, [3.55, 4.85]); // cab: painted lower shell (hollow), glass band, roof
+    this.shapedDoor(TRUCK_CAB_LOW, 3.55, 4.85, cab, trim, this.cabin(0x2d3136), glass, TRUCK_CAB_GLASS); // driver's door
+    this.loft(TRUCK_CAB_GLASS, glass, 4, this.root, this.gy, true);
     this.loft(TRUCK_CAB_ROOF, cab, 3);
     for (const sx of [1, -1]) {
       this.box(0.1, 0.28, 0.16, dark, sx * 1.4, H(2.3), 4.95, 3); // big mirror
       this.box(0.04, 0.5, 0.04, dark, sx * 1.33, H(2.3), 4.95, 3);
-      this.box(0.012, 0.05, 0.2, trim, sx * 1.255, H(1.65), 4.3, 3); // door handle
-      this.box(0.006, 0.9, 0.012, dark, sx * 1.255, H(1.5), 3.65, 0); // door seam
+      this.box(0.012, 0.05, 0.2, trim, sx * 1.255, H(1.5), 4.3, 3); // door handle
+      this.box(0.006, 0.75, 0.012, dark, sx * 1.255, H(1.4), 3.65, 0); // door seam
       this.box(0.3, 0.05, 0.3, trim, sx * 1.15, H(0.9), 4.45, 1); // cab step
     }
     this.box(2.3, 0.04, 1.9, interior, 0, H(1.2), 4.1, 4); // cab floor
     this.buildCockpit(); // dash, live speedometer, steering wheel, driver's seat, windscreen, wipers, ceiling
-    this.boxG(2.2, 0.55, 0.5, cab, 0, 1.2, 5.3, 1); // nose
-    this.boxG(2.4, 0.3, 0.25, dark, 0, 0.62, 5.45, 1); // front bumper
-    this.boxG(2.4, 0.3, 0.25, dark, 0, 0.62, -5.35, 2); // rear bumper
+    // front (like the Tata / Ashok Leyland trucks on Bangladeshi roads): rounded nose, chrome grille with bars, big round headlamps, painted bumper
+    this.loft([{ z: 4.9, w: 1.2, hb: 0.95, ht: 1.5, r: 0.1, rb: 0.05 }, { z: 5.42, w: 1.16, hb: 0.97, ht: 1.47, r: 0.16, rb: 0.08 }, { z: 5.55, w: 1.06, hb: 1.0, ht: 1.42, r: 0.14, rb: 0.08 }], cab, 1); // nose
+    const chrome = this.chromeMat();
+    this.boxG(1.1, 0.36, 0.04, dark, 0, 1.22, 5.56, 1); // grille
+    for (let i = 0; i < 5; i++) this.boxG(1.06, 0.025, 0.03, chrome, 0, 1.08 + i * 0.07, 5.585, 1);
+    this.boxG(1.16, 0.035, 0.04, chrome, 0, 1.42, 5.57, 1);
+    const lampG = new THREE.CylinderGeometry(0.12, 0.12, 0.08, 18);
+    lampG.rotateX(Math.PI / 2);
+    const ringG = new THREE.TorusGeometry(0.125, 0.02, 6, 18);
+    this.geos.push(lampG, ringG);
     for (const sx of [-1, 1]) {
-      this.boxG(0.4, 0.2, 0.08, lamp, sx * 0.85, 1.25, 5.58, 4);
+      const l = new THREE.Mesh(lampG, lamp);
+      l.position.set(sx * 0.82, this.gy + 1.22, 5.56);
+      this.root.add(l);
+      this.parts.push({ obj: l, stage: 4 });
+      const rg = new THREE.Mesh(ringG, chrome);
+      rg.position.set(sx * 0.82, this.gy + 1.22, 5.6);
+      this.root.add(rg);
       this.boxG(0.3, 0.2, 0.08, tail, sx * 0.95, 0.95, -5.4, 4);
     }
+    this.loft([{ z: 5.42, w: 1.22, hb: 0.5, ht: 0.8, r: 0.06 }, { z: 5.66, w: 1.2, hb: 0.52, ht: 0.78, r: 0.06 }], cab, 1); // front bumper (painted)
+    this.boxG(2.3, 0.05, 0.03, chrome, 0, 0.72, 5.665, 1);
+    this.boxG(2.4, 0.3, 0.25, dark, 0, 0.62, -5.35, 2); // rear bumper
   }
 
   private wheelsAndSpare(): void {

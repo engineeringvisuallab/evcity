@@ -4,6 +4,9 @@ import { Config } from '../core/Config';
 import { DIVIDED_SECTIONS } from './RoadSection';
 import { sectionGlslLine, edgesGlsl } from './section/ShaderSection';
 
+/** The real-asphalt look of the Bogura game (aggregate grain, worn stretches, tyre tracks, oil; no seam / crack lines), ON in EVCity too (2026-12-08). */
+const BOG = true as boolean;
+
 /**
  * Concrete-grey road surfaces, slab joints, and lane markings are drawn in the shader (no textures).
  * Built on MeshLambertMaterial so sun, shadows and fog work.
@@ -89,7 +92,24 @@ const FRAG_COLOR = /* glsl */ `
   float au = abs(u);
   float n = evcRdNoise(vec2(u * 1.7, s * 0.9)) * 0.6 + evcRdNoise(vec2(u * 6.0, s * 3.5)) * 0.4;
   // ONE asphalt colour for every road type AND the junction pads (and the far-LOD terrain road, see TerrainMaterial): only the wear detail differs.
-  vec3 asphaltBase = vec3(0.46, 0.47, 0.48) + n * 0.025;
+  vec3 asphaltBase = ${BOG ? 'vec3(0.37, 0.37, 0.38) + n * 0.03' : 'vec3(0.46, 0.47, 0.48) + n * 0.025'};
+  ${BOG ? `{
+    // REAL ASPHALT (Roktim 2026-12-07): stone aggregate grain up close, darker tar-sealed cracks, patched repairs, pale worn / dusty
+    // stretches and oil stains. The fine detail fades with distance so nothing shimmers.
+    float near = 1.0 - smoothstep(12.0, 45.0, vRdDist);
+    float mid = 1.0 - smoothstep(60.0, 220.0, vRdDist);
+    float g1 = evcRdHash(floor(vec2(u, s) * 38.0));
+    float g2 = evcRdHash(floor(vec2(u, s) * 17.0) + 7.0);
+    asphaltBase *= 1.0 + ((g1 - 0.5) * 0.09 + (g2 - 0.5) * 0.04) * near;
+    asphaltBase += vec3(0.03) * step(0.975, g1) * near;
+    float wear = evcRdNoise(vec2(u * 0.35 + 3.0, s * 0.045));
+    asphaltBase = mix(asphaltBase, vec3(0.42, 0.42, 0.41), smoothstep(0.55, 0.9, wear) * 0.3);
+    // (Roktim: the swirly crack lines and hard dark repair squares looked ugly -> removed; only soft, even tone stays)
+    float tracks = 1.0 - smoothstep(0.25, 0.6, abs(abs(au - 1.75) - 0.85));
+    asphaltBase *= 1.0 - tracks * 0.06 * mid;
+    float oil = evcRdNoise(vec2(u * 1.1 + 40.0, s * 0.33));
+    asphaltBase *= 1.0 - smoothstep(0.75, 0.95, oil) * 0.08 * (1.0 - smoothstep(0.6, 1.4, abs(au - 1.6)));
+  }` : ''}
   vec3 roadSurface = asphaltBase;
   vec3 gravel = vec3(0.42, 0.39, 0.33) + n * 0.05;
   vec3 col = mix(roadSurface, gravel, smoothstep(hw - 0.12, hw + 0.12, au));
@@ -103,15 +123,18 @@ const FRAG_COLOR = /* glsl */ `
   if (isEarth) {
     // ---- EARTHEN TRACK: packed brown earth, two darker wheel ruts, a thin grassy / dusty middle, ragged edges ----
     float dn = evcRdNoise(vec2(u * 2.3 + 5.0, s * 0.8)) * 0.5 + evcRdNoise(vec2(u * 9.0, s * 4.0)) * 0.5;
-    vec3 earth = vec3(0.43, 0.33, 0.22) * (0.88 + dn * 0.24);
+    // (Roktim 2026-12-07: "mati hobe balu er moto color, char er sand er moto"): pale grey-beige river sand / silt like the Jamuna chars
+    vec3 earth = mix(vec3(0.78, 0.75, 0.68), vec3(0.88, 0.86, 0.80), dn);
+    float grainE = evcRdHash(floor(vec2(u, s) * 30.0));
+    earth *= 1.0 + (grainE - 0.5) * 0.08 * (1.0 - smoothstep(10.0, 35.0, vRdDist));
     float rut = 1.0 - smoothstep(0.0, 0.26, abs(au - hw * 0.5));
-    earth *= 1.0 - rut * 0.16 * (0.6 + 0.4 * evcRdNoise(vec2(s * 0.5, u * 3.0)));
+    earth = mix(earth, vec3(0.66, 0.63, 0.56), rut * 0.55 * (0.6 + 0.4 * evcRdNoise(vec2(s * 0.5, u * 3.0)))); // packed, slightly damp wheel tracks
     float mid = 1.0 - smoothstep(0.0, hw * 0.28, au);
     vec3 grass = vec3(0.30, 0.36, 0.14) * (0.85 + dn * 0.3);
-    earth = mix(earth, grass, mid * smoothstep(0.35, 0.65, evcRdNoise(vec2(s * 0.35, 4.0))) * 0.55);
+    earth = mix(earth, grass, mid * smoothstep(0.45, 0.7, evcRdNoise(vec2(s * 0.35, 4.0))) * 0.4);
     // dry puddle / pale dust patches
-    earth = mix(earth, vec3(0.55, 0.46, 0.34), smoothstep(0.66, 0.7, evcRdNoise(vec2(u * 0.5 + 8.0, s * 0.12))) * 0.35);
-    vec3 edgeCol = vec3(0.36, 0.34, 0.18) * (0.85 + dn * 0.3);
+    earth = mix(earth, vec3(0.93, 0.92, 0.88), smoothstep(0.66, 0.7, evcRdNoise(vec2(u * 0.5 + 8.0, s * 0.12))) * 0.35);
+    vec3 edgeCol = mix(vec3(0.62, 0.6, 0.48), vec3(0.36, 0.38, 0.2), smoothstep(hw, hw + 0.6, au)) * (0.88 + dn * 0.24);
     float ragged = hw + (dn - 0.5) * 0.7;
     col = mix(earth, edgeCol, smoothstep(ragged - 0.25, ragged + 0.25, au));
   } else if (sec.x > 0.0) {
@@ -140,7 +163,7 @@ const FRAG_COLOR = /* glsl */ `
     float pnD = evcRdNoise(vec2(u * 0.12 + 11.0, s * 0.05));
     road *= 1.0 - smoothstep(0.45, 0.80, pnD) * 0.035;
     float cnD = evcRdNoise(vec2(u * 0.6 + 4.0, s * 0.45));
-    road *= 1.0 - (1.0 - smoothstep(0.0, 0.006, abs(cnD - 0.5))) * 0.05 * fadeEdge;
+    road *= 1.0 - (1.0 - smoothstep(0.0, 0.006, abs(cnD - 0.5))) * ${BOG ? '0.0' : '0.05'} * fadeEdge;
     float outside = smoothstep(hw - 0.12, hw + 0.12, au);
     // outside the asphalt: paved footpath inside a city (tier 4 streets and city roads), gravel shoulder in the country
     vec3 beyond = (isCityMain || isLocalRd) ? evcSidewalk(max(au - hw, 0.0), u, s) : gravel;
@@ -188,7 +211,7 @@ const FRAG_COLOR = /* glsl */ `
     float pn = evcRdNoise(vec2(u * 0.32 + 11.0, s * 0.07));
     road *= 1.0 - smoothstep(0.63, 0.645, pn) * 0.10;
     float cn = evcRdNoise(vec2(u * 1.9 + 4.0, s * 0.35));
-    road *= 1.0 - (1.0 - smoothstep(0.0, 0.025, abs(cn - 0.5))) * 0.16;
+    road *= 1.0 - (1.0 - smoothstep(0.0, 0.025, abs(cn - 0.5))) * ${BOG ? '0.0' : '0.16'};
     col = mix(road, gravel, smoothstep(hw - 0.12, hw + 0.12, au));
     // concrete median strip (fades into asphalt near junctions)
     float med = (1.0 - smoothstep(medW - 0.04, medW + 0.04, au)) * fadeMid;
@@ -212,7 +235,7 @@ const FRAG_COLOR = /* glsl */ `
     float pn2 = evcRdNoise(vec2(u * 0.4 + 7.0, s * 0.08));
     road *= 1.0 - smoothstep(0.64, 0.655, pn2) * 0.09;
     float cn2 = evcRdNoise(vec2(u * 2.1 + 9.0, s * 0.4));
-    road *= 1.0 - (1.0 - smoothstep(0.0, 0.03, abs(cn2 - 0.5))) * 0.15;
+    road *= 1.0 - (1.0 - smoothstep(0.0, 0.03, abs(cn2 - 0.5))) * ${BOG ? '0.0' : '0.15'};
     col = mix(road, gravel, smoothstep(hw - 0.12, hw + 0.12, au));
     float wear2 = 0.72 + 0.28 * evcRdNoise(vec2(u * 3.0, s * 1.3));
     // white edge lines

@@ -4,6 +4,7 @@ import type { Bus } from '../core/EventBus';
 import type { PhysicsWorld } from '../physics/PhysicsWorld';
 import { TerrainChunkBuilder, TerrainGenerator, TerrainMaterials, TerrainPhysics } from '../terrain';
 import { TunnelHoles } from '../rail/RailTunnel';
+import { roadTunnelHoles } from '../roads/sealink/RoadTunnel';
 import { RoadChunkBuilder, RoadMaterial } from '../roads';
 import { RailChunkBuilder, RailMaterial } from '../rail';
 import { PortChunkBuilder, PortMaterial } from '../port';
@@ -29,7 +30,7 @@ export class WorldManager {
   /** Same terrain function the workers use. Lets the main thread ask "how high is the ground at x,z?". */
   readonly terrain = new TerrainGenerator(this.seed.value);
   /** Where the railway tunnels / boxes are (terrain holes; also tells the player it is inside one). */
-  readonly tunnelHoles = new TunnelHoles(this.terrain.rail);
+  readonly tunnelHoles = new TunnelHoles(this.terrain.rail, roadTunnelHoles(this.terrain.roads)); // STEP 5+7 EV: + the sea-link road tunnels
 
   /** Player/camera position in true world coordinates (updated every frame). */
   readonly playerWorld = new THREE.Vector3();

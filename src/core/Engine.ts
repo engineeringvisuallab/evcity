@@ -11,6 +11,7 @@ import { TRAIN_VIEW_NAMES, TrainCamera } from '../camera/TrainCamera';
 import { TunnelProbe } from '../trains/TunnelProbe';
 import { setTrainViewer } from '../trains/TrainView';
 import { StationSignLayer } from '../rail/StationSignLayer';
+import { buildStationArchitecture } from '../rail/StationArchitecture';
 import { Player } from '../characters';
 import { HELI, HelicopterManager } from '../aircraft';
 import { BOAT, BoatManager, findWaterSpot } from '../boats';
@@ -20,6 +21,7 @@ import { PolicePursuitManager } from '../people/PolicePursuitManager';
 import { TourManager } from '../tour/TourManager';
 import { HelicopterBombs } from '../combat/HelicopterBombs';
 import { Explosions } from '../combat/Explosions';
+import type { CrashFx } from '../combat/AircraftWreck';
 import { TankCannon } from '../combat/TankCannon';
 import { TreeDestruction } from '../vegetation/TreeDestruction';
 import { setTreeShadows, updateTreeLod } from '../vegetation/TreeChunkBuilder';
@@ -76,7 +78,12 @@ import { GoldConfig } from '../economy/Gold';
 import { InputManager } from '../input/InputManager';
 import { VoiceManager } from '../audio/VoiceManager';
 import { AmbientNature } from '../audio/AmbientNature';
+import { AnimalCallDriver } from '../audio/AnimalSounds';
 import type { TerrainSample } from '../terrain/Lakes';
+import { Fishing } from '../hunting/Fishing';
+import { ArmyGarrison } from '../army/ArmyGarrison';
+import { StreetVoices } from '../audio/StreetVoices';
+import { EmergencyServices } from '../emergency/EmergencyServices';
 import { Environment, LighthouseLight, StreetLights } from '../environment';
 import { RingStructureLayer } from '../roads/ring/RingStructureLayer';
 import { RoadCentreLayer } from '../roads/debug/RoadCentreLayer';
@@ -240,6 +247,9 @@ export class Engine {
   private natureWet = false;
   private natureCheck = 0;
   private natureSample: TerrainSample | null = null;
+  /** Cow, goat, dog, cat, hen, duck, crow and bird calls near the listener (src/audio/AnimalSounds.ts, from the Bogura game 2026-12-08). */
+  private animalCalls = new AnimalCallDriver();
+  private callRight = new THREE.Vector3();
   private oxygenHud!: OxygenHUD;
   private waterFocus = new THREE.Vector3();
   /** Gold: 10,000 at the start; fines for red lights and traffic accidents, a gift for killing a criminal. */
@@ -263,6 +273,14 @@ export class Engine {
   readonly birds: BirdManager;
   /** Wildlife: deer herds, tigers / lions hunting them, fish schools. L = go to the safari park. */
   readonly animals: AnimalManager;
+  /** FISHING (K at the water's edge). */
+  readonly fishing: Fishing;
+  /** Soldiers, tanks and the army helicopter at the cantonment. */
+  readonly garrison: ArmyGarrison;
+  /** People near the player talk (browser speech, own voice per person). */
+  private streetVoices!: StreetVoices;
+  /** Ambulance for the dead, fire engine for burning vehicles (src/emergency). */
+  private emergency!: EmergencyServices;
   /** The start point (the mall doorway, world x / z) and the unit vector pointing out of the mall. */
   readonly startPoint: { x: number; z: number; ux: number; uz: number };
   /** City Mall next to the spawn point: walk in and shop (products open the live shop in a new tab). */
@@ -333,6 +351,7 @@ export class Engine {
   /** STAGE 15 / Step 6: signals you see, the station board on the HUD, Bangla station announcements. */
   private signalLayer: SignalLayer;
   private stationSigns: StationSignLayer;
+  private stationArch: THREE.Group | null = null;
   private centralPark: CentralParkLayer;
   private trainBoard: StationBoard;
   private trainAnnouncer: TrainAnnouncer;
@@ -349,6 +368,20 @@ export class Engine {
   private planeRider!: PlaneRider;
   /** The fighter jet the player can fly (stands on the military apron of the sea airport). */
   private playerJet!: PlayerJet;
+  /** The passenger jet the player can fly (Roktim 2026-12-07: "biman chalano jabe"). */
+  private playerPlane!: PlayerJet;
+  /** Explosion / fire / smoke / debris for crashing aircraft (jets, the passenger jet, helicopters). */
+  private crashFxObj: CrashFx | null = null;
+  private crashFx(): CrashFx | null {
+    if (!this.explosions) return null;
+    return (this.crashFxObj ??= {
+      explode: (at, r, p) => this.explosions.explode(at, r, p, true),
+      fire: (at) => this.explosions.fire(at),
+      smoke: (at, k) => this.explosions.smoke(at, k),
+      debris: (o, v, sp) => this.explosions.spawnPiece(o, v, sp, 25),
+    });
+  }
+  private get anyJetRiding(): boolean { return this.playerJet.riding || this.playerPlane.riding; }
   private ridePrompt!: RidePrompt;
   private vehicleIds = new WeakMap<object, number>();
   private nextVehicleId = 1;
@@ -466,6 +499,8 @@ export class Engine {
     this.trainContacts = new TrainContacts(this.trains, (h) => bus.emit('train:overlap', h));
     this.signalLayer = new SignalLayer(this.world.root, this.trains.fleet);
     this.stationSigns = new StationSignLayer(this.world.root, this.rail, (x, z) => this.world.terrain.heightAt(x, z)); // English + Bangla lettering on the station boards
+    this.stationArch = buildStationArchitecture(this.rail, (x, z) => this.world.terrain.heightAt(x, z)); // STEP 4 EV: Bogura station roofs + booking halls
+    this.world.root.add(this.stationArch);
     this.hkGarden = new HkGardenLayer(this.world.root, (x, z) => this.world.terrain.heightAt(x, z)); // STEP HK-10c: empty unless Config.roads.hatikamrul.enabled
     this.centralPark = new CentralParkLayer(this.world.root, (x, z) => this.world.terrain.heightAt(x, z)); // 2026-11-22: park + fountain inside the Central station ring
     this.trainBoard = new StationBoard(this.trains.fleet, this.rail);
@@ -702,7 +737,7 @@ export class Engine {
       terrain: this.world.terrain,
       playerWorld: (out) => this.focusWorld(out),
       pressedE: () => this.input.wasPressed('KeyE'),
-      onFoot: () => this.player.active && !this.player.inVehicle && !this.cameraController.isFreeFly && !this.helis.pilot && !this.boats.skipper && !this.trainRider.riding && !this.planeRider.riding && !this.playerJet.riding && this.input.gameplayActive,
+      onFoot: () => this.player.active && !this.player.inVehicle && !this.cameraController.isFreeFly && !this.helis.pilot && !this.boats.skipper && !this.trainRider.riding && !this.planeRider.riding && !this.anyJetRiding && this.input.gameplayActive,
       prompt: (text) => this.doorPrompt.set(text),
       toast: (text, ms) => this.toast.show(text, ms ?? 3000),
     });
@@ -734,12 +769,13 @@ export class Engine {
       planes: this.airplanes,
       player: this.player,
       pressedF: () => this.input.wasPressed('KeyF'),
-      canBoard: () => this.player.active && !this.player.inVehicle && !this.cameraController.isFreeFly && !this.vehicles.driver && !this.helis.pilot && !this.boats.skipper && !this.trainRider.riding && !this.playerJet.riding,
+      canBoard: () => this.player.active && !this.player.inVehicle && !this.cameraController.isFreeFly && !this.vehicles.driver && !this.helis.pilot && !this.boats.skipper && !this.trainRider.riding && !this.anyJetRiding,
       prompt: (t) => this.ridePrompt.set(t),
       toast: (t) => this.toast.show(t, 3400),
       onRide: (on) => (on ? this.orbit.setTarget(this.player, 70, 25, 220) : this.orbit.setTarget(this.player, Config.orbit.distance, Config.orbit.minDistance, Config.orbit.maxDistance)),
     });
     this.playerJet = new PlayerJet({
+      kind: Config.bogura.enabled ? 'fighter-old' : 'fighter',
       root: this.world.root,
       container,
       terrain: this.world.terrain,
@@ -747,10 +783,26 @@ export class Engine {
       input: this.input,
       player: this.player,
       orbit: this.orbit,
-      canBoard: () => this.player.active && !this.player.inVehicle && !this.cameraController.isFreeFly && !this.vehicles.driver && !this.helis.pilot && !this.boats.skipper && !this.trainRider.riding && !this.planeRider.riding,
+      canBoard: () => this.player.active && !this.player.inVehicle && !this.cameraController.isFreeFly && !this.vehicles.driver && !this.helis.pilot && !this.boats.skipper && !this.trainRider.riding && !this.planeRider.riding && !this.playerPlane?.riding,
       prompt: (text) => this.ridePrompt.set(text),
       toast: (text, ms) => this.toast.show(text, ms ?? 3000),
+      crashFx: () => this.crashFx(),
       onRide: (on) => (on ? this.orbit.setTarget(this.player, 38, 14, 170) : this.orbit.setTarget(this.player, Config.orbit.distance, Config.orbit.minDistance, Config.orbit.maxDistance)),
+    });
+    this.playerPlane = new PlayerJet({
+      kind: 'airliner',
+      root: this.world.root,
+      container,
+      terrain: this.world.terrain,
+      planes: this.airplanes,
+      input: this.input,
+      player: this.player,
+      orbit: this.orbit,
+      canBoard: () => this.player.active && !this.player.inVehicle && !this.cameraController.isFreeFly && !this.vehicles.driver && !this.helis.pilot && !this.boats.skipper && !this.trainRider.riding && !this.planeRider.riding && !this.playerJet.riding,
+      prompt: (text) => this.ridePrompt.set(text),
+      toast: (text, ms) => this.toast.show(text, ms ?? 3000),
+      crashFx: () => this.crashFx(),
+      onRide: (on) => (on ? this.orbit.setTarget(this.player, 75, 30, 260) : this.orbit.setTarget(this.player, Config.orbit.distance, Config.orbit.minDistance, Config.orbit.maxDistance)),
     });
     this.hud.setLocked(this.input.gameplayActive);
 
@@ -834,6 +886,15 @@ export class Engine {
         return drv ? drv.getWorldPosition(out) : this.player.getWorldPosition(out);
       },
       controlledBody: () => this.helis?.pilot?.body ?? this.boats?.skipper?.body ?? this.vehicles.driver?.body ?? this.player.body,
+      notify: (text) => this.toast?.show(text, 2600),
+      // HUNTING (Roktim 2026-12-07): bullets hit animals, flying birds and fish
+      hunt: (ox, oy, oz, dx, dy, dz, maxT) => {
+        const an = this.animals?.rayHit(ox, oy, oz, dx, dy, dz, maxT) ?? null;
+        const bd = this.birds?.rayHit(ox, oy, oz, dx, dy, dz, an ? an.t : maxT) ?? null;
+        if (bd) return { t: bd.t, name: bd.name, kill: () => { this.birds.shoot(bd.id); return true; } };
+        if (an) return { t: an.t, name: an.name, kill: (dmg) => this.animals.shoot(an.id, dmg, ox, oz) };
+        return null;
+      },
     });
     this.police = new PolicePursuitManager({
       graph, vehicles: this.vehicles, people: this.people, wanted: this.combat.wanted,
@@ -862,6 +923,8 @@ export class Engine {
       vehicles: this.vehicles,
       helicopterHud: new HelicopterHUD(container),
       project: this.project,
+      crashFx: () => this.crashFx(),
+      toast: (text, ms) => this.toast.show(text, ms ?? 3000),
     });
 
     bootMark('helicopter');
@@ -887,7 +950,7 @@ export class Engine {
       this.renderer.domElement,
       () =>
         !this.player.active || this.player.inVehicle || this.cameraController.isFreeFly || !!this.vehicles.driver || !!this.helis.pilot || !!this.boats.skipper ||
-        this.trainRider.riding || this.planeRider.riding || this.playerJet.riding || this.mall.inside || this.library.inside || this.agro.inside ||
+        this.trainRider.riding || this.planeRider.riding || this.anyJetRiding || this.mall.inside || this.library.inside || this.agro.inside ||
         this.settingsMenu.isOpen || this.exportPanel.isOpen || this.missions.isOpen || this.vehicleMenu.isOpen,
       () => {
         const p = this.player.getWorldPosition(new THREE.Vector3());
@@ -942,7 +1005,25 @@ export class Engine {
 
     this.birds = new BirdManager(this.world.root, this.world.terrain, this.world.seed.value);
     this.animals = new AnimalManager(this.world.root, this.world.terrain, this.world.seed.value);
+    this.garrison = new ArmyGarrison({ terrain: this.world.terrain, people: this.people, vehicles: this.vehicles, helis: this.helis, playerWorld: (out) => this.controlledWorld(out) });
+    this.fishing = new Fishing({
+      root: this.world.root, terrain: this.world.terrain, playerModelRoot: this.player.model.root, origin: () => this.world.origin.origin,
+      lure: (x, z) => this.animals.lureAt(x, z), catchFish: (x, z) => this.animals.catchFish(x, z), notify: (t) => this.toast?.show(t, 3200),
+    });
     this.voice = new VoiceManager(new Subtitles(container));
+    this.streetVoices = new StreetVoices({
+      people: () => this.people.onFoot,
+      player: () => this.world.playerWorld,
+      busy: () => this.voice.busy,
+      muted: () => this.voice.isMuted,
+      show: (t) => this.toast?.show(t, 2800),
+    });
+    this.emergency = new EmergencyServices({
+      vehicles: this.vehicles, people: this.people, terrain: this.world.terrain, root: this.world.root,
+      playerWorld: (out) => this.controlledWorld(out), toast: (t, ms) => this.toast?.show(t, ms ?? 2600),
+      hospital: { x: -709.7, z: 143.5 }, // EVCity: the city hospital in its plot beside SH-25 (PlacementsPlots.ts)
+      origin: () => this.world.origin.origin,
+    });
     bootMark('boats');
     // --- SWTP + STP engineering plants (walls / tanks are solid; Y = narrated camera tour) ---
     const infraSites = this.world.terrain.infra;
@@ -971,7 +1052,7 @@ export class Engine {
       }
     };
     this.trainAnnouncer = new TrainAnnouncer(this.trains.fleet, this.rail, (key, text) => this.voice.speakAnnouncement(key, text));
-    this.helicopterBombs = new HelicopterBombs({ scene: this.scene, input: this.input, origin: this.world.origin, terrain: this.world.terrain, people: this.people, vehicles: this.vehicles, effects: this.combat.effects, explosions: this.explosions, getPilot: () => this.helis.pilot });
+    this.helicopterBombs = new HelicopterBombs({ scene: this.scene, input: this.input, origin: this.world.origin, terrain: this.world.terrain, people: this.people, vehicles: this.vehicles, effects: this.combat.effects, explosions: this.explosions, getPilot: () => this.helis.pilot, camera: this.camera });
     this.police.setHelicopters(this.helis);
     this.tankCannon = new TankCannon({
       scene: this.scene, camera: this.camera, input: this.input, orbit: this.orbit, physics, origin: this.world.origin,
@@ -1164,7 +1245,7 @@ export class Engine {
       const drv = this.vehicles.driver;
       const mode = this.cameraController.isFreeFly ? 'fly'
         : drv ? 'car'
-        : this.helis.pilot || this.playerJet.riding ? 'air'
+        : this.helis.pilot || this.anyJetRiding ? 'air'
         : this.boats.skipper ? 'boat'
         : this.trainRider.riding || this.planeRider.riding ? 'ride'
         : 'foot';
@@ -1194,7 +1275,7 @@ export class Engine {
       if (err) this.toast.show(err, 4000);
     }
     this.input.enterAsF = !this.race.startPromptShown; // Enter = F (get in / out), except at the race start where Enter starts the race
-    if (!this.trainRider.handleKeys() && !this.playerJet.handleKeys() && !this.planeRider.handleKeys() && !this.boats.handleKeys() && !this.helis.handleKeys()) this.vehicles.handleKeys();
+    if (!this.trainRider.handleKeys() && !this.playerJet.handleKeys() && !this.playerPlane.handleKeys() && !this.planeRider.handleKeys() && !this.boats.handleKeys() && !this.helis.handleKeys()) this.vehicles.handleKeys();
     // P (while driving): camera at the driver's real eye position, P again: back to the chase camera. P (on foot): the player's own eyes (first person), P again: back to the orbit camera
     if (this.input.wasPressed('KeyP')) {
       if (this.fpActive) this.setFirstPerson(false);
@@ -1211,7 +1292,7 @@ export class Engine {
       this.setFirstPerson(false);
       if (swam) this.toast.show(bn.camera.firstPersonSwim, 2600);
     }
-    if (this.input.wasPressed('KeyV') && !this.vehicles.driver && !this.helis.pilot && !this.boats.skipper && !this.trainRider.riding && !this.planeRider.riding && !this.playerJet.riding) this.toggleFreeFly();
+    if (this.input.wasPressed('KeyV') && !this.vehicles.driver && !this.helis.pilot && !this.boats.skipper && !this.trainRider.riding && !this.planeRider.riding && !this.anyJetRiding) this.toggleFreeFly();
     if (this.cameraController.isFreeFly && this.input.wasPressed('KeyT')) {
       this.world.origin.toWorld(this.camera.position, this.tmpVec);
       this.player.teleportTo(this.tmpVec);
@@ -1219,19 +1300,21 @@ export class Engine {
     }
 
     // ; (semicolon): go to the army camp (on foot only): you stand just inside the main gate
-    if (this.input.wasPressed('Semicolon') && !this.vehicles.driver && !this.helis.pilot && !this.boats.skipper && !this.trainRider.riding && !this.planeRider.riding && !this.playerJet.riding && !this.cameraController.isFreeFly) {
+    if (this.input.wasPressed('Semicolon') && !this.vehicles.driver && !this.helis.pilot && !this.boats.skipper && !this.trainRider.riding && !this.planeRider.riding && !this.anyJetRiding && !this.cameraController.isFreeFly) {
       const g = this.army.spawns.gate;
       this.player.teleportTo(this.tmpVec.set(g.x, this.world.terrain.army.floorY + 3, g.z));
     }
 
     // J: go to the airport (on foot only): stand next to the helipad, the terminal and the runway are right there
-    if (this.input.wasPressed('KeyJ') && !this.vehicles.driver && !this.helis.pilot && !this.boats.skipper && !this.trainRider.riding && !this.planeRider.riding && !this.playerJet.riding && !this.cameraController.isFreeFly) {
-      const h = this.airport.spawns.helipad;
-      this.player.teleportTo(this.tmpVec.set(h.x + 12, this.world.terrain.airport.floorY + 3, h.z));
+    if (this.input.wasPressed('KeyJ') && !this.vehicles.driver && !this.helis.pilot && !this.boats.skipper && !this.trainRider.riding && !this.planeRider.riding && !this.anyJetRiding && !this.cameraController.isFreeFly) {
+      // Our Bogura: in front of the terminal, the passenger jet you can fly is at gate 0, the fighter jet on the military apron to the east
+      const c = this.airplanes.airport('old').curb;
+      this.player.teleportTo(this.tmpVec.set(c.x, this.world.terrain.airport.floorY + 3, c.z));
+      this.toast.show('✈ বিমানবন্দর: সামনে যাত্রীবাহী বিমান (F), পূর্ব দিকে সামরিক এপ্রনে ফাইটার জেট', 4500);
     }
 
     // ' (apostrophe): go to the SEA AIRPORT (on foot only): you stand in front of the terminal, the shuttle airliner and the fighters are right there
-    if (this.input.wasPressed('Quote') && !this.vehicles.driver && !this.helis.pilot && !this.boats.skipper && !this.trainRider.riding && !this.planeRider.riding && !this.playerJet.riding && !this.cameraController.isFreeFly) {
+    if (this.input.wasPressed('Quote') && !this.vehicles.driver && !this.helis.pilot && !this.boats.skipper && !this.trainRider.riding && !this.planeRider.riding && !this.anyJetRiding && !this.cameraController.isFreeFly) {
       const c = this.airplanes.airport('sea').curb;
       this.player.teleportTo(this.tmpVec.set(c.x, this.world.terrain.airportSea.floorY + 3, c.z));
     }
@@ -1243,7 +1326,7 @@ export class Engine {
     }
 
     // L: go to the safari park (on foot only): deer herds, tigers and lions hunt there; fish live in every river, lake and the sea
-    if (this.input.wasPressed('KeyL') && !this.vehicles.driver && !this.helis.pilot && !this.boats.skipper && !this.trainRider.riding && !this.planeRider.riding && !this.playerJet.riding && !this.cameraController.isFreeFly) {
+    if (this.input.wasPressed('KeyL') && !this.vehicles.driver && !this.helis.pilot && !this.boats.skipper && !this.trainRider.riding && !this.planeRider.riding && !this.anyJetRiding && !this.cameraController.isFreeFly) {
       const sp = this.animals.safariPark;
       this.player.teleportTo(this.tmpVec.set(sp.x, this.world.terrain.heightAt(sp.x, sp.z) + 3, sp.z));
     }
@@ -1253,6 +1336,7 @@ export class Engine {
     setTrainViewer(this.camera.position.x + this.world.origin.origin.x, this.camera.position.z + this.world.origin.origin.z); // saloons are only drawn near the camera
     this.airplanes.update(dt);
     this.planeRider.update(); // a passenger moves with the seat of the plane (after the planes moved, before the camera)
+    this.playerPlane.update(dt);
     this.playerJet.update(dt); // the jet the player flies (after the planes, before the camera)
     this.vehicles.update(alpha, this.world.playerWorld, dt);
     this.explosions.update(dt);
@@ -1286,6 +1370,9 @@ export class Engine {
     this.airportSea.update();
     this.army.update();
     this.agro.update(dt);
+    this.garrison.update(dt);
+    this.streetVoices.update(dt);
+    this.emergency.update(dt);
     this.farm.update(dt);
     this.infra.update(dt);
     this.combat.update(dt, canShoot && !this.vehicles.playerTank && !this.mall.inside && !this.agro.inside); // in the tank the left mouse button fires the cannon instead
@@ -1313,6 +1400,16 @@ export class Engine {
     this.world.update(dt, this.time.elapsed, this.camera, this.cameraController.isFreeFly);
     this.birds.update(dt, this.time.elapsed, this.world.playerWorld);
     this.animals.update(dt, this.time.elapsed, this.world.playerWorld);
+    {
+      const o = this.world.origin.origin, c = this.camera.position;
+      const lx = c.x + o.x, ly = c.y + (o.y ?? 0), lz = c.z + o.z;
+      this.callRight.setFromMatrixColumn(this.camera.matrixWorld, 0);
+      this.animalCalls.update(dt, lx, ly, lz, this.callRight.x, this.callRight.z, this.environment.hours, this.animals.animals,
+        (fn) => this.birds.forEachNear(lx, ly, lz, 160, fn));
+    }
+    if (this.input.wasPressed('KeyK')) this.fishing.press(!this.player.inVehicle && !this.player.swimming && !this.vehicles.driver && !this.helis.pilot && !this.boats.skipper);
+    if (this.fishing.active && (this.player.horizSpeed > 1.5 || this.player.inVehicle || this.player.swimming)) this.fishing.stop();
+    this.fishing.update(dt, this.time.elapsed);
     if (this.input.wasPressed('KeyU')) {
       // U = full-screen map (wheel zoom, wheel-click move); Shift+U = the old minimap zoom cycle (N = the vehicle menu)
       if (this.input.isDown('ShiftLeft') || this.input.isDown('ShiftRight')) this.setMapZoom((this.minimap.zoomLevel + 1) % 4);
@@ -1366,7 +1463,7 @@ export class Engine {
       }
       this.nature.update(dt, this.environment.hours, {
         indoor: this.mall.inside || this.library.inside || this.agro.inside,
-        inVehicle: this.player.inVehicle || !!this.vehicles.driver || !!this.helis.pilot || !!this.boats.skipper || this.trainRider.riding || this.planeRider.riding || this.playerJet.riding,
+        inVehicle: this.player.inVehicle || !!this.vehicles.driver || !!this.helis.pilot || !!this.boats.skipper || this.trainRider.riding || this.planeRider.riding || this.anyJetRiding,
         rain: this.weather.intensity,
         nearWater: this.natureWet,
       });
@@ -1878,6 +1975,7 @@ export class Engine {
     if (this.voice.isMuted !== muted) this.voice.toggleMute();
     this.helis.setMuted(muted);
     this.playerJet.setMuted(muted);
+    this.playerPlane.setMuted(muted);
     this.boats.setMuted(muted);
     this.vehicles.setMuted(muted);
     this.combat.setMuted(muted);
@@ -1937,7 +2035,7 @@ export class Engine {
     const p = this.player;
     return (
       p.active && p.ready && !p.inVehicle && !p.swimming && !this.cameraController.isFreeFly && !this.vehicles.driver && !this.helis.pilot && !this.boats.skipper &&
-      !this.trainRider.riding && !this.planeRider.riding && !this.playerJet.riding
+      !this.trainRider.riding && !this.planeRider.riding && !this.anyJetRiding
     );
   }
 
@@ -2031,6 +2129,7 @@ export class Engine {
     this.airplanes.dispose();
     this.planeRider.dispose();
     this.playerJet.dispose();
+    this.playerPlane.dispose();
     this.army.dispose();
     this.agro.dispose();
     this.farm.dispose();
@@ -2084,6 +2183,7 @@ export class Engine {
     this.trainPhysics.dispose();
     this.signalLayer.dispose();
     this.stationSigns.dispose();
+    if (this.stationArch) { this.world.root.remove(this.stationArch); this.stationArch.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); }); }
     this.roadSigns.dispose();
     this.centralPark.dispose();
     this.hkGarden.dispose();

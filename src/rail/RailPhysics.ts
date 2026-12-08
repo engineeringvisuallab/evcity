@@ -4,7 +4,7 @@ import { PhysicsConfig } from '../physics/PhysicsConfig';
 import type { FloatingOrigin } from '../world/FloatingOrigin';
 import { RAIL_DESIGN as D } from './RailPlan';
 import type { RailEdge, RailNetwork } from './RailNetwork';
-import { stationAccesses } from './StationAccess';
+import { stationAccesses, stationFobs } from './StationAccess';
 import { linedSegments, portalBoxes, shellBoxes, trackEdgesOf, type ShellBox } from './RailTunnel';
 
 type Quat = { x: number; y: number; z: number; w: number };
@@ -147,6 +147,14 @@ export class RailPhysics {
     // station stairs and their side walls (solid boxes of StationAccess; the shelter and signs are only pictures). Needs the terrain height to match the mesh.
     if (groundAt) {
       for (const a of stationAccesses(rail, groundAt)) {
+        this.items.push({ id: id++, x: a.cx, z: a.cz, radius: a.radius, fill: (b) => {
+          for (const k of a.boxes) if (k.solid) b.box(k.x - a.cx, k.y, k.z - a.cz, k.hw, k.hh, k.hl, aim(k.ax, 0, k.az), 0.9);
+        } });
+      }
+    }
+    // STEP 4 EV: foot overbridges (stairs on both platforms + the deck over the tracks)
+    if (groundAt) {
+      for (const a of stationFobs(rail, groundAt)) {
         this.items.push({ id: id++, x: a.cx, z: a.cz, radius: a.radius, fill: (b) => {
           for (const k of a.boxes) if (k.solid) b.box(k.x - a.cx, k.y, k.z - a.cz, k.hw, k.hh, k.hl, aim(k.ax, 0, k.az), 0.9);
         } });

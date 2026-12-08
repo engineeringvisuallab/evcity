@@ -69,6 +69,118 @@ export interface StationAccess {
   boxes: AccessBox[];
 }
 
+/**
+ * STEP 4 (EV upgrade): FOOT OVERBRIDGE (FOB) of every passenger platform pair, like a real Bangladesh Railway station: a stair on each platform
+ * (at the back half of the platform, in the canopy bay FOB.bayQ .. bayQ + 15, where no bench stands) climbs ALONG the platform to a deck that crosses
+ * both tracks high over the 25 kV contact wire. Treads, landings, deck and side walls are SOLID (they join the access boxes, so the mesh and the
+ * colliders come from the same list); the columns are pictures only.
+ */
+export const FOB = {
+  /** Canopy bay (column at q = bayQ, next one at bayQ + 15) that holds the stair; its benches / bins / lamps are left out (RailMesh). */
+  bayQ: -40,
+  /** Deck walking surface above RailStation.level (contact wire 5.5 m + train + 1.6 m clearance). */
+  deckTop: 7.6,
+  width: 1.9,
+  run: 0.28,
+  risers: 40,
+  /** Middle landing after this many risers (a flight never has more than 20 risers). */
+  landingAfter: 20,
+  landingLen: 1.4,
+  /** Deck width along the platform. */
+  deckLen: 2.6,
+  /** Lateral position of the stair centre line, measured from the platform's inner edge (track side). */
+  latFromEdge: 3.0,
+  wallH: 1.15,
+} as const;
+
+/** The FOB stair's along-range on the platform [q0, q1] (m from the platform middle, + = away from the line end): for the furniture. */
+export const fobRange = (): [number, number] => [FOB.bayQ + 0.8, FOB.bayQ + 0.8 + FOB.run * (FOB.risers - 1) + FOB.landingLen + FOB.deckLen];
+
+function fobBoxes(groundAt: (x: number, z: number) => number, px: number, pz: number, tx: number, tz: number, level: number): AccessBox[] {
+  void groundAt;
+  const out: AccessBox[] = [];
+  const half = D.trackSpacing / 2;
+  const e0 = half + 1.7;
+  const T = level + ACCESS.platformTop;
+  const DT = level + FOB.deckTop;
+  const r = (DT - T) / FOB.risers;
+  const wx = -tz, wz = tx;
+  const Ls = e0 + FOB.latFromEdge;
+  const P = (q: number, lat: number): { x: number; z: number } => ({ x: px + tx * q + wx * lat, z: pz + tz * q + wz * lat });
+  const hw = FOB.width / 2, wt = ACCESS.wall;
+  let q = FOB.bayQ + 0.8;
+  let top = T;
+  for (const sg of [-1, 1]) {
+    q = FOB.bayQ + 0.8;
+    top = T;
+    for (let k = 1; k < FOB.risers; k++) {
+      top = T + k * r;
+      const c = P(q + FOB.run / 2, sg * Ls);
+      const bottom = top - 0.45;
+      out.push({ kind: 'tread', x: c.x, y: (top + bottom) / 2, z: c.z, ax: tx, az: tz, hl: FOB.run / 2 + 0.01, hh: (top - bottom) / 2, hw, solid: true });
+      for (const s of [-1, 1]) { const w = P(q + FOB.run / 2, sg * Ls + s * (hw + wt / 2)); out.push({ kind: 'wall', x: w.x, y: (top + FOB.wallH + bottom) / 2, z: w.z, ax: tx, az: tz, hl: FOB.run / 2 + 0.01, hh: (FOB.wallH + 0.45) / 2, hw: wt / 2, solid: true }); }
+      q += FOB.run;
+      if (k === FOB.landingAfter) { // middle landing on two posts
+        const c2 = P(q + FOB.landingLen / 2, sg * Ls);
+        out.push({ kind: 'tread', x: c2.x, y: top - 0.225, z: c2.z, ax: tx, az: tz, hl: FOB.landingLen / 2, hh: 0.225, hw, solid: true });
+        for (const s of [-1, 1]) { const w = P(q + FOB.landingLen / 2, sg * Ls + s * (hw + wt / 2)); out.push({ kind: 'wall', x: w.x, y: top + FOB.wallH / 2 - 0.2, z: w.z, ax: tx, az: tz, hl: FOB.landingLen / 2, hh: FOB.wallH / 2 + 0.25, hw: wt / 2, solid: true }); }
+        for (const s of [-1, 1]) { const pp = P(q + FOB.landingLen / 2, sg * Ls + s * (hw - 0.2)); out.push({ kind: 'post', x: pp.x, y: (T + top - 0.45) / 2, z: pp.z, ax: tx, az: tz, hl: 0.15, hh: (top - 0.45 - T) / 2, hw: 0.15, solid: false }); }
+        q += FOB.landingLen;
+      }
+    }
+    // the last riser lands on the deck; columns under the upper flight's foot
+    for (const s of [-1, 1]) { const pp = P(q - 4, sg * Ls + s * (hw - 0.2)); const yy = T + (FOB.risers - 14) * r - 0.45; out.push({ kind: 'post', x: pp.x, y: (T + yy) / 2, z: pp.z, ax: tx, az: tz, hl: 0.15, hh: (yy - T) / 2, hw: 0.15, solid: false }); }
+  }
+  // the deck across both tracks (and over both stair heads): solid slab, glass-panel walls on both long sides, end walls at the platform backs
+  const qd = q + FOB.deckLen / 2;
+  const span = Ls + hw + wt;
+  const c = P(qd, 0);
+  out.push({ kind: 'tread', x: c.x, y: DT - 0.3, z: c.z, ax: wx, az: wz, hl: span, hh: 0.3, hw: FOB.deckLen / 2, solid: true });
+  for (const s of [-1, 1]) {
+    const w = P(qd + s * (FOB.deckLen / 2 + wt / 2), 0);
+    out.push({ kind: 'wall', x: w.x, y: DT + FOB.wallH / 2, z: w.z, ax: wx, az: wz, hl: span, hh: FOB.wallH / 2, hw: wt / 2, solid: true });
+    const e = P(qd, s * (span + wt / 2));
+    out.push({ kind: 'wall', x: e.x, y: DT + FOB.wallH / 2, z: e.z, ax: wx, az: wz, hl: wt / 2, hh: FOB.wallH / 2, hw: FOB.deckLen / 2 + wt, solid: true });
+    // deck columns on the platforms (outside the track gauge, at the back of the platform)
+    for (const d of [-1, 1]) {
+      const pp = P(qd + d * (FOB.deckLen / 2 - 0.25), s * (e0 + 4.2));
+      out.push({ kind: 'post', x: pp.x, y: (T + DT - 0.6) / 2, z: pp.z, ax: tx, az: tz, hl: 0.2, hh: (DT - 0.6 - T) / 2, hw: 0.2, solid: false });
+    }
+  }
+  // the roof over the deck (flat, picture only)
+  out.push({ kind: 'roof', x: c.x, y: DT + 2.9, z: c.z, ax: wx, az: wz, hl: span + 0.4, hh: 0.1, hw: FOB.deckLen / 2 + 0.5, solid: false });
+  for (const s of [-1, 1]) for (const d of [-1, 1]) { const pp = P(qd + d * (FOB.deckLen / 2 + 0.06), s * span); out.push({ kind: 'post', x: pp.x, y: DT + 1.45, z: pp.z, ax: tx, az: tz, hl: 0.08, hh: 1.45, hw: 0.08, solid: false }); }
+  return out;
+}
+
+/** One foot overbridge: its boxes (solid ones feed the colliders), a centre and radius that hold all of it. */
+export interface StationFob { station: string; arrival: number; cx: number; cz: number; radius: number; boxes: AccessBox[] }
+
+const fobCache = new WeakMap<RailNetwork, StationFob[]>();
+
+/** Every foot overbridge of the railway: one per platform pair of a passenger / mixed station. */
+export function stationFobs(rail: RailNetwork, groundAt: (x: number, z: number) => number): StationFob[] {
+  const hit = fobCache.get(rail);
+  if (hit) return hit;
+  const out: StationFob[] = [];
+  for (const st of rail.stations) {
+    if (st.kind === 'freight') continue;
+    st.arrivals.forEach((ar, ai) => {
+      const e = rail.edges.find((q) => q.id === ar.edgeId);
+      if (!e) return;
+      const sgn = ar.end === 'a' ? 1 : -1;
+      const s0 = ar.end === 'a' ? 0 : e.length;
+      const p = rail.pointAt(e, s0 + sgn * (12 + D.platform / 2));
+      const boxes = fobBoxes(groundAt, p.x, p.z, p.dx, p.dz, st.level);
+      let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+      for (const k of boxes) { minX = Math.min(minX, k.x); maxX = Math.max(maxX, k.x); minZ = Math.min(minZ, k.z); maxZ = Math.max(maxZ, k.z); }
+      out.push({ station: st.id, arrival: ai, cx: (minX + maxX) / 2, cz: (minZ + maxZ) / 2, radius: Math.hypot(maxX - minX, maxZ - minZ) / 2 + 12, boxes });
+    });
+  }
+  fobCache.set(rail, out);
+  return out;
+}
+
 const cache = new WeakMap<RailNetwork, StationAccess[]>();
 
 /** Every station access of the railway (computed once per network; `groundAt` must be the final terrain height). */
