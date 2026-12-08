@@ -589,10 +589,10 @@ export function nodeViaduct(roads: RoadNetwork, b: BridgeSpec): MeshData {
 }
 
 /** Geometry of structure number `k` (0-based, station order) of the ring. */
-export function buildStructure(roads: RoadNetwork, b: BridgeSpec, k: number): MeshData {
+export function buildStructure(roads: RoadNetwork, b: BridgeSpec, k: number, piers = true): MeshData {
   if (isNodeViaduct(roads, b)) return nodeViaduct(roads, b); // STEP HK-8d-2: before the design list (the node structure is last in ringStructures, so no design number moves)
   if (isStraitStructure(roads, b)) return straitGirder(roads, b); // 17.1g-b: chosen by the road name (M6-1), so the order of the list does not matter
-  if (isOtherRoadStructure(roads, b)) return roadViaduct(roads, b); // STEP BRIDGE-ALL: R6 / R4 / R2 / C / L roads (chosen by the road name, k is not used)
+  if (isOtherRoadStructure(roads, b)) return roadViaduct(roads, b, piers); // STEP BRIDGE-ALL: R6 / R4 / R2 / C / L roads (chosen by the road name, k is not used)
   const design = RING_DESIGNS[k] ?? 'plain';
   if (design === 'cable-stayed') return cableStayed(roads, b);
   if (design === 'network-arch') return networkArch(roads, b);
@@ -674,10 +674,11 @@ function roadUnder(roads: RoadNetwork, selfId: number, x: number, z: number): bo
 }
 
 /** Plain box-girder bridge on piers that follow the deck width (R6 / R4 / R2 / C / L roads). */
-export function roadViaduct(roads: RoadNetwork, b: BridgeSpec): MeshData {
+export function roadViaduct(roads: RoadNetwork, b: BridgeSpec, piers = true): MeshData {
   const r = roads.roads[b.roadId];
   const m = new Mesher();
   deck(m, roads, r, b);
+  if (!piers) return m.d; // STEP 3 EV: a Bogura skin (truss / arch / stays) carries the span, its own piers stand at the sub-span joints
   const W = b.deckHalfWidth;
   const narrow = W <= RB.narrowW;
   const ap = Math.ceil(STRUCT.approach / r.step);
@@ -715,4 +716,11 @@ export function roadViaduct(roads: RoadNetwork, b: BridgeSpec): MeshData {
     void placed;
   }
   return m.d;
+}
+
+/** STEP 3 EV: does structure k already carry its own signature design (ring designs 0-5, the strait M6-1, the node viaduct)? */
+export function hasSignatureDesign(roads: RoadNetwork, b: BridgeSpec, k: number): boolean {
+  if (isNodeViaduct(roads, b) || isStraitStructure(roads, b)) return true;
+  if (isOtherRoadStructure(roads, b)) return false;
+  return (RING_DESIGNS[k] ?? 'plain') !== 'plain';
 }
