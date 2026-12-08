@@ -754,11 +754,16 @@ export class Engine {
       canBoard: () => this.player.active && !this.player.inVehicle && !this.cameraController.isFreeFly && !this.vehicles.driver && !this.helis.pilot && !this.boats.skipper,
       prompt: (t) => this.ridePrompt.set(t),
       toast: (t) => this.toast.show(t, 3400),
-      onRide: (on) => {
+      // TRAIN WALK / DRIVE (2026-12-08): walk inside with W A S D, Shift+F at a station = drive your own train
+      isDown: (c) => this.input.isDown(c),
+      wasPressed: (c) => this.input.wasPressed(c),
+      walkView: () => this.cameraController.isTrainView && this.trainCam.view === 'walk',
+      lookYaw: () => this.trainCam.yaw,
+      onRide: (on, driving) => {
         if (on) {
-          this.trainCam.reset();
+          this.trainCam.reset(driving ? 'cab' : 'walk');
           this.cameraController.enterTrainView();
-          this.toast.show('🚆 C চাপলে ক্যামেরা বদলাবে: সিট · দাঁড়িয়ে · ড্রাইভার কেবিন · বাইরে · সিনেমাটিক', 4200);
+          this.toast.show('🚆 C চাপলে ক্যামেরা বদলাবে: হাঁটা · সিট · ড্রাইভার কেবিন · বাইরে · সিনেমাটিক', 4200);
         } else {
           this.cameraController.exitTrainView();
           this.orbit.setTarget(this.player, Config.orbit.distance, Config.orbit.minDistance, Config.orbit.maxDistance);

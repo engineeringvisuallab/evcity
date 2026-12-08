@@ -9,7 +9,7 @@
  */
 import { mulberry32 } from '../world/Seed';
 import { Config } from '../core/Config';
-import { BERTHS, BREAKWATERS, LATTICE, OIL, PLATFORMS, PORT_DESIGN as D, QUAY_WALLS, ZQ_BULK, ZQ_CONT, ZQ_FISH, platform } from './PortPlan';
+import { BERTHS, BREAKWATERS, GATES, LATTICE, OIL, PLATFORMS, PORT_DESIGN as D, QUAY_WALLS, ZQ_BULK, ZQ_CONT, ZQ_FISH, platform } from './PortPlan';
 
 export type RGB = readonly [number, number, number];
 
@@ -125,6 +125,11 @@ export class PortLayout {
     this.breakwaters();
     this.ships();
     this.lights();
+    // STEP 9 EV (2026-12-08, seaport upgrade): yard tractors under the cranes, harbour tugs + pilot boat, the lighthouse on the south mole, gate OCR portal + weighbridges
+    this.yardTractors();
+    this.tugs();
+    this.lighthouse();
+    this.gateExtras();
     // index every drawn part by the chunk of its centre
     const S = Config.world.chunkSize, H = Config.world.size / 2;
     for (const p of this.pieces) {
@@ -296,6 +301,34 @@ export class PortLayout {
     pb.bar(x, T + 53, zL - 1.5, x, T + 41, zS + 55, 0.22, 0.22, C.steel, { det: true });
     pb.bar(x, T + 53, zL - 1.5, x, T + 41, zL - 24, 0.22, 0.22, C.steel, { det: true });
     pb.box(x - 1.2, x + 1.2, T + 53, T + 54.2, zL - 3, zL, C.red, { det: true }); // aircraft warning light box
+    // STEP 9 EV: the details of a real STS crane
+    // X bracing in the two portal frames (sea side and land side) and in the two side frames above the sill beams
+    for (const z of [zS, zL]) {
+      pb.bar(x - gx, T + 7, z, x + gx, T + H - 1.4, z, 0.3, 0.3, col, { det: true });
+      pb.bar(x + gx, T + 7, z, x - gx, T + H - 1.4, z, 0.3, 0.3, col, { det: true });
+    }
+    for (const sx of [-gx, gx]) {
+      pb.bar(x + sx, T + 6, zL + 1, x + sx, T + H, zS - 1, 0.3, 0.3, col, { det: true });
+      pb.bar(x + sx, T + 6, zS - 1, x + sx, T + H, zL + 1, 0.3, 0.3, col, { det: true });
+    }
+    // second forestay / backstay pair (the stays run in pairs to both boom girders), boom hinge and boom tip lights
+    pb.bar(x, T + 53, zL - 1.5, x, T + 41, zS + 30, 0.18, 0.18, C.steel, { det: true });
+    pb.bar(x - 1.5, T + 41.2, zS + 2.5, x + 1.5, T + 41.2, zS + 2.5, 0.5, 0.6, C.dark, { det: true }); // boom hinge pin
+    pb.box(x - 0.5, x + 0.5, T + 41.2, T + 42.2, zS + 54, zS + 55, C.red, { det: true });
+    // operator cab under the trolley, hoist ropes and the spreader (every crane works: a 40 ft box hangs on two of them)
+    pb.box(x - 1.6, x + 1.6, T + 33, T + 35.5, zS + 15, zS + 18.5, C.white, { det: true });
+    pb.box(x - 1.5, x + 1.5, T + 33.6, T + 35.0, zS + 18.4, zS + 18.6, C.glass, { det: true });
+    const hy = col === C.craneBlue ? T + 20 : T + 14;
+    for (const dx of [-1.1, 1.1]) for (const dz of [16, 20]) pb.bar(x + dx, T + 35.5, zS + dz, x + dx * 0.8, hy + 0.6, zS + 18 + (dz - 18) * 0.5, 0.05, 0.05, C.dark, { det: true });
+    pb.box(x - 6.1, x + 6.1, hy, hy + 0.6, zS + 16.7, zS + 19.3, C.yellow, { det: true }); // spreader
+    if ((Math.round(x) / 10) % 2 === 1) pb.box(x - 6.05, x + 6.05, hy - 2.6, hy, zS + 16.8, zS + 19.2, BOX_COLORS[Math.round(x) % BOX_COLORS.length], { det: true });
+    // stair tower on the land-side leg (zig-zag flights + landings) and the cable festoon on the girder
+    for (let k = 0; k < 6; k++) {
+      const y0 = T + 1 + k * 5, sx = x + gx + 1.6;
+      pb.bar(sx, y0, zL - (k % 2 ? -2.5 : 2.5), sx, y0 + 5, zL + (k % 2 ? -2.5 : 2.5), 0.45, 0.08, C.steelLt, { det: true });
+      pb.box(sx - 0.6, sx + 0.6, y0 + 4.9, y0 + 5.05, zL - 3.2, zL + 3.2, C.steel, { det: true });
+    }
+    pb.box(x - 2.6, x - 1.8, T + 39.5, T + 40.6, zL - 20, zS + 10, C.dark, { det: true });
     this.piece(this.id('sts'), 'crane', pb);
   }
 
@@ -594,6 +627,122 @@ export class PortLayout {
       pb.box(x - 2.4, x + 2.4, y + 28, y + 29.2, z - 0.6, z + 0.6, C.steel);
       pb.box(x - 2.1, x + 2.1, y + 27.4, y + 28, z - 0.5, z + 0.5, [0.95, 0.95, 0.8], { det: true });
       this.piece(this.id('mast'), 'light', pb);
+    }
+  }
+  /* ---------------------------------------------------------------- STEP 9 EV: seaport upgrade */
+
+  /** Terminal tractors with their chassis (some loaded) in the truck lanes under the STS cranes and on the yard lanes. */
+  private yardTractors(): void {
+    const zS = ZQ_CONT - 4;
+    const spots: [number, number, number][] = [ // x, z (lane centre), direction (+1 east, -1 west)
+      [1772, zS - 9, 1], [1808, zS - 13, -1], [1862, zS - 9, 1], [1897, zS - 13, -1], [1955, zS - 9, 1], [2003, zS - 17, 1],
+      [2102, zS - 9, -1], [2140, zS - 13, 1], [1745, zS - 21, 1], [2050, zS - 21, -1],
+    ];
+    spots.forEach(([x, z, d], i) => {
+      const pb = new PB();
+      const cab = x + d * 8.6; // tractor ahead of the chassis
+      pb.box(cab - 1.6, cab + 1.6, T + 0.5, T + 1.5, z - 1.25, z + 1.25, C.dark, { solid: true });
+      pb.box(cab + d * 0.2 - 1.0, cab + d * 0.2 + 1.0, T + 1.5, T + 3.7, z - 1.2, z + 1.2, i % 3 === 0 ? C.yellow : C.craneBlue);
+      pb.box(cab + d * 0.2 - 0.9, cab + d * 0.2 + 0.9, T + 2.5, T + 3.4, z - 1.22, z + 1.22, C.glass, { det: true });
+      for (const wx of [cab - 1.1, cab + 1.1]) for (const s of [-1, 1]) pb.box(wx - 0.5, wx + 0.5, T, T + 1.0, z + s * 1.3 - 0.25, z + s * 1.3 + 0.25, C.fender, { det: true });
+      // chassis (12.2 m) behind the tractor, with 4 wheels at the rear, and a container on 6 of 10
+      const c0 = x - 6.3, c1 = x + 6.3;
+      pb.box(c0, c1, T + 1.0, T + 1.35, z - 1.2, z + 1.2, C.steel);
+      for (const wx of [x - d * 4.6, x - d * 3.4]) for (const s of [-1, 1]) pb.box(wx - 0.5, wx + 0.5, T, T + 1.0, z + s * 0.95 - 0.3, z + s * 0.95 + 0.3, C.fender, { det: true });
+      if (i % 5 !== 1 && i % 5 !== 3) pb.box(c0 + 0.05, c1 - 0.05, T + 1.35, T + 3.95, z - 1.21, z + 1.21, BOX_COLORS[(i * 7) % BOX_COLORS.length], { solid: true });
+      this.piece(this.id('tractor'), 'container', pb);
+    });
+  }
+
+  /** Two harbour tugs (ASD type, red hull, black fender belt) rafted at the west end of the bulk berth, and a pilot boat in the fishing harbour. */
+  private tugs(): void {
+    const tug = (x0: number, zc: number, dir: number, name: number): void => {
+      const pb = new PB();
+      const L = 30, B = 11, xs = (a: number): number => x0 + dir * a; // a = metres from the stern
+      const lo = (a: number, b: number): [number, number] => [Math.min(xs(a), xs(b)), Math.max(xs(a), xs(b))];
+      let [a, b] = lo(0, L - 6);
+      pb.box(a, b, -4.2, 1.2, zc - B / 2, zc + B / 2, C.hullBlack, { solid: true });
+      pb.box(a, b, 1.2, 2.6, zc - B / 2, zc + B / 2, C.craneRed, { solid: true });
+      [a, b] = lo(L - 6, L - 2.5); pb.box(a, b, -3.5, 2.8, zc - B * 0.36, zc + B * 0.36, C.craneRed, { solid: true }); // bow
+      [a, b] = lo(L - 2.5, L); pb.box(a, b, -1.5, 3.0, zc - B * 0.2, zc + B * 0.2, C.craneRed, { solid: true });
+      // black fender belt (tyres) all round at deck level, the big bow fender
+      [a, b] = lo(0, L - 6); for (const s of [-1, 1]) pb.box(a, b, 0.6, 1.6, zc + s * (B / 2) - 0.35, zc + s * (B / 2) + 0.35, C.fender, { det: true });
+      [a, b] = lo(L - 0.6, L + 0.9); pb.box(a, b, 0.2, 3.2, zc - 2.2, zc + 2.2, C.fender, { det: true });
+      pb.box(...lo(0, L - 6), 2.6, 2.75, zc - B / 2 + 0.4, zc + B / 2 - 0.4, C.deckGrey);
+      // superstructure: deckhouse, wheelhouse with all-round windows, mast with lights, twin funnels, towing winch + staple
+      [a, b] = lo(10, 20); pb.box(a, b, 2.75, 5.4, zc - 3.6, zc + 3.6, C.white, { solid: true });
+      [a, b] = lo(13, 19); pb.box(a, b, 5.4, 8.2, zc - 3.0, zc + 3.0, C.white, { solid: true });
+      pb.box(a - 0.05, b + 0.05, 6.4, 7.7, zc - 3.05, zc + 3.05, C.glass, { det: true });
+      pb.box(a, b, 8.2, 8.45, zc - 3.3, zc + 3.3, C.dark);
+      pb.bar(xs(16), 8.45, zc, xs(16), 14, zc, 0.12, 0.12, C.white, { det: true });
+      pb.bar(xs(15.5), 13, zc - 1.2, xs(15.5), 13, zc + 1.2, 0.08, 0.08, C.white, { det: true });
+      for (const s of [-1, 1]) pb.cyl(xs(9.2), zc + s * 2.2, 0.55, 2.75, 7.8, C.dark, 8, { det: true });
+      pb.cyl(xs(6), zc, 1.0, 2.75, 4.2, C.craneBlue, 10, { det: true }); // aft towing winch
+      pb.bar(xs(3), 2.75, zc - 3, xs(3), 5.6, zc, 0.2, 0.2, C.steel, { det: true }); pb.bar(xs(3), 5.6, zc, xs(3), 2.75, zc + 3, 0.2, 0.2, C.steel, { det: true }); // towing staple
+      // name board digits as a light band
+      pb.box(...lo(13.5, 18.5), 8.45, 9.0, zc - 0.05 - B * 0, zc + 0.05, name % 2 ? C.yellow : C.white, { det: true });
+      this.piece(this.id('tug'), 'boat', pb);
+    };
+    const zb = ZQ_BULK + 4 + 5.5; // alongside the bulk quay wall, west of the bulk carrier (its stern is at x 1410)
+    tug(1338, zb, 1, 1);
+    tug(1372, zb + 11.6, -1, 2);
+    // pilot boat (orange, PILOT) moored in the fishing harbour, west finger
+    const pb = new PB();
+    const x = 1112, z = 3000, L = 16;
+    pb.box(x - 2.4, x + 2.4, -1.4, 1.2, z - L / 2, z + L / 2 - 3, C.hullBlack, { solid: true });
+    pb.box(x - 1.6, x + 1.6, -0.8, 1.5, z + L / 2 - 3, z + L / 2, C.hullBlack, { solid: true });
+    pb.box(x - 2.45, x + 2.45, 1.2, 1.9, z - L / 2, z + L / 2 - 2, C.rtg);
+    pb.box(x - 1.7, x + 1.7, 1.9, 4.2, z - 1.5, z + 3.5, C.rtg, { solid: true });
+    pb.box(x - 1.75, x + 1.75, 3.0, 3.9, z - 1.55, z + 3.55, C.glass, { det: true });
+    pb.bar(x, 4.2, z + 1, x, 7.5, z + 1, 0.08, 0.08, C.white, { det: true });
+    this.piece(this.id('pilot'), 'boat', pb);
+  }
+
+  /** Harbour lighthouse on the south mole, 60 m in from its head: a tapered tower with red / white bands, gallery, lantern room and dome, keeper's hut. */
+  private lighthouse(): void {
+    const m = D.mound;
+    const mole = BREAKWATERS.find((b) => b.id === 'south-mole')!;
+    const x = mole.bx - 60, z = mole.bz, y0 = m.crest;
+    const pb = new PB();
+    pb.cyl(x, z, 4.2, y0, y0 + 1.2, C.concrete, 12, { solid: true }); // plinth
+    const H = 24, bands = 6;
+    for (let k = 0; k < bands; k++) {
+      const t0 = k / bands, t1 = (k + 1) / bands;
+      pb.cyl(x, z, 2.9 - 1.0 * (t0 + t1) / 2, y0 + 1.2 + H * t0, y0 + 1.2 + H * t1, k % 2 ? C.white : C.red, 14, { solid: k < 2 });
+    }
+    const yt = y0 + 1.2 + H;
+    pb.cyl(x, z, 2.7, yt, yt + 0.4, C.dark, 14); // gallery floor
+    for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2; pb.bar(x + Math.cos(a) * 2.6, yt + 0.4, z + Math.sin(a) * 2.6, x + Math.cos(a) * 2.6, yt + 1.4, z + Math.sin(a) * 2.6, 0.04, 0.04, C.dark, { det: true }); }
+    pb.cyl(x, z, 2.6, yt + 1.35, yt + 1.45, C.dark, 14, { det: true }); // railing
+    pb.cyl(x, z, 1.5, yt + 0.4, yt + 3.2, [0.95, 0.9, 0.6], 10); // lantern glass (lit)
+    pb.cyl(x, z, 1.8, yt + 3.2, yt + 3.6, C.dark, 10);
+    pb.cyl(x, z, 1.1, yt + 3.6, yt + 4.6, C.red, 10); // dome
+    pb.bar(x, yt + 4.6, z, x, yt + 6, z, 0.06, 0.06, C.dark, { det: true }); // vane
+    pb.box(x - 14, x - 6, y0, y0 + 3.4, z - 2.5, z + 2.5, C.cream, { solid: true }); // keeper's / equipment hut on the crest road
+    pb.gable(x - 14.4, x - 5.6, z - 2.9, z + 2.9, y0 + 3.4, y0 + 5, C.roofRed, true);
+    this.piece(this.id('lighthouse'), 'light', pb);
+    // green starboard-hand beacon on a steel pile at the east side of the entrance (IALA A: green to starboard entering)
+    const gb = new PB(), bx = 2272, bz = 3238;
+    gb.cyl(bx, bz, 0.8, -12, 4, C.steel, 8, { solid: true });
+    gb.box(bx - 1.6, bx + 1.6, 4, 4.4, bz - 1.6, bz + 1.6, C.dark);
+    gb.cyl(bx, bz, 0.9, 4.4, 9.5, C.green, 8, { solid: true });
+    gb.cyl(bx, bz, 0.55, 9.5, 10.6, [0.7, 1.0, 0.7], 8);
+    this.piece(this.id('beacon'), 'light', gb);
+  }
+
+  /** Gate lanes: an OCR / radiation portal over each gate road and a weighbridge plate behind the booth. */
+  private gateExtras(): void {
+    const ls = platform('landside');
+    const z0 = ls.z0 + 6;
+    for (const g of GATES) {
+      const pb = new PB();
+      const zp = z0 + 16;
+      for (const x of [g.x - 5, g.x + 5]) pb.box(x - 0.35, x + 0.35, T, T + 6.2, zp - 0.35, zp + 0.35, C.steelLt, { solid: true });
+      pb.box(g.x - 5.4, g.x + 5.4, T + 6.2, T + 7.1, zp - 0.6, zp + 0.6, C.steelLt);
+      for (const x of [g.x - 4.2, g.x + 4.2]) pb.box(x - 0.25, x + 0.25, T + 5.2, T + 6.2, zp - 0.8, zp + 0.2, C.dark, { det: true }); // cameras
+      pb.box(g.x - 1.8, g.x + 1.8, T - 0.02, T + 0.05, z0 + 18, z0 + 31, C.steel, { det: true }); // weighbridge plate
+      pb.box(g.x - 1.9, g.x + 1.9, T + 0.05, T + 0.08, z0 + 17.8, z0 + 18.0, C.yellow, { det: true });
+      this.piece(this.id('gateocr'), 'building', pb);
     }
   }
 }
