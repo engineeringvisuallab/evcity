@@ -117,6 +117,14 @@ export const ENGINEERING_GATES: Readonly<Record<string, { side: 'N' | 'S' | 'E' 
   'eng-campus': { side: 'S', at: -2020, width: 30 },
   // Waste complex: gate on the south edge, in line with the pad's gate (pad centre x 210, gate at local x 0)
   'eng-waste': { side: 'S', at: 210, width: 40 },
+  // Highway & Traffic Engineering Centre: south gate in line with the pad gate (pad centre x 2680, gate at local x 120)
+  'eng-transport': { side: 'S', at: 2800, width: 30 },
+  'eng-structures': { side: 'S', at: 1425, width: 30 },
+  'eng-steel': { side: 'W', at: -3492, width: 30 },
+  'eng-aerospace': { side: 'S', at: 1725, width: 30 },
+  'eng-biomed': { side: 'N', at: -1355, width: 30 },
+  'eng-fire-safety': { side: 'E', at: -1790, width: 30 },
+  'eng-rural': { side: 'E', at: -1145, width: 30 },
 };
 
 export const ENGINEERING_BY_ID: ReadonlyMap<string, EngineeringArea> = new Map(ENGINEERING_AREAS.map((a) => [a.id, a]));

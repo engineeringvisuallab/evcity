@@ -984,13 +984,20 @@ export class PeopleManager {
   workHook: ((p: Person, dt: number) => void) | null = null;
 
   /** The player (or anybody) hurts a person. Returns true if the person died. */
-  damage(p: Person, amount: number, head: boolean, byPlayer: boolean): boolean {
+  damage(p: Person, amount: number, head: boolean, byPlayer: boolean, dir?: { x: number; z: number }): boolean {
     if (p.dead) return false;
     const C = Config.combat;
-    p.health -= amount * (head ? C.headshotMultiplier : 1);
+    // REAL HITS (2026-12-08): a bullet in the head always kills
+    p.health -= head && dir ? p.health + 1 : amount * (head ? C.headshotMultiplier : 1);
     const w = this.combat?.wanted;
+    if (dir && p.health > 0) {
+      // the bullet's push: a short stagger step along the shot
+      const l = Math.hypot(dir.x, dir.z) || 1;
+      p.world.x += (dir.x / l) * 0.12;
+      p.world.z += (dir.z / l) * 0.12;
+    }
     if (p.health <= 0) {
-      this.kill(p);
+      this.kill(p, dir, head);
       if (byPlayer && p.role === 'thug') this.onCriminalKilled?.(p);
       if (byPlayer && w) w.add(p.role === 'police' ? C.wanted.killPolice : p.role === 'thug' ? 0 : C.wanted.killCivilian);
       this.alarm(p.world, p);
@@ -1005,13 +1012,20 @@ export class PeopleManager {
     return false;
   }
 
-  private kill(p: Person): void {
+  private kill(p: Person, dir?: { x: number; z: number }, head = false): void {
     p.task = 'dead';
     p.speed = 0;
     p.mode = 'idle';
     p.deadT = 0;
     p.health = 0;
     p.model.setAiming(false);
+    if (dir) {
+      // REAL DEATH: falls the way the bullet pushes the body; a blood pool spreads under it
+      p.model.setDeadFrom(dir.x, dir.z, head);
+      const o = this.d.origin.origin;
+      this.combat?.effects.bloodPool(p.world.x - o.x, p.world.y + 0.03, p.world.z - o.z);
+      return;
+    }
     const r = Math.random();
     p.model.setDead(true, r < 0.5 ? 0 : r < 0.8 ? 1 : 2); // falls on his back / face down / on his side
   }

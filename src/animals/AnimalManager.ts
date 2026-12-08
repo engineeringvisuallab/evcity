@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import type { TerrainGenerator } from '../terrain';
 import type { TerrainSample } from '../terrain/Lakes';
-import { BUILT_UP_KINDS, getWorldZoneAt } from '../city/WorldZones';
-import { seaIslandDefAt } from '../terrain/SeaIslands';
+import { BUILT_UP_KINDS, getWorldZoneAt as evcZoneAt, type WorldZone } from '../city/WorldZones';
+import { townBuiltAt } from '../bogura/town/TownBlock';
+import { seaIslandDefAt as evcIslandAt } from '../terrain/SeaIslands';
 import { BUILDING_PLACEMENTS, placementContains } from '../buildings/Placements';
 import { CityPlan } from '../city/CityPlan';
 import { Config } from '../core/Config';
+import { Land, LAND_HOUSES, landAt } from '../bogura/land/Land';
 import { FARM_INDEX, farmCovers } from '../farm/FarmFields';
 import type { Field } from '../farm/FarmPlan';
 import { TreePlacer } from '../vegetation/TreePlacement';
@@ -63,6 +65,8 @@ interface Animal {
   waterLevel: number;
   /** Dolphin: jump clock. */
   jump: number;
+  /** Bullet damage taken (hunting). */
+  hurt: number;
 }
 
 const NEAR_MIN = 70; // new animals appear in this ring around the player (m)
@@ -98,9 +102,28 @@ const POND_FISH: PondFish[] = [
   { w: 1, theme: [[0.6, 0.52, 0.4], [0.5, 0.45, 0.38]], pat: PAT.SPOTS, asp: [0.85, 0.7, 1.5] }, // catfish
 ];
 const POND_FISH_W = POND_FISH.reduce((a, f) => a + f.w, 0);
-const WORLD_LIMIT = 4700;
-const SAFARI = { x: 3000, z: 1900, r: 800 };
+/** OUR BOGURA: the whole district (80 km); EVCity: the old 4.7 km square. */
+const WORLD_LIMIT = Config.bogura.enabled ? 60000 : 4700;
+/**
+ * The EVCity world zones do not exist in OUR BOGURA (there every point read as 'sea', so the village animals never came):
+ * there the town's buildings are built-up land and everything else is open country.
+ */
+const BOG_FARM: { kind: WorldZone["kind"] } = { kind: "farmland" };
+const BOG_TOWN: { kind: WorldZone["kind"] } = { kind: "residential" };
+/** No EVCity sea islands in OUR BOGURA. */
+function seaIslandDefAt(x: number, z: number): ReturnType<typeof evcIslandAt> {
+  return Config.bogura.enabled ? null : evcIslandAt(x, z);
+}
+function getWorldZoneAt(x: number, z: number): { kind: WorldZone["kind"] } {
+  if (!Config.bogura.enabled) return evcZoneAt(x, z);
+  return townBuiltAt(x, z, 2) ? BOG_TOWN : BOG_FARM;
+}
+const SAFARI = { x: 3000 + Config.bogura.evcShift.x, z: 1900 + Config.bogura.evcShift.z, r: 800 };
 /** Real village houses (Placements.ts): the village animals live around them. */
+/** OUR BOGURA: the animals of a Bogura village and its fields, with how common each is. */
+const BOGURA_SP: Partial<Record<Species, number>> = { cow: 4, goat: 4, chicken: 4, dog: 3, duck: 2.5, cat: 1.5, buffalo: 1, sheep: 1, horse: 0.25, fox: 0.2 };
+const HOME_CELL = 100;
+const homeKey = (i: number, j: number): number => (i + 4000) * 8192 + (j + 4000);
 const VILLAGE_HOUSES = new Set(['mud-hut', 'bamboo-hut', 'house-tin', 'house-semi-pucca', 'village-bazaar']);
 
 const WALK4 = [0, Math.PI, Math.PI, 0];
@@ -119,6 +142,14 @@ export class AnimalManager {
   private jungleNear = 0;
   private fieldBuf: Field[] = [];
   private homes: { x: number; z: number; r: number }[];
+  private homeGrid = new Map<number, { x: number; z: number; r: number }[]>();
+  /** Homes whose cell lies within `r` m of (x, z). */
+  private homesNear(x: number, z: number, r: number): { x: number; z: number; r: number }[] {
+    const out: { x: number; z: number; r: number }[] = [];
+    const i0 = Math.floor((x - r) / HOME_CELL), i1 = Math.floor((x + r) / HOME_CELL), j0 = Math.floor((z - r) / HOME_CELL), j1 = Math.floor((z + r) / HOME_CELL);
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const a = this.homeGrid.get(homeKey(i, j)); if (a) for (const h of a) out.push(h); }
+    return out;
+  }
   private spawnTimer = 0.2;
   private time = 0;
   private nextGroup = 1;
@@ -145,6 +176,15 @@ export class AnimalManager {
     this.s4 = terrain.makeSample();
     this.trees = new TreePlacer(terrain, new CityPlan(terrain.sites), seed); // the SAME forest field the tree chunks use
     this.homes = BUILDING_PLACEMENTS.filter((b) => VILLAGE_HOUSES.has(b.id)).map((b) => ({ x: b.x, z: b.z, r: Math.max(b.W, b.D) / 2 }));
+    // OUR BOGURA (2026-12-08): the real village houses of the land patches (30 000 tin / pucca houses) are the homes of the village animals
+    // (before, no cow, goat, dog, hen ... ever appeared in Bogura: the EVCity house list is empty there)
+    if (Config.bogura.enabled) for (const q of LAND_HOUSES) this.homes.push({ x: q.x, z: q.z, r: Math.max(q.L, q.D) / 2 });
+    for (const h of this.homes) {
+      const k = homeKey(Math.floor(h.x / HOME_CELL), Math.floor(h.z / HOME_CELL));
+      let a = this.homeGrid.get(k);
+      if (!a) this.homeGrid.set(k, (a = []));
+      a.push(h);
+    }
     const nFish = FISH_SCHOOLS * FISH_PER;
     this.fishMesh = new THREE.InstancedMesh(this.fishGeo, this.fishMat, nFish);
     this.fishMesh.frustumCulled = false;
@@ -200,7 +240,12 @@ export class AnimalManager {
     const h = s.h;
     if (wet && ((!Number.isNaN(s.water) && h < s.water + 0.25) || this.waterWithin(x, z, loose ? 18 : 12))) return 'wetland';
     const k = loose ? 1.8 : 1;
-    if (ok('village')) for (const hm of this.homes) if (Math.hypot(x - hm.x, z - hm.z) < hm.r + 55 * k) return 'village';
+    if (ok('village')) for (const hm of this.homesNear(x, z, 55 * k + 20)) if (Math.hypot(x - hm.x, z - hm.z) < hm.r + 55 * k) return 'village';
+    if (Config.bogura.enabled && ok('farm')) {
+      // OUR BOGURA: the real crop fields of the land patches (paddy, mustard)
+      const lc = landAt(x, z);
+      if (lc === Land.Field || lc === Land.Mustard) return 'farm';
+    }
     const fields = ok('farm') ? FARM_INDEX.near(x, z, 170, this.fieldBuf) : [];
     for (const f of fields) {
       const dx = x - f.cx, dz = z - f.cz, c = Math.cos(f.yaw), sn = Math.sin(f.yaw);
@@ -222,8 +267,7 @@ export class AnimalManager {
     const g = this.terrain;
     if (g.railForm.inCorridor(x, z, 3) || g.portForm.inFootprint(x, z, 4)) return true;
     if (g.airport.contains(x, z, 4) || g.airportSea.contains(x, z, 4) || g.army.contains(x, z, 4) || g.mall.contains(x, z, 4)) return true;
-    if (g.evlab.contains(x, z, 4) || g.library.contains(x, z, 4) || g.protoBuilding.contains(x, z, 4) || g.agro.contains(x, z, 12)) return true;
-    for (const s of g.infra) if (s.contains(x, z, 6)) return true;
+    if (g.library.contains(x, z, 4) || g.protoBuilding.contains(x, z, 4)) return true;
     if (farmCovers(x, z, 1.5) || placementContains(x, z, 3)) return true;
     g.roads.maskAt(x, z, 1, this.mask);
     return this.mask[1] > 0.01;
@@ -318,7 +362,7 @@ export class AnimalManager {
     const a: Animal = {
       sp, def, rig, x, y: this.s.h, gy: this.s.h, z, heading, speed: 0, state: 'wander', timer: this.r(1, 4), tx: x, tz: z, retarget: 0, target: null,
       stamina: 7.5, hunger: this.r(5, 18), phase: this.rnd() * 6, threatX: 0, threatZ: 0, calm: 0, deadT: 0, roll: 0, pitch: 0, neckDown: 0, scale, seed,
-      fit: this.r(0.8, 1.02), hit: false, homeX: x, homeZ: z, group, inWater, waterLevel: this.s.water, jump: this.r(2, 8),
+      fit: this.r(0.8, 1.02), hit: false, hurt: 0, homeX: x, homeZ: z, group, inWater, waterLevel: this.s.water, jump: this.r(2, 8),
     };
     if (inWater) a.y = Math.max(a.gy, a.waterLevel - rig.floatDepth * scale);
     if (sp === 'dolphin') a.y = a.waterLevel - 0.3;
@@ -346,7 +390,7 @@ export class AnimalManager {
         return { x: f.cx + Math.cos(ang) * d, z: f.cz + Math.sin(ang) * d };
       }
     } else if (roll < 0.45) {
-      const near = this.homes.filter((h) => Math.hypot(h.x - px, h.z - pz) < NEAR_MAX + 60);
+      const near = this.homesNear(px, pz, NEAR_MAX + 60).filter((h) => Math.hypot(h.x - px, h.z - pz) < NEAR_MAX + 60);
       if (near.length) {
         const h = near[Math.floor(this.rnd() * near.length)];
         const ang = this.rnd() * Math.PI * 2, d = h.r + this.r(5, 32);
@@ -378,7 +422,9 @@ export class AnimalManager {
         const table = key === 'island' ? islandTable(seaIslandDefAt(cx, cz)?.kind) : key === 'forest' && this.trees.denseAt(cx, cz) >= 0.45 ? JUNGLE_HABITAT : HABITAT[key]; // dense jungle: richer wild table; island: the table of this kind of island
         if (!table) continue;
         for (const k of Object.keys(table) as Species[]) {
-          const def = SPECIES[k], w = table[k] ?? 0;
+          const def = SPECIES[k];
+          // OUR BOGURA: village animals only (no leopard, deer, peacock ... in a Bogura village), weighted like a real para
+          const w = Config.bogura.enabled ? (table[k] ? BOGURA_SP[k] ?? 0 : 0) : table[k] ?? 0;
           if (w <= 0 || this.count(k) >= this.capOf(def) || (onlyNew && this.count(k) > 0) || options.some((o) => o.sp === k)) continue;
           let wx = cx, wz = cz;
           if (key === 'wetland' && wetSpot) { wx = wetSpot.x; wz = wetSpot.z; }
@@ -409,7 +455,7 @@ export class AnimalManager {
         if (this.okCell(def, dx, dz, true)) { this.make(chosen.sp, dx, dz, this.rnd() * 6.28, grp); made++; }
       }
       if (made === 0) continue;
-      this.trySpawnHunter(chosen.sp, chosen.key, cx, cz);
+      if (!Config.bogura.enabled) this.trySpawnHunter(chosen.sp, chosen.key, cx, cz);
       return true;
     }
     return false;
@@ -868,6 +914,7 @@ export class AnimalManager {
       for (const f of POND_FISH) { pick -= f.w; if (pick <= 0) { sp = f; break; } }
       sc.pat = sp.pat; sc.theme = sp.theme; sc.asp = sp.asp;
       sc.alive = true;
+      sc.n = sc.off.length; // (fishing takes fish out of a school; a new school is full again)
       sc.timer = 0;
       return true;
     }
@@ -966,6 +1013,95 @@ export class AnimalManager {
   }
 
   /** Where wildlife is easy to find: the middle of the safari park. */
+  // ------------------------------------------------------------------ HUNTING (Roktim 2026-12-07: "posu pakhi sikar kora jabe")
+
+  /**
+   * A bullet ray (WORLD coordinates, unit direction) against the living animals: each body is three spheres along its heading
+   * (chest, belly, rump) plus the head. Returns the nearest hit closer than maxT.
+   */
+  rayHit(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, maxT: number): { t: number; id: number; name: string } | null {
+    let best: { t: number; id: number; name: string } | null = null;
+    for (let k = 0; k < this.animals.length; k++) {
+      const a = this.animals[k];
+      if (a.state === 'dead' || !a.rig.group.visible) continue;
+      const L = a.rig.length * a.scale, hy = a.rig.hipY * a.scale;
+      const cy = a.y + (a.inWater ? Math.max(0.2, hy * 0.6) : hy * 0.95 + 0.05);
+      const r = Math.max(0.18, Math.max(a.rig.side * a.scale * 1.15, hy * 0.42));
+      const sh = Math.sin(a.heading), ch = Math.cos(a.heading);
+      // quick reject: the whole animal inside one sphere
+      const R = L * 0.75 + r;
+      const qx = a.x - ox, qy = cy - oy, qz = a.z - oz;
+      const tc = qx * dx + qy * dy + qz * dz;
+      if (tc < -R || tc > maxT + R) continue;
+      if (qx * qx + qy * qy + qz * qz - tc * tc > R * R) continue;
+      for (const f of [0.38, 0, -0.38, 0.62]) {
+        const head = f > 0.5;
+        const sx = a.x + sh * L * f, sz = a.z + ch * L * f, sy = cy + (head ? hy * 0.35 : 0);
+        const rr = head ? r * 0.7 : r;
+        const px = sx - ox, py = sy - oy, pz = sz - oz;
+        const t0 = px * dx + py * dy + pz * dz;
+        const d2 = px * px + py * py + pz * pz - t0 * t0;
+        if (d2 > rr * rr) continue;
+        const t = t0 - Math.sqrt(rr * rr - d2);
+        if (t < 0 || t > maxT) continue;
+        if (!best || t < best.t) best = { t, id: k, name: a.def.bn };
+      }
+    }
+    return best;
+  }
+
+  /** The animal hit by rayHit is shot: big animals take two body shots, small ones one; the rest of its group runs away. Returns true if it died. */
+  shoot(id: number, damage: number, fromX: number, fromZ: number): boolean {
+    const a = this.animals[id];
+    if (!a || a.state === 'dead') return false;
+    a.hurt += damage;
+    const died = a.hurt >= 12 + a.rig.length * a.scale * 22; // a rabbit falls to one shot, a cow / buffalo needs two or three, an elephant many
+    for (const o of this.animals) {
+      if (o.state === 'dead' || this.dist(o, a.x, a.z) > 60) continue;
+      if (o.def.role === 'predator' && o !== a) continue;
+      o.threatX = fromX; o.threatZ = fromZ; o.calm = 0;
+      if (o.def.role !== 'marine') this.setState(o, 'flee');
+    }
+    if (died) {
+      this.setState(a, 'dead');
+      a.deadT = 0;
+      a.speed = 0;
+      a.heading += 1.2;
+      this.kills++;
+    }
+    return died;
+  }
+
+  /** FISHING: a bait at (x, z) draws the nearest school within 45 m towards it. Returns the distance (m) of that school (Infinity = none). */
+  lureAt(x: number, z: number): number {
+    let best: School | null = null, bd = 45;
+    for (const sc of this.schools) {
+      if (!sc.alive || sc.n <= 0) continue;
+      const d = Math.hypot(sc.x - x, sc.z - z);
+      if (d < bd) { bd = d; best = sc; }
+    }
+    if (!best) return Infinity;
+    if (bd > 2.5) { best.heading = Math.atan2(x - best.x, z - best.z); best.turn = 0; best.timer = 1.5; }
+    return bd;
+  }
+
+  /** FISHING: one fish of the school nearest to (x, z) is caught. Returns its species colours and size, or null. */
+  catchFish(x: number, z: number): { theme: [number, number, number]; size: number; pat: number } | null {
+    let best: School | null = null, bd = 14;
+    for (const sc of this.schools) {
+      if (!sc.alive || sc.n <= 0) continue;
+      const d = Math.hypot(sc.x - x, sc.z - z);
+      if (d < bd) { bd = d; best = sc; }
+    }
+    if (!best) return null;
+    best.n--;
+    const o = best.off[best.n];
+    return { theme: best.theme[0], size: best.size * (o ? o.k : 1), pat: best.pat };
+  }
+
+  /** Animals the player has shot. */
+  kills = 0;
+
   get safariPark(): { x: number; z: number } { return { x: SAFARI.x, z: SAFARI.z }; }
 
   /** Quick counts for the debug panel / tests. */

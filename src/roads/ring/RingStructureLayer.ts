@@ -1,7 +1,8 @@
 // STEP 5.3c-1: the 3D layer of the ring's structures. One mesh per structure (vertex colours, one shared material), absolute world coordinates, parent = world.root.
 import * as THREE from 'three';
 import type { RoadNetwork } from '../RoadNetwork';
-import { buildStructure, otherRoadStructures, ringStructures, type MeshData } from './RingBridgeGeometry';
+import { buildStructure, hasSignatureDesign, otherRoadStructures, ringStructures, type MeshData } from './RingBridgeGeometry';
+import { buildSkin, planSkin, type SkinPlan } from './BoguraBridgeSkins';
 
 /** One structure's solid triangles in absolute world coordinates, with a bounding circle (for the near-player collider switch). */
 export interface RingSolid {
@@ -32,7 +33,9 @@ export class RingStructureLayer {
   constructor(private readonly parent: THREE.Object3D, roads: RoadNetwork) {
     this.group.name = 'ring-structures';
     [...ringStructures(roads), ...otherRoadStructures(roads)].forEach((b, k) => { // STEP BRIDGE-ALL: + the bridges of the R6 / R4 / R2 / C / L roads (they had no deck, no pier, no collider)
-      const d = buildStructure(roads, b, k);
+      const plan = planSkin(roads, b, hasSignatureDesign(roads, b, k), k); // STEP 3 EV: Bogura truss / arch / cable-stayed skin on the plain bridges
+      const d = buildStructure(roads, b, k, !plan);
+      if (plan) this.addSkin(roads, plan);
       if (d.indices.length === 0) return;
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(d.positions, 3));
@@ -50,6 +53,16 @@ export class RingStructureLayer {
       this.group.add(mesh);
     });
     parent.add(this.group);
+  }
+
+  /** Skins built (for checks / tests). */
+  readonly skins: SkinPlan[] = [];
+
+  private addSkin(roads: RoadNetwork, plan: SkinPlan): void {
+    const g = buildSkin(roads, plan);
+    g.traverse((o) => { if ((o as THREE.Mesh).isMesh) this.geos.push((o as THREE.Mesh).geometry); });
+    this.skins.push(plan);
+    this.group.add(g);
   }
 
   dispose(): void {
