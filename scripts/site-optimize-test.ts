@@ -12,7 +12,7 @@ registerBuiltinInfrastructure();
 let bad = 0;
 const ok = (c: boolean, m: string): void => { if (!c) { console.log('FAIL', m); bad++; } };
 
-const IDS = ['swtp', 'stp', 'thermal', 'grid', 'mech', 'dam', 'chem', 'auto', 'renew', 'vehicle', 'tech', 'aircraft', 'textile', 'campus', 'waste'];
+const IDS = ['swtp', 'stp', 'thermal', 'grid', 'mech', 'dam', 'chem', 'auto', 'renew', 'vehicle', 'tech', 'aircraft', 'textile', 'campus', 'waste', 'transport', 'structures', 'steel', 'aerospace', 'biomed', 'fire', 'rural', 'quarry', 'shipyard'];
 const make = (id: string): Infrastructure => getInfrastructureDef(id)!.create({ withEnvironment: false, groundY: () => 0, riverReach: 25, waterRel: -3, skirtDepth: 0 });
 
 /** Sum of triangle areas, triangle count and a position hash in world space (non-instanced meshes only: instanced ones are never touched). */

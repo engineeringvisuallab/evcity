@@ -16,6 +16,15 @@ import { gasFieldDef } from './resource';
 import { offshoreDef } from './offshore';
 import { campusDef } from './education';
 import { wasteDef } from './environmental';
+import { transportDef } from './civil/transport';
+import { structuresDef } from './civil/structures';
+import { steelDef } from './materials/steel';
+import { aerospaceDef } from './aerospace';
+import { biomedDef } from './biomedical';
+import { fireDef } from './safety';
+import { ruralDef } from './rural';
+import { quarryDef } from './resource/quarry';
+import { shipyardDef } from './marine/shipyard';
 
 export * from './core/types';
 export { InfraTour, estimateSpeech } from './core/InfraTour';
@@ -44,5 +53,14 @@ export function registerBuiltinInfrastructure(): void {
   registerInfrastructure(offshoreDef);
   registerInfrastructure(campusDef);
   registerInfrastructure(wasteDef);
+  registerInfrastructure(transportDef);
+  registerInfrastructure(structuresDef);
+  registerInfrastructure(steelDef);
+  registerInfrastructure(aerospaceDef);
+  registerInfrastructure(biomedDef);
+  registerInfrastructure(fireDef);
+  registerInfrastructure(ruralDef);
+  registerInfrastructure(quarryDef);
+  registerInfrastructure(shipyardDef);
   // registerInfrastructure(wtpGroundwaterDef);  // later ...
 }

@@ -22,7 +22,8 @@ import { HelicopterBombs } from '../combat/HelicopterBombs';
 import { Explosions } from '../combat/Explosions';
 import { TankCannon } from '../combat/TankCannon';
 import { TreeDestruction } from '../vegetation/TreeDestruction';
-import { setTreeShadows } from '../vegetation/TreeChunkBuilder';
+import { setTreeShadows, updateTreeLod } from '../vegetation/TreeChunkBuilder';
+import { DetailCull } from './DetailCull';
 import { BusStops } from '../traffic/BusStops';
 import { BirdManager } from '../birds';
 import { AnimalManager } from '../animals';
@@ -74,6 +75,8 @@ import { Extras } from '../economy/Extras';
 import { GoldConfig } from '../economy/Gold';
 import { InputManager } from '../input/InputManager';
 import { VoiceManager } from '../audio/VoiceManager';
+import { AmbientNature } from '../audio/AmbientNature';
+import type { TerrainSample } from '../terrain/Lakes';
 import { Environment, LighthouseLight, StreetLights } from '../environment';
 import { RingStructureLayer } from '../roads/ring/RingStructureLayer';
 import { RoadCentreLayer } from '../roads/debug/RoadCentreLayer';
@@ -232,6 +235,11 @@ export class Engine {
   private waterFx!: WaterFX;
   /** Rain, clouds, wet ground, sea storm, umbrellas (src/weather). */
   private weather!: WeatherSystem;
+  /** Always-on soft nature sound: air, leaves, distant birds, crickets, frogs (src/audio/AmbientNature.ts, from the Bogura game 2026-12-08). */
+  private nature = new AmbientNature();
+  private natureWet = false;
+  private natureCheck = 0;
+  private natureSample: TerrainSample | null = null;
   private oxygenHud!: OxygenHUD;
   private waterFocus = new THREE.Vector3();
   /** Gold: 10,000 at the start; fines for red lights and traffic accidents, a gift for killing a criminal. */
@@ -364,6 +372,8 @@ export class Engine {
   private shadows!: ShadowManager;
   /** Auto class only: remembers a PC that is too slow even at the lowest settings (next start uses the lighter class). */
   private slowWatch: SlowDeviceWatch | null = null;
+  /** PHONE PERF: small parts of far models (DetailCull.ts). */
+  private detailCull!: DetailCull;
 
   /**
    * Starts the downloads that do not need the page: Rapier WASM (a separate .wasm file, streamed), the Bangla fonts (the mall's canvas signs need them)
@@ -397,6 +407,7 @@ export class Engine {
   ) {
     bootMark('constructor start (renderer next)');
     // --- rendering ---
+    this.detailCull = new DetailCull(this.scene);
     this.renderer = new THREE.WebGLRenderer({ antialias: Q.antialias, powerPreference: Q.powerPreference });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, Q.maxDpr));
     this.renderer.setSize(container.clientWidth, container.clientHeight);
@@ -1338,6 +1349,28 @@ export class Engine {
     this.railPhysics.update(dt, this.world.playerWorld.x, this.world.playerWorld.z);
     this.portPhysics.update(dt, this.world.playerWorld.x, this.world.playerWorld.z);
     this.trains.update(this.world.playerWorld.x, this.world.playerWorld.z);
+    {
+      // nature sound: every 2 s look for water within 45 m (frogs at night)
+      this.natureCheck -= dt;
+      if (this.natureCheck <= 0) {
+        this.natureCheck = 2;
+        let wet = false;
+        const px = this.world.playerWorld.x, pz = this.world.playerWorld.z;
+        for (let k = 0; k < 6 && !wet; k++) {
+          const a = (k / 6) * Math.PI * 2;
+          const smp = (this.natureSample ??= this.world.terrain.makeSample());
+          this.world.terrain.sample(px + Math.cos(a) * 45, pz + Math.sin(a) * 45, smp);
+          if (!Number.isNaN(smp.water) && smp.water - smp.h > 0.3) wet = true;
+        }
+        this.natureWet = wet;
+      }
+      this.nature.update(dt, this.environment.hours, {
+        indoor: this.mall.inside || this.library.inside || this.agro.inside,
+        inVehicle: this.player.inVehicle || !!this.vehicles.driver || !!this.helis.pilot || !!this.boats.skipper || this.trainRider.riding || this.planeRider.riding || this.playerJet.riding,
+        rain: this.weather.intensity,
+        nearWater: this.natureWet,
+      });
+    }
     this.updateTrainSignalsUi(this.world.playerWorld.x, this.world.playerWorld.z);
     this.hud.setLoading(this.player.active && !this.player.inVehicle && !this.player.ready);
     {
@@ -1408,6 +1441,8 @@ export class Engine {
 
     // the few road mirrors nearest to the camera draw the real scene (a small extra render each, before the main picture)
 
+    this.detailCull.update(dt, this.camera.position); // PHONE PERF: small parts of far cars / buses not drawn
+    updateTreeLod(this.camera.position); // PHONE PERF: near trees detailed, far trees in the same near chunks cheap
     const shadowEvery = this.shadows.interval;
     if (shadowEvery > 1) {
       // low shadow level: the sun shadow map is redrawn only every n-th frame (the shadow box still follows the camera in texel steps)
@@ -1964,6 +1999,7 @@ export class Engine {
   };
 
   dispose(): void {
+    this.nature.dispose();
     this.loop.stop();
     window.removeEventListener('resize', this.onResize);
     this.tour.dispose();

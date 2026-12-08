@@ -1,0 +1,11 @@
+/** Shipyard - English narration, key = stop id = voiceId. */
+export const shipyardVoice = {
+  intro: 'Welcome to the shipyard on the coast. Bangladesh builds ships for its rivers and for export. Here steel plates become blocks, blocks become a hull in the dry dock, small ships slide down the slipway, and finished ships get their engines and cabins at the outfitting jetty.',
+  dock: 'This is the graving dock, a concrete basin a hundred and seventy metres long, forty wide and nine deep. While a ship is built the gate at the sea end is closed and the dock is dry. When the hull is ready, valves let the sea in, the ship floats, the gate opens and tugs pull her out.',
+  hull: 'The hull of a bulk carrier rests on rows of keel blocks. Workers on the scaffold towers weld the last seams; the blue light is the welding arc. Below the waterline the hull is painted red with anti fouling paint, which stops weed and barnacles from growing on it.',
+  goliath: 'The goliath crane straddles the whole dock. Its legs run on rails along both sides, and its girder is fifty metres up. It lifts hull blocks of hundreds of tonnes and sets them in place within a few millimetres, so the welders can join them.',
+  blocks: 'Modern ships are built in blocks. In the assembly hall flat plates are welded on the panel line, stiffeners are added, and the panels are joined into three dimensional blocks with pipes and cables already inside. A self propelled transporter then carries each block to the dock.',
+  steel: 'Steel plates arrive by truck and are stored in the stockyard. The magnet crane lifts them without any hooks. Before welding they are shot blasted clean, and the finished blocks get their coats of primer and paint in the closed paint shop, which filters its air.',
+  slipway: 'Smaller ships are built on the slipway, a sloping concrete ramp that runs down into the sea. When the ship is ready, the wedges are knocked out and the ship slides down the greased ways on its cradle and floats. That moment is the launch.',
+  jetty: 'At the outfitting jetty the floating ship gets its engines, cables, cabins, deck cranes and electronics. The jetty stands on concrete piles in the sea, and its own crane lifts equipment on board. Then come the sea trials, and the ship is handed to her owner.',
+} as const;
