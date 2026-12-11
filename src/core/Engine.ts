@@ -6,6 +6,7 @@ import { ShadowManager, SHADOW_NAMES_BN } from './ShadowQuality';
 import { CameraController } from '../camera/CameraController';
 import { OrbitCamera } from '../camera/OrbitCamera';
 import { DriverCamera } from '../camera/DriverCamera';
+import { VEHICLE_VIEW_NAMES, VehicleCamera } from '../camera/VehicleCamera';
 import { FirstPersonCamera } from '../camera/FirstPersonCamera';
 import { TRAIN_VIEW_NAMES, TrainCamera } from '../camera/TrainCamera';
 import { TunnelProbe } from '../trains/TunnelProbe';
@@ -388,6 +389,7 @@ export class Engine {
   private tmpA = new THREE.Vector3();
   private tmpB = new THREE.Vector3();
   private orbit: OrbitCamera;
+  private vehicleCam!: VehicleCamera;
   private tmpPoliceFocus = new THREE.Vector3();
   private tmpVec = new THREE.Vector3();
   readonly environment: Environment;
@@ -542,6 +544,9 @@ export class Engine {
     this.cameraController.setOrbit(this.orbit);
     this.cameraController.useOrbit();
     this.cameraController.setDriverCamera(new DriverCamera(this.camera, this.input, () => this.vehicles.driver));
+    // C while driving: reels cameras (low / hood / side / front / drone / cine), C again at the end = back to the chase camera
+    this.vehicleCam = new VehicleCamera(this.camera, this.input, () => this.vehicles.driver, this.world.origin, this.world.terrain);
+    this.cameraController.setVehicleCamera(this.vehicleCam);
     // P on foot: the player's own eyes (the orbit camera's yaw / elevation / aimFactor stay in step, so walking and shooting work as before)
     this.firstPerson = new FirstPersonCamera(this.camera, this.input, this.player, physics, this.world.terrain, this.world.origin, this.orbit, this.camera.fov);
     this.cameraController.setFirstPersonCamera(this.firstPerson);
@@ -1289,6 +1294,12 @@ export class Engine {
     }
     // C (on a train): next passenger camera. ` (Backquote): render quality normal / high / 4K
     if (this.trainRider.riding && this.cameraController.isTrainView && this.input.wasPressed('KeyC')) this.toast.show('🎥 ' + TRAIN_VIEW_NAMES[this.trainCam.next()], 2200);
+    // C while driving a car (Z for the amphibious Suprim, where C = dive): next reels camera
+    {
+      const d = this.vehicles.driver;
+      if (d && !this.cameraController.isDriverView && !this.cameraController.isFreeFly && !this.helis.pilot && !this.boats.skipper && this.input.wasPressed(d.spec.amphibious ? 'KeyZ' : 'KeyC')) this.cycleVehicleView();
+      if (this.cameraController.isVehicleView && (!d || this.cameraController.isFreeFly || this.helis.pilot || this.boats.skipper)) this.cameraController.exitVehicleView();
+    }
     if (this.input.wasPressed('Backquote')) this.cycleRenderQuality();
     if (this.cameraController.isDriverView && (!this.vehicles.driver || this.cameraController.isFreeFly || this.helis.pilot || this.boats.skipper)) this.setDriverView(false);
     // first person ends by itself in any vehicle (heli, boat, train, plane, car), in free-fly, while swimming and while the ground loads: you come back to the orbit camera (P again to return)
@@ -2021,6 +2032,22 @@ export class Engine {
     if (lake) {
       const spot = findWaterSpot(terrain, lake.x, lake.z, lake.R, 2);
       if (spot && (!first || Math.hypot(spot.x - first.x, spot.z - first.z) > 150)) this.boats.spawn(spot.x, spot.z, spot.level, spot.yaw);
+    }
+  }
+
+  /** C: chase camera -> low -> hood -> side -> front -> drone -> cine -> chase camera. */
+  private cycleVehicleView(): void {
+    if (!this.cameraController.isVehicleView) {
+      if (!this.cameraController.enterVehicleView()) return;
+      this.vehicleCam.setView('low');
+      this.toast.show('🎥 ' + VEHICLE_VIEW_NAMES.low, 2000);
+      return;
+    }
+    const n = this.vehicleCam.next();
+    if (n) this.toast.show('🎥 ' + VEHICLE_VIEW_NAMES[n], 2000);
+    else {
+      this.cameraController.exitVehicleView();
+      this.toast.show('🎥 চেজ ক্যামেরা', 1600);
     }
   }
 

@@ -31,6 +31,7 @@ export class CameraController {
   private normalNear: number;
   private normalFov: number;
   private trainCam: CameraMode | null = null;
+  private vehicleCam: CameraMode | null = null;
   private firstCam: FirstPersonMode | null = null;
   private tmpDir = new THREE.Vector3();
   private mode: CameraMode;
@@ -68,6 +69,38 @@ export class CameraController {
     this.input.consumeMouseDelta();
     this.input.consumeWheel();
     if (this.orbit) this.mode = this.orbit;
+    this.camera.near = this.normalNear;
+    this.camera.fov = this.normalFov;
+    this.camera.updateProjectionMatrix();
+  }
+
+  setVehicleCamera(cam: CameraMode): void {
+    this.vehicleCam = cam;
+  }
+
+  get isVehicleView(): boolean {
+    return this.vehicleCam !== null && this.mode === this.vehicleCam;
+  }
+
+  /** Reels camera of a car (C while driving). Only from the chase (orbit) camera or from another car view. */
+  enterVehicleView(): boolean {
+    if (!this.vehicleCam || this.isFreeFly || this.isDriverView) return false;
+    this.input.consumeMouseDelta();
+    this.input.consumeWheel();
+    this.mode = this.vehicleCam;
+    return true;
+  }
+
+  /** Back to the chase camera, placed behind the car on the side the reels camera was looking from. */
+  exitVehicleView(): void {
+    if (!this.isVehicleView) return;
+    this.camera.getWorldDirection(this.tmpDir);
+    if (this.orbit) {
+      this.orbit.yaw = Math.atan2(-this.tmpDir.x, -this.tmpDir.z);
+      this.mode = this.orbit;
+    }
+    this.input.consumeMouseDelta();
+    this.input.consumeWheel();
     this.camera.near = this.normalNear;
     this.camera.fov = this.normalFov;
     this.camera.updateProjectionMatrix();
