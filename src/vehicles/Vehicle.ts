@@ -149,9 +149,9 @@ const CRASH_TRIGGER = 1.0;
 /** The window closes after this many quiet seconds. Damage uses the NET velocity change of the whole crash, so solver pops and contact jitter do not count. */
 const CRASH_WINDOW = 0.12;
 /** Net delta-v (m/s) of a whole crash below which nothing is damaged (~32 km/h: a bumper tap, a parking bump, a kerb, pushing against a wall). */
-const CRASH_DV = 9;
+const CRASH_DV = 14; // 2026-12-11 (Roktim: gari onek taratari venge jai): was 9 (~32 km/h), now ~50 km/h
 /** hp lost per m/s above CRASH_DV (before the vehicle's `fragile` factor): 10 m/s ~ 2 hp, 15 ~ 12, 22 ~ 26, 30 ~ 42, 40 ~ 62. */
-const CRASH_DAMAGE = 2;
+const CRASH_DAMAGE = 1.1; // was 2: 15 m/s ~ 1 hp, 22 ~ 9, 30 ~ 18, 40 ~ 29
 /** A crash alone never takes hp below this: the car is wrecked and smoking, but it does not blow up. */
 const CRASH_HP_FLOOR = 15;
 /** Delta-v above which a badly damaged car can catch fire from a leaking fuel line (it burns, it does not explode). */
@@ -162,7 +162,7 @@ const CRASH_FIRE_HP = 20;
 /** Below this hp the engine / drivetrain is damaged and power falls off (limp mode). */
 const LIMP_HP = 30;
 /** hp fractions at which parts break off (stage 1..3). */
-const STAGES = [0.55, 0.3, 0.12];
+const STAGES = [0.4, 0.2, 0.08]; // was [0.55, 0.3, 0.12]: bumpers / panels / a wheel come off later
 /** Real cars take many bullets: this multiplies every vehicle's `bulletsToKill`. */
 const BULLET_TOUGHNESS = 3;
 /** Chance that a vehicle shot to 0 hp (or a burning one) actually goes up in a blast. Usually it just burns out and everybody gets out. */
@@ -320,6 +320,13 @@ export class Vehicle implements OrbitTarget {
   private railSteerHold = 0;
   private railCool = 0;
   private railSpin = 0;
+  /** Wheel spin shown on screen (2026-12-11, Roktim: \"wheel onek taratari sense kaj korbe, taratari ghurano jabe\"): angle, previous angle (for the render
+   *  interpolation), angular speed (rad/s), the physics wheel's own rotation last step, and which way the wheel angle runs when the car drives forward. */
+  private wAng: number[] = [];
+  private wPrev: number[] = [];
+  private wOmega: number[] = [];
+  private wRot: number[] = [];
+  private rotSign = 1;
   private railYaw = 0;
 
   constructor(
@@ -718,7 +725,10 @@ export class Vehicle implements OrbitTarget {
         this.inCrash = false;
         // in the air gravity changes vy during the window; that is not part of the crash (on the ground the road carries it)
         const g = this.wheelsOnGround === 0 ? PhysicsConfig.gravity * this.crashT : 0;
-        const dv = Math.hypot(lv.x - this.crashV0.x, lv.y - this.crashV0.y - g, lv.z - this.crashV0.z);
+        // LANDING (2026-12-11): coming down on the wheels the springs take most of the vertical shock (jumps, kerbs, ramps): that part counts 30 %
+        const landed = this.wheelsOnGround >= 2 && this.upY > 0.6;
+        const dvy = (lv.y - this.crashV0.y - g) * (landed ? 0.3 : 1);
+        const dv = Math.hypot(lv.x - this.crashV0.x, dvy, lv.z - this.crashV0.z);
         // a crash can not take away more speed than the vehicle had (x1.6 for the bounce back): a car that stands still against a wall
         // (spring / solver jitter while the driver keeps the throttle down) is not a crash and must not be damaged again and again
         const v0 = Math.hypot(this.crashV0.x, this.crashV0.y, this.crashV0.z);
@@ -854,6 +864,7 @@ export class Vehicle implements OrbitTarget {
     let n = 0;
     for (let i = 0; i < this.defs.length; i++) if (this.controller.wheelIsInContact(i)) n++;
     this.wheelsOnGround = n;
+    this.stepWheelSpin(dt, v);
 
     if (s.amphibious) {
       this.checkWater();
@@ -1981,6 +1992,70 @@ export class Vehicle implements OrbitTarget {
     });
   }
 
+  /**
+   * The wheels you SEE. On the ground they follow the physics wheel (quickly), but a driven wheel spins up past the road speed when you floor it from a
+   * standstill (wheelspin), a handbrake locks the rear wheels, and IN THE AIR the driven wheels spool up fast with the throttle and stop with the brake
+   * (the physics wheel does not turn at all there). Looks only: no effect on the driving.
+   */
+  private stepWheelSpin(dt: number, v: number): void {
+    const n = this.defs.length;
+    if (dt <= 0) return;
+    if (this.wAng.length !== n) {
+      this.wAng = new Array(n).fill(0);
+      this.wPrev = new Array(n).fill(0);
+      this.wOmega = new Array(n).fill(0);
+      this.wRot = new Array(n).fill(0);
+      for (let i = 0; i < n; i++) this.wRot[i] = this.controller.wheelRotation(i) ?? 0;
+    }
+    const pt = this.powertrain;
+    const dir = pt.gear < 0 ? -1 : 1;
+    const dead = this.state === 'wrecked';
+    const noWheelspin = !!this.spec.skid;
+    let signSum = 0;
+    for (let i = 0; i < n; i++) {
+      const w = this.defs[i];
+      const rot = this.controller.wheelRotation(i) ?? 0;
+      const ground = clamp((rot - this.wRot[i]) / dt, -500, 500);
+      this.wRot[i] = rot;
+      const contact = this.controller.wheelIsInContact(i);
+      if (contact && Math.abs(v) > 2 && Math.abs(ground) > 2) signSum += Math.sign(ground * v);
+      let target: number;
+      let rate: number;
+      const driven = w.drive > 0;
+      if (this.lostWheel[i] || dead) {
+        target = 0;
+        rate = 5;
+      } else if (contact) {
+        target = ground;
+        rate = 45; // follows the road at once
+        if (driven && !noWheelspin && this.throttle > 0.5 && this.brake < 0.1 && !this.handbrake && Math.abs(v) < 16) {
+          target += dir * this.rotSign * this.throttle * (1 - Math.abs(v) / 16) * 30; // launch wheelspin, fades out by ~58 km/h
+          rate = 14;
+        }
+        if (this.handbrake && w.z < 0 && driven) {
+          target = ground * 0.05; // locked rear wheels
+          rate = 20;
+        }
+      } else {
+        const cur = this.wOmega[i];
+        if (this.brake > 0.3 || this.handbrake) {
+          target = 0;
+          rate = 12;
+        } else if (driven && this.throttle > 0.05) {
+          target = dir * this.rotSign * Math.max(Math.abs(cur), this.throttle * 75); // spools up in about a quarter of a second
+          rate = 12;
+        } else {
+          target = 0; // coasting: keeps turning, slowly slows
+          rate = 0.4;
+        }
+      }
+      this.wOmega[i] += (target - this.wOmega[i]) * Math.min(1, rate * dt);
+      this.wPrev[i] = this.wAng[i];
+      this.wAng[i] += this.wOmega[i] * dt;
+    }
+    if (signSum !== 0) this.rotSign = signSum > 0 ? 1 : -1;
+  }
+
   private syncModel(alpha: number): void {
     this.renderPos.lerpVectors(this.prevPos, this.currPos, alpha);
     this.renderQuat.slerpQuaternions(this.prevQuat, this.currQuat, alpha);
@@ -1994,7 +2069,9 @@ export class Vehicle implements OrbitTarget {
       const len = this.controller.wheelSuspensionLength(i) ?? s.susp.rest;
       w.pivot.position.y = s.connY - len;
       w.steer.rotation.y = this.controller.wheelSteering(i) ?? 0;
-      w.spin.rotation.x = this.mode === 'rail' ? this.railSpin : this.controller.wheelRotation(i) ?? 0;
+      w.spin.rotation.x = this.mode === 'rail' ? this.railSpin
+        : this.mode === 'drive' && this.wAng.length > i ? this.wPrev[i] + (this.wAng[i] - this.wPrev[i]) * alpha
+        : this.controller.wheelRotation(i) ?? 0;
     }
   }
 

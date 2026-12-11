@@ -52,6 +52,7 @@ import { RidePrompt } from '../ui/RidePrompt';
 import { bn } from '../i18n';
 import { MALL_DOORS, mallToWorld } from '../mall/MallSite';
 import { ParkingLots } from '../parking/ParkingLots';
+import { JumpRamps } from '../stunt/JumpRamps';
 import { FLEET_PARK, MAIN_STATION_LOT, lotToWorld } from '../parking/ParkingSite';
 import { roadStationSites } from '../parking/ActiveStationSites'; // J9-d
 import { StationStructures } from '../parking/StationStructures';
@@ -211,6 +212,8 @@ export class Engine {
   private stationPhysics: SignPhysics;
   private roadSigns: RoadSignLayer;
   private roadSignPhysics: SignPhysics;
+  private jumpRamps: JumpRamps;
+  private tmpRampFocus = new THREE.Vector3();
   /** Solid colliders of all buildings (hand placed + city fill), bodies only near the player. */
   private buildingPhysics: BuildingPhysics;
   /** Doors (E) + mosque wudu taps. */
@@ -572,6 +575,8 @@ export class Engine {
     this.ringStructurePhysics = new RingStructurePhysics(physics, this.world.origin, [...this.ringStructures.solids, ...this.stackJ1.solids, ...this.rteLayer.solids, ...this.j300Layer.solids, ...this.hkInterchange.solids, ...this.hkInterchange.safetySolids, ...this.hkInterchange.pavingSolids]);
 
     bootMark('parking lots');
+    // concrete jump ramps (airport runways): solid wedges for the reels slow-motion jumps
+    this.jumpRamps = new JumpRamps({ root: this.world.root, terrain: this.world.terrain, physics, origin: this.world.origin });
     // --- City Mall (always standing there when the game starts) ---
     this.mall = new MallManager({
       root: this.world.root,
@@ -1519,6 +1524,8 @@ export class Engine {
       this.j1Masts.update(lamp);
       this.stationPhysics.update(dt, this.world.playerWorld.x, this.world.playerWorld.z);
       this.roadSignPhysics.update(dt, this.world.playerWorld.x, this.world.playerWorld.z);
+      this.focusWorld(this.tmpRampFocus);
+      this.jumpRamps.update(dt, this.tmpRampFocus.x, this.tmpRampFocus.z);
       this.ringStructurePhysics.update(dt, this.world.playerWorld.x, this.world.playerWorld.z);
       this.buildingPhysics.update(dt, this.world.playerWorld.x, this.world.playerWorld.z);
       this.stationStructures.update(this.world.playerWorld.x, this.world.playerWorld.z, lamp); // builds the near sites, frees the far ones; canopy lights, kiosk windows, price displays and signs follow the day / night
@@ -2196,6 +2203,7 @@ export class Engine {
     this.ringUTurnLayer.dispose();
     this.stationPhysics.dispose();
     this.roadSignPhysics.dispose();
+    this.jumpRamps.dispose();
     this.ringStructurePhysics.dispose();
     this.buildingPhysics.dispose();
     this.lighthouseLight?.dispose();
