@@ -85,6 +85,7 @@ export class CombatSystem {
   private weaponButton = document.createElement('button');
   private weaponPanel = document.createElement('div');
   private ammoKey = '';
+  private warmed: WeaponId | null = null;
   kills = 0;
 
   constructor(private d: CombatDeps) {
@@ -119,6 +120,11 @@ export class CombatSystem {
     const { input, hud, player, orbit } = this.d;
     this.wanted.update(dt);
     this.effects.update(dt);
+    // the gun in the hand gets its shot sounds built ahead of the first shot (one take per timer tick: no stretched frame)
+    if (this.warmed !== this.weapon) {
+      this.warmed = this.weapon;
+      this.audio.prepare(this.weapon);
+    }
     hud.setWanted(this.wanted.stars);
 
     // weapon wheel: B or a click takes the highlighted gun (a click only reaches here while the mouse is captured); nothing fires while it is open
@@ -487,5 +493,6 @@ export class CombatSystem {
 
   dispose(): void {
     this.effects.dispose();
+    this.audio.dispose();
   }
 }

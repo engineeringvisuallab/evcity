@@ -21,7 +21,7 @@ import { ShipManager } from '../ships';
 import { LakeTree } from '../vegetation/LakeTree';
 import { PolicePursuitManager } from '../people/PolicePursuitManager';
 import { TourManager } from '../tour/TourManager';
-import { HelicopterBombs } from '../combat/HelicopterBombs';
+import { HelicopterGuns } from '../combat/HelicopterGuns';
 import { Explosions } from '../combat/Explosions';
 import type { CrashFx } from '../combat/AircraftWreck';
 import { TankCannon } from '../combat/TankCannon';
@@ -184,7 +184,7 @@ export class Engine {
   /** Police vehicles pursue the player when the wanted level rises. */
   readonly police: PolicePursuitManager;
   /** Limited visual pool of helicopter-dropped gameplay bombs. */
-  readonly helicopterBombs: HelicopterBombs;
+  readonly helicopterGuns: HelicopterGuns;
   /** STAGE 9: people on foot, AI traffic (every vehicle has a driver). */
   readonly people: PeopleManager;
   readonly traffic: TrafficManager;
@@ -1070,7 +1070,8 @@ export class Engine {
       }
     };
     this.trainAnnouncer = new TrainAnnouncer(this.trains.fleet, this.rail, (key, text) => this.voice.speakAnnouncement(key, text));
-    this.helicopterBombs = new HelicopterBombs({ scene: this.scene, input: this.input, origin: this.world.origin, terrain: this.world.terrain, people: this.people, vehicles: this.vehicles, effects: this.combat.effects, explosions: this.explosions, getPilot: () => this.helis.pilot, camera: this.camera });
+    // the helicopter shoots BULLETS only (no bombs, no rockets)
+    this.helicopterGuns = new HelicopterGuns({ input: this.input, origin: this.world.origin, physics, people: this.people, vehicles: this.vehicles, effects: this.combat.effects, audio: this.combat.audio, getPilot: () => this.helis.pilot, camera: this.camera });
     this.police.setHelicopters(this.helis);
     this.tankCannon = new TankCannon({
       scene: this.scene, camera: this.camera, input: this.input, orbit: this.orbit, physics, origin: this.world.origin,
@@ -1389,7 +1390,7 @@ export class Engine {
     this.helis.update(dt, alpha, this.world.playerWorld);
     this.boats.update(dt, alpha, this.world.playerWorld);
     this.ships.update(dt, alpha, this.world.playerWorld);
-    this.helicopterBombs.update(dt);
+    this.helicopterGuns.update(dt);
     const canShoot = this.player.active && !this.cameraController.isFreeFly && this.input.gameplayActive && this.player.ready && !this.player.swimming;
     this.mall.update(dt);
     this.power.update(dt);
@@ -2218,7 +2219,7 @@ export class Engine {
     this.birds.dispose();
     this.animals.dispose();
     this.police.dispose();
-    this.helicopterBombs.dispose();
+    
     this.input.dispose();
     for (const p of [...this.people.onFoot]) this.people.dispose(p);
     this.vehicles.dispose();

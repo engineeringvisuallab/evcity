@@ -1,45 +1,67 @@
 import type { WeaponId } from './Weapons';
 
 /**
- * REAL GUNSHOT SOUND (2026-12-08, Roktim: "real guli er sound hoy na ... sound real"). Still no sound files: every gun's shot is
- * synthesised ONCE into a sample (when the gun is first fired) from the parts a real gunshot is made of, then only played back
- * (one buffer source per shot: cheap on phones):
- *  - the muzzle blast: a 1 ms pressure spike (N-wave) and a sharp high crack (the supersonic bullet),
- *  - the body: a burst of band-limited noise (the gas leaving the barrel) with a fast decay,
- *  - the boom: a low thump sweeping down (big guns lower and longer),
- *  - the outdoor tail: early echoes off buildings and a long low rumble that rolls away,
- *  - the action: the slide / bolt clack after the shot; your own gun also throws a brass case that tinkles on the ground.
- * Every gun has its own voice and 3 slightly different takes (no machine-gun "same sample" feel). Far shots arrive late (speed of
- * sound), lose the crack (low-pass) and get quieter. A limiter keeps many guns at once from clipping.
+ * REAL GUNSHOT SOUND, v2 (2026-12-11, Roktim: "golaguli er sound ta r o real banate hobe. sound sob same hoye gese. smooth real sound").
+ * Still no sound files: each gun's shot is synthesised from the parts a real shot is made of, then only played back (one buffer source per shot).
+ * v1 made every gun from the same recipe (noise burst + one sine), so they all sounded alike. Now each gun is its own VOICE:
+ *  - the CRACK (the supersonic bullet / the muzzle pressure step): a 0.7 ms N-wave plus a band-passed click, at a pitch that belongs to the calibre,
+ *  - the BLAST BODY: band-passed noise (the gas leaving the barrel) with its own centre pitch, width and decay, plus a dark "whoomph" under it,
+ *  - the THUMP: a damped sine that falls from ~2x to its base pitch (the chest-punch of a big gun),
+ *  - the RING: a short barrel / chamber resonance (revolver, sniper),
+ *  - the ACTION: a slide / bolt clack a few ms after the shot,
+ *  - the PLACE: early slap-back echoes from buildings, then a dense, dark reverb tail (6 damped comb filters + 2 all-passes) that rolls away.
+ * Every gun has 4 takes with small random changes (pitch, decay, noise), picked so the same take never plays twice in a row, and every playback gets a
+ * tiny pitch / level change: a machine gun never sounds like one sample repeated. Far shots arrive late (speed of sound), lose the crack and get quieter.
+ * PERFORMANCE: nothing is built at the first shot any more. `prepare(weapon)` (called when a gun is taken in hand) synthesises its takes one per timer tick,
+ * so no frame is stretched; if a shot comes before they are ready, only ONE take is made on the spot (a few ms) and the rest follow later.
  */
 
-interface Voice {
-  crack: number; // level of the sharp supersonic crack
-  body: number; // body noise cut-off (Hz)
+export interface Voice {
+  crackHz: number; // centre of the crack band
+  crack: number; // level of the crack
+  bodyHz: number; // centre of the blast body
+  bodyQ: number; // body band width (lower = wider / noisier)
   bodyDecay: number; // s
-  boomHz: number;
-  boomDecay: number; // s
-  boom: number; // level
-  tail: number; // s (outdoor rumble length)
-  tailLevel: number;
+  body: number; // level
+  thumpHz: number; // base pitch of the thump
+  thump: number; // level
+  thumpDecay: number; // s
+  ring: number; // level of the barrel resonance (0 = none)
+  dry: number; // s of direct sound before the tail
+  tail: number; // reverb length (s, RT60 of the place)
+  wet: number; // reverb level
   mech: number; // level of the action clack (0 = none)
+  drive: number; // soft-clip drive (more = punchier / denser)
 }
 
-const VOICES: Record<string, Voice> = {
-  pistol: { crack: 0.9, body: 3400, bodyDecay: 0.04, boomHz: 150, boomDecay: 0.06, boom: 0.55, tail: 0.55, tailLevel: 0.22, mech: 0.18 },
-  combatPistol: { crack: 1.0, body: 3600, bodyDecay: 0.042, boomHz: 145, boomDecay: 0.06, boom: 0.6, tail: 0.6, tailLevel: 0.24, mech: 0.18 },
-  heavyPistol: { crack: 1.1, body: 3000, bodyDecay: 0.055, boomHz: 120, boomDecay: 0.085, boom: 0.8, tail: 0.75, tailLevel: 0.28, mech: 0.2 },
-  revolver: { crack: 1.15, body: 2800, bodyDecay: 0.065, boomHz: 110, boomDecay: 0.1, boom: 0.9, tail: 0.85, tailLevel: 0.3, mech: 0.1 },
-  microSmg: { crack: 0.85, body: 3800, bodyDecay: 0.03, boomHz: 170, boomDecay: 0.045, boom: 0.5, tail: 0.4, tailLevel: 0.16, mech: 0.12 },
-  smg: { crack: 0.9, body: 3500, bodyDecay: 0.034, boomHz: 155, boomDecay: 0.05, boom: 0.55, tail: 0.45, tailLevel: 0.18, mech: 0.12 },
-  ak47: { crack: 1.25, body: 2500, bodyDecay: 0.05, boomHz: 95, boomDecay: 0.1, boom: 1.0, tail: 0.9, tailLevel: 0.3, mech: 0.1 },
-  carbineRifle: { crack: 1.35, body: 3100, bodyDecay: 0.045, boomHz: 105, boomDecay: 0.09, boom: 0.9, tail: 0.85, tailLevel: 0.28, mech: 0.1 },
-  shotgun: { crack: 0.8, body: 1900, bodyDecay: 0.09, boomHz: 75, boomDecay: 0.16, boom: 1.25, tail: 1.15, tailLevel: 0.36, mech: 0.0 },
-  sniperRifle: { crack: 1.5, body: 2700, bodyDecay: 0.07, boomHz: 68, boomDecay: 0.2, boom: 1.25, tail: 1.6, tailLevel: 0.4, mech: 0.0 },
+const V = (o: Partial<Voice> & Pick<Voice, 'crackHz' | 'bodyHz' | 'thumpHz'>): Voice => ({
+  crack: 1, bodyQ: 0.7, bodyDecay: 0.03, body: 1, thump: 0.6, thumpDecay: 0.06, ring: 0, dry: 0.4, tail: 0.9, wet: 0.3, mech: 0, drive: 1.6, ...o,
+});
+
+export const VOICES: Record<string, Voice> = {
+  // small pistols: a sharp snap, short body, small thump, the slide clacks
+  pistol: V({ crackHz: 3300, crack: 0.9, bodyHz: 1800, bodyDecay: 0.026, body: 0.85, thumpHz: 160, thump: 0.5, thumpDecay: 0.05, tail: 0.8, wet: 0.28, mech: 0.22 }),
+  combatPistol: V({ crackHz: 3000, crack: 1.0, bodyHz: 1550, bodyDecay: 0.03, body: 0.9, thumpHz: 140, thump: 0.6, thumpDecay: 0.06, tail: 0.85, wet: 0.3, mech: 0.22 }),
+  // a big-bore hand cannon: a heavy boom with a longer body
+  heavyPistol: V({ crackHz: 2400, crack: 1.1, bodyHz: 1100, bodyQ: 0.6, bodyDecay: 0.048, body: 1.05, thumpHz: 100, thump: 0.95, thumpDecay: 0.1, ring: 0.05, tail: 1.1, wet: 0.34, mech: 0.2, drive: 1.9 }),
+  // revolver: loud, rounder, a little ring, no slide
+  revolver: V({ crackHz: 2200, crack: 1.15, bodyHz: 900, bodyQ: 0.55, bodyDecay: 0.055, body: 1.1, thumpHz: 85, thump: 1.05, thumpDecay: 0.12, ring: 0.12, tail: 1.2, wet: 0.36, drive: 2.0 }),
+  // sub-machine guns: tight and bright (they fire fast, so they must stay short)
+  microSmg: V({ crackHz: 3700, crack: 0.85, bodyHz: 2100, bodyDecay: 0.02, body: 0.8, thumpHz: 175, thump: 0.38, thumpDecay: 0.04, dry: 0.3, tail: 0.6, wet: 0.22, mech: 0.12 }),
+  smg: V({ crackHz: 3400, crack: 0.9, bodyHz: 1850, bodyDecay: 0.024, body: 0.85, thumpHz: 150, thump: 0.48, thumpDecay: 0.045, dry: 0.3, tail: 0.7, wet: 0.24, mech: 0.12 }),
+  // AK: the deep, barking 7.62 - a hard crack on top of a big mid body and a heavy thump
+  ak47: V({ crackHz: 2700, crack: 1.15, bodyHz: 1250, bodyQ: 0.6, bodyDecay: 0.042, body: 1.15, thumpHz: 92, thump: 1.0, thumpDecay: 0.1, tail: 1.4, wet: 0.36, mech: 0.12, drive: 1.8 }),
+  // carbine (5.56): thinner, sharper, higher
+  carbineRifle: V({ crackHz: 3900, crack: 1.25, bodyHz: 1750, bodyDecay: 0.032, body: 1.0, thumpHz: 112, thump: 0.8, thumpDecay: 0.08, tail: 1.3, wet: 0.33, mech: 0.1, drive: 1.7 }),
+  // shotgun: a huge, wide, low blast
+  shotgun: V({ crackHz: 1800, crack: 0.7, bodyHz: 700, bodyQ: 0.5, bodyDecay: 0.085, body: 1.3, thumpHz: 66, thump: 1.3, thumpDecay: 0.17, tail: 1.5, wet: 0.38, drive: 2.1 }),
+  // sniper: a whip-crack, a deep boom and a very long roll-away over the whole valley
+  sniperRifle: V({ crackHz: 2900, crack: 1.5, bodyHz: 800, bodyQ: 0.55, bodyDecay: 0.07, body: 1.2, thumpHz: 55, thump: 1.4, thumpDecay: 0.21, ring: 0.1, dry: 0.5, tail: 2.2, wet: 0.42, drive: 2.0 }),
 };
 const DEFAULT_VOICE = VOICES.pistol;
+const TAKES = 4;
 
-/** Small seeded random so the takes are stable. */
+/** Small seeded random in [-1, 1) so the takes are stable. */
 function rng(seed: number): () => number {
   let s = seed >>> 0 || 1;
   return () => {
@@ -50,14 +72,184 @@ function rng(seed: number): () => number {
   };
 }
 
+/** A band-pass filter (RBJ biquad, constant 0 dB peak). */
+class Bp {
+  private b0: number;
+  private a1: number;
+  private a2: number;
+  private x1 = 0;
+  private x2 = 0;
+  private y1 = 0;
+  private y2 = 0;
+  constructor(hz: number, q: number, sr: number) {
+    const w = (2 * Math.PI * Math.min(hz, sr * 0.45)) / sr;
+    const al = Math.sin(w) / (2 * q);
+    const a0 = 1 + al;
+    this.b0 = al / a0;
+    this.a1 = (-2 * Math.cos(w)) / a0;
+    this.a2 = (1 - al) / a0;
+  }
+  p(x: number): number {
+    const y = this.b0 * (x - this.x2) - this.a1 * this.y1 - this.a2 * this.y2;
+    this.x2 = this.x1;
+    this.x1 = x;
+    this.y2 = this.y1;
+    this.y1 = y;
+    return y;
+  }
+}
+
+/** Synthesise one take of a shot into `out` (mono). Pure function (no audio context): the sample rate is given. */
+export function synthShotSamples(v: Voice, seed: number, sr: number): Float32Array {
+  const r = rng(seed);
+  const jit = (k: number): number => 1 + k * r();
+  const dryLen = Math.floor(sr * v.dry);
+  const len = Math.floor(sr * (v.dry + v.tail));
+  const dry = new Float32Array(dryLen);
+  const dt = 1 / sr;
+  const lp = (hz: number): number => 1 - Math.exp((-2 * Math.PI * hz) / sr);
+
+  const crackBp = new Bp(v.crackHz * jit(0.07), 0.8, sr);
+  const crackBp2 = new Bp(v.crackHz * 0.55 * jit(0.07), 1.3, sr);
+  const bodyBp = new Bp(v.bodyHz * jit(0.07), v.bodyQ, sr);
+  const bodyBp2 = new Bp(v.bodyHz * 0.5 * jit(0.07), v.bodyQ * 1.2, sr);
+  const aWhoom = lp(650 * jit(0.1));
+  const bodyDecay = v.bodyDecay * jit(0.09);
+  const thumpDecay = v.thumpDecay * jit(0.09);
+  const thumpHz = v.thumpHz * jit(0.06);
+  const ringHz = 1500 * jit(0.15);
+
+  // envelopes by recurrence (one multiply per sample instead of an exp)
+  const cCrack = Math.exp(-dt / 0.0019);
+  const cBodyAtt = Math.exp(-dt / 0.0003);
+  const cBody = Math.exp(-dt / bodyDecay);
+  const cWhoom = Math.exp(-dt / (bodyDecay * 2.4));
+  const cThumpSweep = Math.exp(-dt / 0.013);
+  const cThump = Math.exp(-dt / thumpDecay);
+  const cThumpAtt = Math.exp(-dt / 0.0012);
+  const cRing = Math.exp(-dt / 0.09);
+  let eCrack = 1, eBodyAtt = 1, eBody = 1, eWhoom = 1, eSweep = 1, eThump = 1, eThumpAtt = 1, eRing = 1;
+  let whoom = 0, phase = 0, ringPh = 0;
+  const nWave = 0.0007;
+  const bodyCopy = new Float32Array(Math.min(dryLen, Math.floor(sr * 0.2))); // the body, kept for the slap-back echoes
+
+  for (let i = 0; i < dryLen; i++) {
+    const t = i * dt;
+    const n1 = r(), n2 = r(), n3 = r();
+    let s = 0;
+    // 1) crack: the N-wave (a step up, a step down) and a band-passed click
+    if (t < nWave) s += (1 - (2 * t) / nWave) * 1.3 * v.crack;
+    s += (crackBp.p(n1) * 2.4 + crackBp2.p(n2) * 1.4) * eCrack * v.crack;
+    // 2) body: band-passed noise (fast attack, decay) + a dark whoomph beneath
+    whoom += (n3 - whoom) * aWhoom;
+    const bodyEnv = (1 - eBodyAtt) * eBody;
+    const b = (bodyBp.p(n2) * 3.0 + bodyBp2.p(n3) * 2.0) * bodyEnv * v.body;
+    s += b + whoom * 3.2 * eWhoom * v.body * 0.7;
+    if (i < bodyCopy.length) bodyCopy[i] = b;
+    // 3) thump: a sine that falls from ~2.2x to its base pitch
+    const f = thumpHz * (1 + 1.2 * eSweep);
+    phase += 2 * Math.PI * f * dt;
+    s += Math.sin(phase) * v.thump * 0.9 * eThump * (1 - eThumpAtt);
+    // 4) ring: the barrel / chamber ringing for a moment
+    if (v.ring > 0) {
+      ringPh += 2 * Math.PI * ringHz * dt;
+      s += Math.sin(ringPh) * v.ring * eRing * (1 - eBodyAtt);
+    }
+    dry[i] = s;
+    eCrack *= cCrack; eBodyAtt *= cBodyAtt; eBody *= cBody; eWhoom *= cWhoom; eSweep *= cThumpSweep; eThump *= cThump; eThumpAtt *= cThumpAtt; eRing *= cRing;
+  }
+  // 5) the action: a slide / bolt clack ~35-60 ms after the shot (a noise tick and two short resonances)
+  if (v.mech > 0) {
+    const at = Math.floor((0.035 + 0.012 * (r() + 1)) * sr);
+    const clk = new Bp(3000 * jit(0.12), 2.5, sr);
+    let ph1 = 0, ph2 = 0;
+    for (let i = 0; i < sr * 0.03 && at + i < dryLen; i++) {
+      const t = i * dt;
+      ph1 += 2 * Math.PI * 2300 * dt;
+      ph2 += 2 * Math.PI * 4100 * dt;
+      dry[at + i] += (clk.p(r()) * 1.6 + Math.sin(ph1) * 0.3 + Math.sin(ph2) * 0.15) * v.mech * Math.exp(-t / 0.004);
+    }
+  }
+  // punch: soft saturation (dense, not harsh)
+  for (let i = 0; i < dryLen; i++) dry[i] = Math.tanh(dry[i] * v.drive);
+
+  const out = new Float32Array(len);
+  out.set(dry);
+  // 6) slap-back echoes from buildings and trees: delayed, darker copies of the body
+  const taps: [number, number][] = [[0.055 + 0.02 * (r() + 1) * 0.5, 0.3], [0.13 + 0.03 * (r() + 1) * 0.5, 0.19], [0.27 + 0.05 * (r() + 1) * 0.5, 0.11], [0.46 + 0.06 * (r() + 1) * 0.5, 0.06]];
+  for (const [delay, g] of taps) {
+    const off = Math.floor(delay * sr);
+    const a = lp(Math.max(500, 1700 - delay * 2200));
+    let e = 0;
+    for (let i = 0; i < bodyCopy.length && i + off < len; i++) {
+      e += (bodyCopy[i] - e) * a;
+      out[i + off] += e * g * Math.min(1, v.wet * 3);
+    }
+  }
+  // 7) the place: a dense, dark reverb tail (6 damped comb filters in parallel, then 2 all-passes)
+  {
+    const delays = [19.3, 27.7, 31.1, 37.9, 43.3, 53.1].map((ms) => Math.max(8, Math.floor((ms * jit(0.06) * sr) / 1000)));
+    const rings = delays.map((d) => new Float32Array(d));
+    const idx = delays.map(() => 0);
+    const lpz = delays.map(() => 0);
+    const g = delays.map((d) => Math.pow(10, (-3 * (d / sr)) / Math.max(0.2, v.tail * 0.8))); // RT60-ish decay per round trip
+    const damp = 0.42; // each trip darkens the sound
+    const ap1 = new Float32Array(Math.floor(sr * 0.0051)), ap2 = new Float32Array(Math.floor(sr * 0.0017));
+    let i1 = 0, i2 = 0;
+    const gain = v.wet * 0.55;
+    for (let i = 0; i < len; i++) {
+      const x = i < dryLen ? dry[i] : 0;
+      let w = 0;
+      for (let c = 0; c < 6; c++) {
+        const buf = rings[c];
+        const y = buf[idx[c]];
+        lpz[c] = y * (1 - damp) + lpz[c] * damp;
+        buf[idx[c]] = x + lpz[c] * g[c];
+        if (++idx[c] >= buf.length) idx[c] = 0;
+        w += y;
+      }
+      w *= 0.17;
+      // all-pass 1
+      let y = ap1[i1];
+      let z = w + y * 0.5;
+      ap1[i1] = z;
+      if (++i1 >= ap1.length) i1 = 0;
+      w = y - z * 0.5;
+      // all-pass 2
+      y = ap2[i2];
+      z = w + y * 0.5;
+      ap2[i2] = z;
+      if (++i2 >= ap2.length) i2 = 0;
+      w = y - z * 0.5;
+      out[i] += w * gain * Math.min(1, i / (sr * 0.012)); // the tail fades in over 12 ms (the dry shot stays sharp)
+    }
+  }
+  // gentle top end: one-pole low-pass at ~13 kHz (digital edge off), normalise, fade the very end
+  const aTop = lp(13000);
+  let tp = 0, peak = 0;
+  for (let i = 0; i < len; i++) {
+    tp += (out[i] - tp) * aTop;
+    const y = Math.tanh(tp * 1.15);
+    out[i] = y;
+    const a = Math.abs(y);
+    if (a > peak) peak = a;
+  }
+  const k = peak > 0 ? 0.92 / peak : 1;
+  const fade = Math.floor(sr * 0.08);
+  for (let i = 0; i < len; i++) out[i] *= k * (i > len - fade ? (len - i) / fade : 1);
+  return out;
+}
+
 export class GunAudio {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private muted = false;
   private lastShot = 0;
   private takes = new Map<string, AudioBuffer[]>();
-  private take = 0;
+  private building = new Set<string>();
+  private lastTake = new Map<string, number>();
   private sfx = new Map<string, AudioBuffer>();
+  private timers: number[] = [];
 
   setMuted(m: boolean): void {
     this.muted = m;
@@ -73,136 +265,92 @@ export class GunAudio {
       // a limiter: ten guns at once stay loud but never crackle
       const lim = this.ctx.createDynamicsCompressor();
       lim.threshold.value = -8;
-      lim.knee.value = 4;
-      lim.ratio.value = 12;
+      lim.knee.value = 6;
+      lim.ratio.value = 10;
       lim.attack.value = 0.002;
-      lim.release.value = 0.18;
+      lim.release.value = 0.2;
       this.master.connect(lim).connect(this.ctx.destination);
     }
     if (this.ctx.state === 'suspended') void this.ctx.resume();
     return true;
   }
 
-  /** The 3 takes of a gun's shot (synthesised on first use). */
-  private shotTakes(weapon: string): AudioBuffer[] {
-    let t = this.takes.get(weapon);
-    if (!t) {
-      const v = VOICES[weapon] ?? DEFAULT_VOICE;
-      t = [0, 1, 2].map((i) => this.synthShot(v, weapon.length * 977 + i * 7919 + 13));
-      this.takes.set(weapon, t);
-    }
-    return t;
-  }
-
-  private synthShot(v: Voice, seed: number): AudioBuffer {
+  private makeTake(weapon: string, i: number): AudioBuffer {
     const ctx = this.ctx!;
-    const sr = ctx.sampleRate;
-    const len = Math.floor(sr * (v.tail + 0.25));
-    const buf = ctx.createBuffer(1, len, sr);
-    const out = buf.getChannelData(0);
-    const r = rng(seed);
-    const dt = 1 / sr;
-    // one-pole low-pass coefficients
-    const lp = (hz: number): number => 1 - Math.exp((-2 * Math.PI * hz) / sr);
-    const aBody = lp(v.body * (0.92 + 0.08 * r()));
-    const aTail1 = lp(900);
-    const aTail2 = lp(420);
-    const aCrack = lp(9000);
-    let body = 0, tail1 = 0, tail2 = 0, crackLp = 0, prevN = 0, phase = 0;
-    const body0 = new Float32Array(Math.floor(sr * 0.25)); // the body, kept for the echoes
-    const nWave = 0.0011; // s
-    for (let i = 0; i < len; i++) {
-      const t = i * dt;
-      const n = r();
-      let s = 0;
-      // 1) muzzle blast N-wave (a sharp up, then down)
-      if (t < nWave) s += 1.15 * (1 - (2 * t) / nWave) * v.crack;
-      // 2) supersonic crack: very bright noise, gone in ~5 ms
-      crackLp += (n - crackLp) * aCrack;
-      const hi = n - crackLp * 0.85; // mostly the highs
-      s += hi * v.crack * 0.75 * Math.exp(-t / 0.0045);
-      // 3) body: band-limited noise burst (fast attack, fast decay)
-      body += (n - body) * aBody;
-      const bodyEnv = (1 - Math.exp(-t / 0.0004)) * Math.exp(-t / v.bodyDecay);
-      const bs = body * 2.6 * bodyEnv;
-      s += bs;
-      if (i < body0.length) body0[i] = bs;
-      // 4) boom: a low thump sweeping down to ~40 Hz
-      const f = 40 + (v.boomHz - 40) * Math.exp(-t / (v.boomDecay * 0.6));
-      phase += 2 * Math.PI * f * dt;
-      s += Math.sin(phase) * v.boom * 0.75 * Math.exp(-t / v.boomDecay) * (1 - Math.exp(-t / 0.0015));
-      // 5) outdoor tail: low rumble that builds a little and rolls away
-      tail1 += (n - tail1) * aTail1;
-      tail2 += (tail1 - tail2) * aTail2;
-      const tEnv = (1 - Math.exp(-t / 0.03)) * Math.exp(-t / (v.tail * 0.32));
-      s += tail2 * 9 * v.tailLevel * tEnv;
-      out[i] = s;
-      prevN = n;
-    }
-    void prevN;
-    // early echoes off buildings / trees: delayed, darker copies of the body
-    const echoes: [number, number][] = [[0.07 + 0.02 * r(), 0.32], [0.16 + 0.03 * r(), 0.2], [0.31 + 0.05 * r(), 0.12], [0.52 + 0.06 * r(), 0.06]];
-    for (const [delay, g] of echoes) {
-      const off = Math.floor(delay * sr);
-      const a = lp(1400 - delay * 1200);
-      let e = 0;
-      for (let i = 0; i < body0.length && i + off < len; i++) {
-        e += (body0[i] - e) * a;
-        out[i + off] += e * g;
-      }
-    }
-    // the action clack (slide / bolt cycling) ~40 ms after the shot
-    if (v.mech > 0) {
-      const at = Math.floor((0.035 + 0.01 * r()) * sr);
-      let ph = 0;
-      for (let i = 0; i < sr * 0.02 && at + i < len; i++) {
-        const t = i * dt;
-        ph += 2 * Math.PI * 3100 * dt;
-        out[at + i] += (Math.sin(ph) * 0.6 + r() * 0.5) * v.mech * Math.exp(-t / 0.0035);
-      }
-    }
-    // punch: soft saturation, then normalise
-    let peak = 0;
-    for (let i = 0; i < len; i++) {
-      const y = Math.tanh(out[i] * 1.6);
-      out[i] = y;
-      const a = Math.abs(y);
-      if (a > peak) peak = a;
-    }
-    const k = peak > 0 ? 0.95 / peak : 1;
-    // a short fade at the very end
-    const fade = Math.floor(sr * 0.05);
-    for (let i = 0; i < len; i++) out[i] *= k * (i > len - fade ? (len - i) / fade : 1);
+    const v = VOICES[weapon] ?? DEFAULT_VOICE;
+    let h = 2166136261;
+    for (let c = 0; c < weapon.length; c++) h = Math.imul(h ^ weapon.charCodeAt(c), 16777619);
+    const data = synthShotSamples(v, (h >>> 0) + i * 7919 + 13, ctx.sampleRate);
+    const buf = ctx.createBuffer(1, data.length, ctx.sampleRate);
+    buf.getChannelData(0).set(data);
     return buf;
   }
 
-  /** Short one-off sound effects (impacts, brass), synthesised on first use. */
-  private effect(name: 'flesh' | 'metal' | 'ground' | 'brass'): AudioBuffer {
+  /**
+   * Build a gun's takes ahead of the first shot, one per timer tick (so no frame is stretched). Called when a gun is taken in hand; harmless to repeat.
+   */
+  prepare(weapon: WeaponId | string): void {
+    if (this.muted || !this.ensure() || !this.ctx) return;
+    const have = this.takes.get(weapon);
+    if (have && have.length >= TAKES) return;
+    if (this.building.has(weapon)) return;
+    this.building.add(weapon);
+    const list = have ?? [];
+    this.takes.set(weapon, list);
+    const next = (): void => {
+      if (!this.ctx) return;
+      if (list.length < TAKES) {
+        list.push(this.makeTake(weapon, list.length));
+        this.timers.push(window.setTimeout(next, 30));
+      } else this.building.delete(weapon);
+    };
+    this.timers.push(window.setTimeout(next, 30));
+  }
+
+  /** The takes that exist now; if none, make ONE on the spot (a few ms) and let `prepare` do the rest. */
+  private shotTakes(weapon: string): AudioBuffer[] {
+    let t = this.takes.get(weapon);
+    if (!t) {
+      t = [];
+      this.takes.set(weapon, t);
+    }
+    if (t.length === 0) t.push(this.makeTake(weapon, 0));
+    if (t.length < TAKES) this.prepare(weapon);
+    return t;
+  }
+
+  /** Short one-off sound effects (impacts, brass, clicks), synthesised on first use (all are tiny). */
+  private effect(name: 'flesh' | 'metal' | 'ground' | 'brass' | 'click'): AudioBuffer {
     let b = this.sfx.get(name);
     if (b) return b;
     const ctx = this.ctx!;
     const sr = ctx.sampleRate;
-    const dur = name === 'brass' ? 0.5 : name === 'metal' ? 0.45 : 0.16;
+    const dur = name === 'brass' ? 0.5 : name === 'metal' ? 0.45 : name === 'click' ? 0.06 : 0.16;
     b = ctx.createBuffer(1, Math.floor(sr * dur), sr);
     const o = b.getChannelData(0);
     const r = rng(name.length * 131 + 7);
     let lpv = 0, ph = 0, ph2 = 0;
+    const clickBp = new Bp(2800, 3, sr);
     for (let i = 0; i < o.length; i++) {
       const t = i / sr;
       const n = r();
       if (name === 'flesh') {
         // a dull wet thwack
         lpv += (n - lpv) * 0.08;
-        ph += 2 * Math.PI * (130 - t * 300) / sr;
+        ph += (2 * Math.PI * (130 - t * 300)) / sr;
         o[i] = (lpv * 2.2 * Math.exp(-t / 0.025) + Math.sin(ph) * 0.7 * Math.exp(-t / 0.035)) * (1 - Math.exp(-t / 0.0006));
       } else if (name === 'metal') {
         // a hard tick and a ringing ricochet that whines down
-        ph += 2 * Math.PI * (2600 - t * 1800) / sr;
-        ph2 += 2 * Math.PI * 4170 / sr;
+        ph += (2 * Math.PI * (2600 - t * 1800)) / sr;
+        ph2 += (2 * Math.PI * 4170) / sr;
         o[i] = n * 0.9 * Math.exp(-t / 0.003) + (Math.sin(ph) * 0.35 + Math.sin(ph2) * 0.15) * Math.exp(-t / 0.12);
       } else if (name === 'ground') {
         lpv += (n - lpv) * 0.25;
-        o[i] = (n * 0.5 * Math.exp(-t / 0.004) + lpv * 1.4 * Math.exp(-t / 0.03));
+        o[i] = n * 0.5 * Math.exp(-t / 0.004) + lpv * 1.4 * Math.exp(-t / 0.03);
+      } else if (name === 'click') {
+        // a mechanical tick: a short band-passed noise burst and a tiny metal ring
+        ph += (2 * Math.PI * 2300) / sr;
+        o[i] = (clickBp.p(n) * 2.2 * Math.exp(-t / 0.0016) + Math.sin(ph) * 0.25 * Math.exp(-t / 0.006)) * 0.8;
       } else {
         // brass case: three little bounces on the ground
         let s = 0;
@@ -242,11 +390,15 @@ export class GunAudio {
     const vol = 1 / (1 + distance / 30);
     if (vol < 0.03) return;
     const takes = this.shotTakes(weapon);
-    const buf = takes[this.take++ % takes.length];
+    // never the same take twice in a row
+    let k = Math.floor(Math.random() * takes.length);
+    if (takes.length > 1 && k === this.lastTake.get(weapon)) k = (k + 1) % takes.length;
+    this.lastTake.set(weapon, k);
     const delay = Math.min(1.2, distance / 343); // sound travels 343 m/s
-    const cutoff = distance > 4 ? Math.max(700, 16000 / (1 + distance / 35)) : 0;
-    this.play(buf, vol, delay, cutoff, 0.97 + Math.random() * 0.06);
-    if (distance === 0 && weapon !== 'revolver') this.play(this.effect('brass'), 0.12, 0.45 + Math.random() * 0.25, 0, 0.9 + Math.random() * 0.2);
+    // far shots lose the crack (the air absorbs the highs) and a little of the level changes shot to shot
+    const cutoff = distance > 4 ? Math.max(600, 15000 / (1 + distance / 30)) : 0;
+    this.play(takes[k], vol * (0.9 + Math.random() * 0.1), delay, cutoff, 0.985 + Math.random() * 0.03);
+    if (distance === 0 && weapon !== 'revolver') this.play(this.effect('brass'), 0.1, 0.4 + Math.random() * 0.3, 0, 0.85 + Math.random() * 0.3);
   }
 
   /** The player's bullet hit something: a body (flesh), a car (metal ricochet) or the ground; `distance` m from the player. */
@@ -257,47 +409,36 @@ export class GunAudio {
     this.play(this.effect(kind), vol, Math.min(0.5, distance / 343), 0, 0.9 + Math.random() * 0.2);
   }
 
-  /** One short metal click: `freq` Hz, `dur` s. */
-  private click(delay: number, freq: number, dur: number, vol: number): void {
-    if (!this.ctx || !this.master) return;
-    const t = this.ctx.currentTime + delay;
-    const o = this.ctx.createOscillator();
-    const g = this.ctx.createGain();
-    o.type = 'square';
-    o.frequency.setValueAtTime(freq, t);
-    o.frequency.exponentialRampToValueAtTime(freq * 0.5, t + dur);
-    g.gain.setValueAtTime(vol, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    o.connect(g).connect(this.master);
-    o.start(t);
-    o.stop(t + dur + 0.01);
+  private tick(delay: number, rate: number, vol: number): void {
+    if (!this.ensure() || !this.ctx) return;
+    this.play(this.effect('click'), vol, delay, 0, rate);
   }
 
   /** Empty gun: a dry click. */
   dry(): void {
-    if (this.muted || !this.ensure()) return;
-    this.click(0, 900, 0.04, 0.18);
+    if (this.muted) return;
+    this.tick(0, 0.95, 0.55);
   }
 
   /** Magazine out - and in. */
   reload(): void {
-    if (this.muted || !this.ensure()) return;
-    this.click(0, 420, 0.07, 0.2);
-    this.click(0.35, 600, 0.05, 0.15);
+    if (this.muted) return;
+    this.tick(0, 0.6, 0.6);
+    this.tick(0.35, 0.8, 0.5);
   }
 
   /** Slide / bolt: the gun is ready. */
   reloadDone(): void {
-    if (this.muted || !this.ensure()) return;
-    this.click(0, 700, 0.05, 0.22);
-    this.click(0.09, 1000, 0.04, 0.2);
+    if (this.muted) return;
+    this.tick(0, 0.75, 0.6);
+    this.tick(0.09, 1.15, 0.5);
   }
 
   /** Ammo picked up. */
   pickup(): void {
-    if (this.muted || !this.ensure()) return;
-    this.click(0, 1200, 0.05, 0.16);
-    this.click(0.07, 1600, 0.07, 0.16);
+    if (this.muted) return;
+    this.tick(0, 1.3, 0.4);
+    this.tick(0.07, 1.6, 0.4);
   }
 
   /** A bullet hits the player (a dull thud). */
@@ -313,5 +454,12 @@ export class GunAudio {
     o.connect(g).connect(this.master);
     o.start(now);
     o.stop(now + 0.2);
+  }
+
+  dispose(): void {
+    for (const t of this.timers) window.clearTimeout(t);
+    this.timers = [];
+    void this.ctx?.close();
+    this.ctx = null;
   }
 }

@@ -69,6 +69,9 @@ export interface BlastOpts {
   pan?: number;
 }
 
+/** Start times (audio clock) of the latest blasts: a bombing run / a burning street must not build hundreds of audio nodes at once. */
+const recent: number[] = [];
+
 /** Play one blast. `dest` is the game's own output (master gain) of that audio context. */
 export function playBlast(ctx: AudioContext, dest: AudioNode, o: BlastOpts): void {
   const K = kit(ctx, dest);
@@ -76,6 +79,12 @@ export function playBlast(ctx: AudioContext, dest: AudioNode, o: BlastOpts): voi
   const d = Math.max(1, o.dist);
   const vol = Math.min(1.6, (o.size * 1.15) / (1 + d / 45));
   if (vol < 0.012) return;
+  // LOAD CONTROL (2026-12-11): the more blasts sounded in the last 1.5 s, the fewer extra layers a new one gets; beyond 8 the new one is skipped
+  const now = ctx.currentTime;
+  while (recent.length && now - (recent[0] ?? 0) > 1.5) recent.shift();
+  if (recent.length >= 8 && d > 25) return;
+  const busy = recent.length >= 3;
+  recent.push(now);
   const t0 = ctx.currentTime + 0.01 + d / 343; // the sound needs time to get here
   const air = Math.max(700, 16000 / (1 + d / 90)); // air absorbs the highs
   const near = Math.max(0, 1 - d / 260); // the crack is only heard nearby
@@ -163,8 +172,8 @@ export function playBlast(ctx: AudioContext, dest: AudioNode, o: BlastOpts): voi
   }
 
   // 5. debris ticks (bombs only, close)
-  if (!cannon && d < 180) {
-    const n = Math.round(6 + o.size * 6);
+  if (!cannon && d < 180 && !busy) {
+    const n = Math.min(10, Math.round(6 + o.size * 6));
     for (let i = 0; i < n; i++) {
       const at = t0 + 0.25 + Math.random() * (0.6 + o.size * 0.5);
       const s = ctx.createBufferSource();

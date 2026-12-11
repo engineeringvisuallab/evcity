@@ -427,7 +427,6 @@ export class TouchControls {
     this.btn(g, { text: '⤓', sub: 'নিচে', hold: 'KeyX', size: 14, pos: { right: U(21), bottom: U(3) } });
     this.btn(g, { text: '🚀', sub: 'বুস্ট', hold: 'ShiftLeft', size: 12, pos: { right: U(37), bottom: U(3) } });
     this.btn(g, { text: '🔫', sub: 'গুলি', hold: 'Mouse0', size: 13, pos: { right: U(3), bottom: U(23) } });
-    this.btn(g, { text: '💣', sub: 'বোমা', tap: 'KeyZ', size: 12, pos: { right: U(18), bottom: U(21) } });
     this.btn(g, { text: 'F', sub: 'নামুন', tap: 'KeyF', size: 11, pos: { right: U(32), bottom: U(19) } });
     this.btn(g, { text: '◀', sub: 'ঘোরা', hold: 'KeyQ', size: 11, pos: { left: U(52), bottom: U(3) } });
     this.btn(g, { text: '▶', sub: 'ঘোরা', hold: 'KeyE', size: 11, pos: { left: U(65), bottom: U(3) } });
@@ -650,7 +649,6 @@ export class TouchControls {
       ['🎓', 'ইঞ্জিনিয়ারিং ট্যুর (Y)', 'KeyY'],
       ['◀', 'আগের ধাপ ( , )', 'Comma'],
       ['▶', 'পরের ধাপ ( . )', 'Period'],
-      ['💣', 'বোমা (Z)', 'KeyZ'],
     ]);
     m.appendChild(sheet);
     m.addEventListener('pointerdown', (e) => {

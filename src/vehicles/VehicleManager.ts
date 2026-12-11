@@ -51,6 +51,9 @@ export interface VehicleManagerDeps {
  * out (he steps out of the right-hand door and runs away); when the player gets out, the empty car is removed by
  * TrafficManager once he has walked off. AI cars use the same Vehicle class with an AIDriver's DriveInput.
  */
+/** Most wrecks kept in the world at once (the oldest beyond this are removed). */
+const MAX_WRECKS = 8;
+
 export class VehicleManager {
   readonly vehicles: Vehicle[] = [];
   driver: Vehicle | null = null;
@@ -400,6 +403,7 @@ export class VehicleManager {
     }
     this.keepTank(dt, focus);
     this.keepParked(dt, focus);
+    this.limitWrecks(dt);
     for (const v of [...this.vehicles]) {
       if (v.enabled) {
         v.tick(dt);
@@ -817,6 +821,28 @@ export class VehicleManager {
         const died = people.damage(p, Math.abs(v.forwardSpeed) * Math.sqrt(s.mass) * 0.12, false, v === this.driver);
         if (v === this.driver && p.role !== 'thug') this.onPersonHit?.(p, died);
       }
+    }
+  }
+
+  /**
+   * WRECK LIMIT (2026-12-11, Roktim: many cars piling up in a fight makes the game hang). Every wreck keeps a physics body, a model and a fire; after a
+   * long fight there can be dozens. The wrecks beyond `MAX_WRECKS` go, the oldest first (never the one the player drives, never a young wreck: it must
+   * be seen first). Checked twice a second.
+   */
+  private wreckT = 0;
+  private limitWrecks(dt: number): void {
+    this.wreckT -= dt;
+    if (this.wreckT > 0) return;
+    this.wreckT = 0.5;
+    const wrecks = this.vehicles.filter((w) => w.state === 'wrecked' && w !== this.driver && !w.occupied);
+    if (wrecks.length <= MAX_WRECKS) return;
+    wrecks.sort((a, b) => b.wreckedFor - a.wreckedFor);
+    for (let k = 0; k < wrecks.length - MAX_WRECKS; k++) {
+      const w = wrecks[k];
+      if (w.wreckedFor < 10) break; // the rest are even younger
+      for (const p of w.removePassengers()) this.people?.dispose(p);
+      const who = this.remove(w);
+      if (who && who !== 'player') this.people?.dispose(who);
     }
   }
 

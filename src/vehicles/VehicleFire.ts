@@ -585,6 +585,15 @@ export class VehicleFire {
   private spent = new WeakSet<object>();
   private cam: THREE.Camera | null = null;
   private time = 0;
+  /** LOAD CONTROL (2026-12-11, Roktim: many cars burning + bombs = the game hangs): how full the flame / smoke pools are (0..1), how many fires burn at once,
+   *  and where the camera is (LOCAL coordinates). Emission and new fireballs shrink when the pools fill up, far fires emit less, and sprites right in front
+   *  of the camera fade out, so a few big screen-filling quads do not cost the whole frame. */
+  private load = 0;
+  private crowd = 1;
+  private camX = 0;
+  private camY = 0;
+  private camZ = 0;
+  private haveCam = false;
   private wx = 1;
   private wz = 0;
   private crackBuf: AudioBuffer | null = null;
@@ -678,19 +687,20 @@ export class VehicleFire {
 
   /** An explosion fireball at a WORLD point: expanding hot gas that then rises, with sparks and a big smoke column. `size` ~ 1 for a car, 2+ for a shell hit. */
   fireball(at: THREE.Vector3, size: number): void {
-    const n = Math.floor(34 * size);
+    const fk = clamp(1.15 - this.load * 1.0, 0.4, 1); // pools nearly full: smaller blasts (the number of live sprites stays bounded)
+    const n = Math.floor(34 * size * fk);
     for (let i = 0; i < n; i++) {
       const a = rnd() * Math.PI * 2;
       const e = (rnd() - 0.2) * 1.1;
       const sp = (3 + rnd() * 8) * size * Math.cos(e);
       this.addFlame(at.x + (rnd() - 0.5) * size, at.y + (rnd() - 0.2) * size, at.z + (rnd() - 0.5) * size, Math.cos(a) * sp, Math.sin(e) * sp * 0.9 + 2 + rnd() * 3, Math.sin(a) * sp, (1 + rnd() * 1.2) * size, 0.7 + rnd() * 0.7, 1, 0.95);
     }
-    for (let i = 0; i < Math.floor(46 * size); i++) {
+    for (let i = 0; i < Math.floor(46 * size * fk); i++) {
       const a = rnd() * Math.PI * 2;
       const sp = (4 + rnd() * 12) * size;
       this.addEmber(at.x, at.y + 0.3, at.z, Math.cos(a) * sp, 3 + rnd() * 10 * size, Math.sin(a) * sp, 0.07 + rnd() * 0.09, 1.2 + rnd() * 2.2);
     }
-    for (let i = 0; i < Math.floor(26 * size); i++) {
+    for (let i = 0; i < Math.floor(26 * size * fk); i++) {
       const a = rnd() * Math.PI * 2;
       const sp = (0.5 + rnd() * 3.5) * size;
       this.addSmoke(at.x, at.y + rnd() * size, at.z, Math.cos(a) * sp, 2.5 + rnd() * 3, Math.sin(a) * sp, (1 + rnd()) * size, (5 + rnd() * 4) * size, 5 + rnd() * 4, 0.75, 0);
@@ -838,6 +848,16 @@ export class VehicleFire {
     this.wz = Math.sin(ang) * sp;
 
     this.scan();
+    let burningNow = 0;
+    for (const r of this.recs.values()) if (r.lvl > 0.1 && !r.smolder) burningNow++;
+    this.crowd = burningNow > 6 ? Math.sqrt(6 / burningNow) : 1; // 24 fires at once: each one emits half
+    if (this.cam) {
+      const e = this.cam.matrixWorld.elements;
+      this.camX = e[12] ?? 0;
+      this.camY = e[13] ?? 0;
+      this.camZ = e[14] ?? 0;
+      this.haveCam = true;
+    }
     for (const [key, rec] of this.recs) {
       this.updateRec(key, rec, dt);
     }
@@ -926,9 +946,12 @@ export class VehicleFire {
 
     // ---- continuous emission
     const sf = rec.sf;
-    rec.accF += (rec.smolder ? 0 : lvl * 70 * sf) * dt;
-    rec.accS += (rec.smolder ? 6 : lvl * 16) * Math.pow(sf, 1.1) * dt;
-    rec.accE += (rec.smolder ? 0 : lvl * (rec.prof.battery ? 22 : 9) * sf) * dt;
+    // fewer particles when the pools are filling up, when many cars burn at once, and for fires far from the camera (nobody sees their flames)
+    const far = rec.dist > 220 ? 0 : rec.dist > 100 ? 0.5 : 1;
+    const ek = this.crowd * clamp(1.25 - this.load * 1.1, 0.25, 1) * far;
+    rec.accF += (rec.smolder ? 0 : lvl * 70 * sf) * dt * ek;
+    rec.accS += (rec.smolder ? 6 : lvl * 16) * Math.pow(sf, 1.1) * dt * ek;
+    rec.accE += (rec.smolder ? 0 : lvl * (rec.prof.battery ? 22 : 9) * sf) * dt * ek;
     for (let i = 0; rec.accF >= 1 && i < 14; i++, rec.accF -= 1) this.emitFlame(rec, lvl);
     for (let i = 0; rec.accS >= 1 && i < 14; i++, rec.accS -= 1) this.emitSmoke(rec, lvl);
     for (let i = 0; rec.accE >= 1 && i < 10; i++, rec.accE -= 1) this.emitEmber(rec, lvl);
@@ -1035,6 +1058,7 @@ export class VehicleFire {
 
     // ---- flames
     this.flameSprites.begin();
+    let liveF = 0, liveS = 0;
     for (const p of this.flames) {
       if (!p.alive) continue;
       p.age += dt;
@@ -1057,7 +1081,8 @@ export class VehicleFire {
       p.y += p.vy * dt;
       p.z += p.vz * dt;
       p.rot += p.rv * dt;
-      const size = p.s0 * (0.7 + 0.9 * Math.sin(Math.min(1, u * 1.6) * Math.PI * 0.5)) * (1 - u * u * 0.65);
+      liveF++;
+      const size = Math.min(7, p.s0 * (0.7 + 0.9 * Math.sin(Math.min(1, u * 1.6) * Math.PI * 0.5)) * (1 - u * u * 0.65));
       const col = fireColor(heat);
       const a = p.a * smooth(0, 0.1, u) * Math.pow(1 - u, 1.2) * (0.35 + 0.65 * heat);
       this.flameSprites.push(p.x - o.x, p.y, p.z - o.z, size, p.rot, col[0] ?? 1, col[1] ?? 0.5, col[2] ?? 0.1, a);
@@ -1084,14 +1109,25 @@ export class VehicleFire {
       p.y += p.vy * dt;
       p.z += p.vz * dt;
       p.rot += p.rv * 0.3 * dt;
-      const size = p.s0 + (p.s1 - p.s0) * Math.pow(u, 0.55);
-      const a = p.a * smooth(0, 0.07, u) * Math.pow(1 - u, 1.4);
+      liveS++;
+      const size = Math.min(14, p.s0 + (p.s1 - p.s0) * Math.pow(u, 0.55)); // (no 25 m quads: they cover the whole screen and every pixel is blended)
+      let a = p.a * smooth(0, 0.07, u) * Math.pow(1 - u, 1.4);
+      if (this.haveCam) {
+        // smoke right at the camera fades out (a wall of blended pixels in front of the lens costs the most and shows nothing)
+        const dx = p.x - o.x - this.camX, dy = p.y - this.camY, dz = p.z - o.z - this.camZ;
+        const d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 < 49) {
+          const f = Math.sqrt(d2) / 7;
+          a *= f * f;
+        }
+      }
       // soot black -> grey (or pale vapour for battery / smouldering smoke), lit orange from below while still near the flames
       const grey = (0.05 + 0.33 * Math.pow(u, 0.7)) * (1 - p.tint) + (0.62 + 0.15 * u) * p.tint;
       const warm = T * (1 - u) * 0.5 * (1 - p.tint * 0.5);
       this.smokeSprites.push(p.x - o.x, p.y, p.z - o.z, size, p.rot, grey + warm * 0.9, grey + warm * 0.4, grey + warm * 0.1, a);
     }
     this.smokeSprites.commit();
+    this.load = Math.max(liveF / this.flames.length, liveS / this.smokes.length);
 
     // ---- embers and sparks
     this.emberSprites.begin();
