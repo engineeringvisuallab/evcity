@@ -16,7 +16,7 @@ import type { CameraMode } from './CameraController';
  *   cine   slowly circling, low, long lens
  * Mouse = look around the car (eases back when the mouse rests), wheel = zoom.
  */
-export type VehicleViewMode = 'low' | 'hood' | 'side' | 'front' | 'drone' | 'cine';
+export type VehicleViewMode = 'low' | 'hood' | 'side' | 'front' | 'drone' | 'cine' | 'air';
 export const VEHICLE_VIEWS: readonly VehicleViewMode[] = ['low', 'hood', 'side', 'front', 'drone', 'cine'];
 export const VEHICLE_VIEW_NAMES: Record<VehicleViewMode, string> = {
   low: 'নিচু চেজ ক্যামেরা',
@@ -25,6 +25,7 @@ export const VEHICLE_VIEW_NAMES: Record<VehicleViewMode, string> = {
   front: 'সামনে থেকে (রিলস শট)',
   drone: 'ড্রোন ভিউ',
   cine: 'সিনেমাটিক ঘূর্ণি',
+  air: 'স্লো-মোশন শট',
 };
 
 /** What this camera needs from a vehicle. */
@@ -43,6 +44,7 @@ const LENS: Record<VehicleViewMode, { near: number; fov: number }> = {
   front: { near: 0.3, fov: 62 },
   drone: { near: 0.5, fov: 56 },
   cine: { near: 0.4, fov: 38 },
+  air: { near: 0.4, fov: 42 },
 };
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -66,6 +68,8 @@ export class VehicleCamera implements CameraMode {
   private flip = new THREE.Quaternion().setFromAxisAngle(UP, Math.PI);
   private tmp = new THREE.Vector3();
   private sc;
+  /** Slow-motion shot: a fixed (tripod) camera on the ground beside the car's path, always looking at the car. */
+  private tripod = new THREE.Vector3();
 
   constructor(
     private camera: THREE.PerspectiveCamera,
@@ -89,6 +93,28 @@ export class VehicleCamera implements CameraMode {
     this.camera.near = LENS[v].near;
     this.camera.fov = this.fov;
     this.camera.updateProjectionMatrix();
+  }
+
+  /** Slow-motion shot: put the tripod on the ground `side` (+1 right, -1 left) of the car and a little ahead of it. */
+  placeAirShot(side: number): boolean {
+    const v = this.source();
+    if (!v) return false;
+    const root = v.model.root;
+    root.updateWorldMatrix(true, false);
+    root.getWorldQuaternion(this.q);
+    this.fwd.set(0, 0, 1).applyQuaternion(this.q);
+    const hx = this.fwd.x, hz = this.fwd.z;
+    const hl = Math.hypot(hx, hz) || 1;
+    const fx = hx / hl, fz = hz / hl;
+    v.getFocus(this.focus);
+    const k = clamp(v.spec.half.z / 2.2, 0.6, 3.2);
+    const rx = -fz, rz = fx; // right of the nose (nose = +Z, left = +X)
+    const px = this.focus.x + fx * 9 * k + rx * side * 13 * k;
+    const pz = this.focus.z + fz * 9 * k + rz * side * 13 * k;
+    this.terrain.sample(px + this.origin.origin.x, pz + this.origin.origin.z, this.sc);
+    const water = Number.isNaN(this.sc.water) ? -Infinity : this.sc.water;
+    this.tripod.set(px, Math.max(this.sc.h, water) + 1.3, pz);
+    return true;
   }
 
   /** Next view of the cycle, or null after the last one (= back to the chase camera). */
@@ -115,6 +141,16 @@ export class VehicleCamera implements CameraMode {
       this.opitch -= this.opitch * e;
     }
 
+    if (this.view === 'air') {
+      v.getFocus(this.focus);
+      this.camera.position.copy(this.tripod);
+      this.camera.lookAt(this.focus);
+      const d = this.camera.position.distanceTo(this.focus);
+      const want = clamp(LENS.air.fov - (d - 12) * 0.6, 26, 48); // a little zoom when the car is far
+      this.fov += (want - this.fov) * (1 - Math.exp(-3 * dt));
+      if (Math.abs(this.camera.fov - this.fov) > 0.01) { this.camera.fov = this.fov; this.camera.updateProjectionMatrix(); }
+      return;
+    }
     const root = v.model.root;
     root.updateWorldMatrix(true, false);
     root.getWorldQuaternion(this.q);

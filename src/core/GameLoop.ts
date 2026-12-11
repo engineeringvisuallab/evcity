@@ -13,6 +13,8 @@ export class GameLoop {
   private prevRaf = 0;
   /** 0 = no limit. Frames (physics + picture) are skipped to stay at this rate: less heat and battery use. */
   maxFps = 0;
+  /** 1 = normal; < 1 = slow motion (the physics steps run slower than real time; the picture still draws every frame). */
+  timeScale = 1;
 
   constructor(
     private time: Time,
@@ -47,7 +49,7 @@ export class GameLoop {
     this.time.advance(frame);
 
     const step = Config.loop.fixedStep;
-    this.accumulator += frame;
+    this.accumulator += frame * this.timeScale;
     let steps = 0;
     while (this.accumulator >= step && steps < Config.loop.maxSubSteps) {
       this.fixedUpdate(step);

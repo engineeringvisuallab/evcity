@@ -1002,6 +1002,17 @@ export class Vehicle implements OrbitTarget {
     }
   }
 
+  /** Wheels touching the ground right now (0 = in the air). */
+  get wheelsDown(): number {
+    return this.wheelsOnGround;
+  }
+
+  /** REELS SLOW-MOTION: height (m) above the first solid thing below while ALL wheels are off the ground in normal driving; 0 when on the ground or in flight / dive / rail mode. */
+  airHeight(): number {
+    if (this.mode !== 'drive' || this.wheelsOnGround > 0) return 0;
+    return this.probeBelow();
+  }
+
   /** Distance (m) from the tyre bottoms down to the first solid thing below (road deck, bridge, roof, ground), Infinity if there is nothing within 80 m. */
   private probeBelow(): number {
     const R = this.d.physics.RAPIER;

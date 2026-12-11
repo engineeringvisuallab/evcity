@@ -7,6 +7,7 @@ import { CameraController } from '../camera/CameraController';
 import { OrbitCamera } from '../camera/OrbitCamera';
 import { DriverCamera } from '../camera/DriverCamera';
 import { VEHICLE_VIEW_NAMES, VehicleCamera } from '../camera/VehicleCamera';
+import { AirCinematic } from '../camera/AirCinematic';
 import { FirstPersonCamera } from '../camera/FirstPersonCamera';
 import { TRAIN_VIEW_NAMES, TrainCamera } from '../camera/TrainCamera';
 import { TunnelProbe } from '../trains/TunnelProbe';
@@ -390,6 +391,7 @@ export class Engine {
   private tmpB = new THREE.Vector3();
   private orbit: OrbitCamera;
   private vehicleCam!: VehicleCamera;
+  private airCine!: AirCinematic;
   private tmpPoliceFocus = new THREE.Vector3();
   private tmpVec = new THREE.Vector3();
   readonly environment: Environment;
@@ -547,6 +549,7 @@ export class Engine {
     // C while driving: reels cameras (low / hood / side / front / drone / cine), C again at the end = back to the chase camera
     this.vehicleCam = new VehicleCamera(this.camera, this.input, () => this.vehicles.driver, this.world.origin, this.world.terrain);
     this.cameraController.setVehicleCamera(this.vehicleCam);
+    this.airCine = new AirCinematic(this.cameraController, this.vehicleCam, (m) => this.toast.show(m, 2200));
     // P on foot: the player's own eyes (the orbit camera's yaw / elevation / aimFactor stay in step, so walking and shooting work as before)
     this.firstPerson = new FirstPersonCamera(this.camera, this.input, this.player, physics, this.world.terrain, this.world.origin, this.orbit, this.camera.fov);
     this.cameraController.setFirstPersonCamera(this.firstPerson);
@@ -1250,6 +1253,13 @@ export class Engine {
       if (this.shadows.atFloor) this.dynRes.sample(dt);
       this.slowWatch?.sample(dt, this.shadows.level === 'off' && this.dynRes.scale <= Q.minScale + 0.001);
     }
+    {
+      // reels slow motion: the loop already ran this frame's physics at `used` speed; everything drawn / animated now slows with it
+      const used = this.loop.timeScale;
+      const drv = this.vehicles.driver;
+      this.loop.timeScale = this.airCine.update(dt, drv, this.cameraController.isDriverView || this.cameraController.isFreeFly || !!this.helis.pilot || !!this.boats.skipper);
+      dt *= used;
+    }
     if (this.input.touchEnabled) {
       // mobile: pick the on-screen layout (joystick / steering wheel + pedals / flight buttons ...)
       const drv = this.vehicles.driver;
@@ -1297,7 +1307,10 @@ export class Engine {
     // C while driving a car (Z for the amphibious Suprim, where C = dive): next reels camera
     {
       const d = this.vehicles.driver;
-      if (d && !this.cameraController.isDriverView && !this.cameraController.isFreeFly && !this.helis.pilot && !this.boats.skipper && this.input.wasPressed(d.spec.amphibious ? 'KeyZ' : 'KeyC')) this.cycleVehicleView();
+      if (d && !this.cameraController.isDriverView && !this.cameraController.isFreeFly && !this.helis.pilot && !this.boats.skipper && this.input.wasPressed(d.spec.amphibious ? 'KeyZ' : 'KeyC')) {
+        if (this.airCine.isActive) { this.airCine.cancel(); this.loop.timeScale = 1; this.cameraController.exitVehicleView(); } else this.cycleVehicleView();
+      }
+      if (d && this.input.wasPressed('KeyJ')) this.airCine.toggle();
       if (this.cameraController.isVehicleView && (!d || this.cameraController.isFreeFly || this.helis.pilot || this.boats.skipper)) this.cameraController.exitVehicleView();
     }
     if (this.input.wasPressed('Backquote')) this.cycleRenderQuality();
