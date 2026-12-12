@@ -85,6 +85,7 @@ import { AmbientNature } from '../audio/AmbientNature';
 import { AnimalCallDriver } from '../audio/AnimalSounds';
 import type { TerrainSample } from '../terrain/Lakes';
 import { Fishing } from '../hunting/Fishing';
+import { FishMarketUI } from '../hunting/FishingUI';
 import { ArmyGarrison } from '../army/ArmyGarrison';
 import { StreetVoices } from '../audio/StreetVoices';
 import { EmergencyServices } from '../emergency/EmergencyServices';
@@ -281,6 +282,8 @@ export class Engine {
   readonly animals: AnimalManager;
   /** FISHING (K at the water's edge). */
   readonly fishing: Fishing;
+  /** H: fish basket, the fish market (paikari offers, haggling), tackle shop, record book. */
+  readonly fishMarket: FishMarketUI;
   /** Soldiers, tanks and the army helicopter at the cantonment. */
   readonly garrison: ArmyGarrison;
   /** People near the player talk (browser speech, own voice per person). */
@@ -972,7 +975,7 @@ export class Engine {
       () =>
         !this.player.active || this.player.inVehicle || this.cameraController.isFreeFly || !!this.vehicles.driver || !!this.helis.pilot || !!this.boats.skipper ||
         this.trainRider.riding || this.planeRider.riding || this.anyJetRiding || this.mall.inside || this.library.inside || this.agro.inside ||
-        this.settingsMenu.isOpen || this.exportPanel.isOpen || this.missions.isOpen || this.vehicleMenu.isOpen,
+        this.settingsMenu.isOpen || this.exportPanel.isOpen || this.missions.isOpen || this.vehicleMenu.isOpen || this.fishMarket?.isOpen,
       () => {
         const p = this.player.getWorldPosition(new THREE.Vector3());
         return { x: p.x, z: p.z };
@@ -1030,7 +1033,19 @@ export class Engine {
     this.garrison = new ArmyGarrison({ terrain: this.world.terrain, people: this.people, vehicles: this.vehicles, helis: this.helis, playerWorld: (out) => this.controlledWorld(out) });
     this.fishing = new Fishing({
       root: this.world.root, terrain: this.world.terrain, playerModelRoot: this.player.model.root, origin: () => this.world.origin.origin,
-      lure: (x, z) => this.animals.lureAt(x, z), catchFish: (x, z) => this.animals.catchFish(x, z), notify: (t) => this.toast?.show(t, 3200),
+      lure: (x, z) => this.animals.lureAt(x, z), catchFish: (x, z) => this.animals.catchFish(x, z), notify: (t) => this.toast?.show(t, 3600),
+      parent: container, hours: () => this.environment.hours, rain: () => this.weather?.intensity ?? 0, now: () => this.time.elapsed,
+    });
+    this.fishMarket = new FishMarketUI({
+      parent: container, profile: this.fishing.profile, lockTarget: this.renderer.domElement,
+      now: () => this.time.elapsed,
+      playerXZ: () => { const p = this.player.getWorldPosition(new THREE.Vector3()); return { x: p.x, z: p.z }; },
+      balance: () => this.economy.balance,
+      earn: (g, why) => this.economy.bonus(g, why),
+      spend: (g, why) => { this.economy.buy(g, why); },
+      toast: (t) => this.toast?.show(t, 3200),
+      blocked: () => !this.player.active || this.player.inVehicle || this.player.swimming || !!this.vehicles.driver || !!this.helis.pilot || !!this.boats.skipper || this.trainRider.riding || this.planeRider.riding || this.anyJetRiding || this.cameraController.isFreeFly || this.mall.inside || this.library.inside || this.agro.inside || this.vehicleMenu.isOpen || this.settingsMenu.isOpen || this.missions.isOpen,
+      changed: () => this.fishing.refresh(),
     });
     this.voice = new VoiceManager(new Subtitles(container));
     this.streetVoices = new StreetVoices({
@@ -1447,9 +1462,15 @@ export class Engine {
       this.animalCalls.update(dt, lx, ly, lz, this.callRight.x, this.callRight.z, this.environment.hours, this.animals.animals,
         (fn) => this.birds.forEachNear(lx, ly, lz, 160, fn));
     }
-    if (this.input.wasPressed('KeyK')) this.fishing.press(!this.player.inVehicle && !this.player.swimming && !this.vehicles.driver && !this.helis.pilot && !this.boats.skipper);
+    const fishFoot = !this.player.inVehicle && !this.player.swimming && !this.vehicles.driver && !this.helis.pilot && !this.boats.skipper;
+    if (this.fishMarket.isOpen) { if (this.fishing.active) this.fishing.stop(); } // the H panel is open: no fishing under it
+    else {
+      if (this.input.wasPressed('KeyK')) this.fishing.press(fishFoot);
+      if (this.input.wasPressed('KeyG') && fishFoot && !this.mall.inside && !this.library.inside && !this.agro.inside) this.fishing.cycleBait();
+    }
     if (this.fishing.active && (this.player.horizSpeed > 1.5 || this.player.inVehicle || this.player.swimming)) this.fishing.stop();
-    this.fishing.update(dt, this.time.elapsed);
+    this.fishing.update(dt, this.time.elapsed, this.input.isDown('KeyK'));
+    this.fishMarket.update(dt);
     if (this.input.wasPressed('KeyU')) {
       // U = full-screen map (wheel zoom, wheel-click move); Shift+U = the old minimap zoom cycle (N = the vehicle menu)
       if (this.input.isDown('ShiftLeft') || this.input.isDown('ShiftRight')) this.setMapZoom((this.minimap.zoomLevel + 1) % 4);
@@ -2023,6 +2044,7 @@ export class Engine {
     this.combat.setMuted(muted);
     this.explosions.setMuted(muted);
     this.weather?.setMuted(muted);
+    this.fishing?.setMuted(muted);
     this.hudSettings.set('muted', muted);
     this.settingsMenu?.refresh();
   }

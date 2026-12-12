@@ -1,3 +1,4 @@
+import { roofBoxFor } from './RoofCollider';
 import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { OrbitTarget } from '../camera/OrbitCamera';
@@ -203,6 +204,8 @@ export class Vehicle implements OrbitTarget {
   readonly model: VehicleModel;
   readonly body: RAPIER.RigidBody;
   readonly collider: RAPIER.Collider;
+  /** Box over the drawn cabin / roof (RoofCollider.ts): a rolled-over vehicle rests on its roof, not on the flat chassis box. */
+  roofCollider: RAPIER.Collider | null = null;
   readonly powertrain: Powertrain;
   private controller: RAPIER.DynamicRayCastVehicleController;
 
@@ -393,6 +396,13 @@ export class Vehicle implements OrbitTarget {
     this.model = new VehicleModel(s);
     this.lights = new VehicleLights(this.model.root, s);
     d.scene.add(this.model.root);
+    const roof = roofBoxFor(this.model.root, s);
+    if (roof) {
+      this.roofCollider = d.physics.world.createCollider(
+        R.ColliderDesc.cuboid(roof.hx, roof.hy, roof.hz).setTranslation(roof.cx, roof.cy, roof.cz).setDensity(0).setFriction(CRASH_FRICTION).setRestitution(CRASH_BOUNCE).setRestitutionCombineRule(R.CoefficientCombineRule.Max),
+        this.body,
+      );
+    }
 
     this.prevPos.copy(local);
     this.currPos.copy(local);

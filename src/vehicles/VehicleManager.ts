@@ -104,7 +104,10 @@ export class VehicleManager {
 
   /** The vehicle a Rapier collider belongs to (for bullets). */
   byCollider(handle: number): Vehicle | null {
-    return this.byHandle.get(handle) ?? null;
+    const v = this.byHandle.get(handle);
+    if (v) return v;
+    for (const q of this.vehicles) if (q.roofCollider && q.roofCollider.handle === handle) return q; // the roof box of a vehicle (RoofCollider.ts)
+    return null;
   }
 
   /** The war tank: parked at `x, z`; when it is destroyed a new one appears there after a while. */

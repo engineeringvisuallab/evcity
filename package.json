@@ -125,7 +125,9 @@
     "test:wanted": "tsx scripts/wanted-test.ts",
     "test:start": "tsx scripts/start-test.ts",
     "test:daynight": "tsx scripts/daynight-test.ts",
-    "test:rain": "tsx scripts/rain-test.ts"
+    "test:rain": "tsx scripts/rain-test.ts",
+    "test:rollover": "tsx scripts/rollover-roof-test.ts",
+    "test:fishing": "tsx scripts/fishing-test.ts && tsx scripts/fishing-sim-test.ts"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",

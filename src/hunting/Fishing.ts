@@ -1,11 +1,20 @@
-// FISHING (Roktim 2026-12-07: "fish shikar kora jabe"): stand at the edge of a pond / river / the Jamuna and press K.
-// A bamboo rod appears in the hands, the line flies out and a red-white float lands on the water 7 - 11 m ahead. The nearest fish school
-// swims to the bait; after a while the float bobs, then is pulled under: press K quickly to strike and the fish comes flying out of the
-// water to the bank. Too late and the fish gets away. K while waiting reels the line back in. Everything is built in code.
+// FISHING (real): stand at the edge of a pond / river / lake / the sea and press K.
+//   K (hold)  throw power meter (0 -> 1 -> 0), let go = the float flies out: weak throw 5 m, full throw as far as the rod can (bamboo 13, spinning 24, sea rod 36 m).
+//   wait      the float rests; a fish of THIS water (pond / river / lake / sea), at THIS hour, with THIS bait and rain, comes (FishSpecies.ts). No school near = nothing bites.
+//   nibble    the float twitches: too early a pull scares the fish. bite = the float goes under: press K at once (strike).
+//   fight     the fish runs and rests (FishFight.ts): hold K to wind in while it rests, let go while it runs; too much tension = the line snaps; slack too long = it escapes.
+//   land      the fish goes into the basket (24 max, it spoils without ice); H opens the basket / the fish market / the tackle shop (FishingUI.ts).
+//   G         change bait.   Bait is used up when a fish takes it. Rods and baits are bought in the markets for Gold.
+// Everything is built in code.
 import * as THREE from 'three';
 import type { TerrainGenerator } from '../terrain';
 import type { TerrainSample } from '../terrain/Lakes';
+import { Config } from '../core/Config';
 import { buildReefFishGeometry } from '../water/ReefFish';
+import { BAITS, FISH_BY_ID, RODS, pickSpecies, rollKg, waitSeconds, type FishSpecies, type Habitat } from './FishSpecies';
+import { FishProfile } from './FishBasket';
+import { LAND_DIST, fightParams, fightStep, newFight, type FightParams, type FightState } from './FishFight';
+import { FishingHUD } from './FishingUI';
 
 export interface FishingDeps {
   /** world.root: children use ABSOLUTE world coordinates. */
@@ -18,17 +27,64 @@ export interface FishingDeps {
   lure: (x: number, z: number) => number;
   catchFish: (x: number, z: number) => { theme: [number, number, number]; size: number; pat: number } | null;
   notify: (text: string) => void;
+  /** Where the HUD is drawn. */
+  parent: HTMLElement;
+  /** Hour of the day 0..24, rain 0..1, game time in seconds. */
+  hours: () => number;
+  rain: () => number;
+  now: () => number;
 }
 
-type State = 'off' | 'cast' | 'wait' | 'nibble' | 'bite' | 'reel' | 'land';
+type State = 'off' | 'charge' | 'cast' | 'wait' | 'nibble' | 'bite' | 'fight' | 'reel' | 'land';
 
-const FISH_NAMES = ['রুই', 'কাতলা', 'মৃগেল', 'পাঙ্গাস', 'তেলাপিয়া', 'শিং', 'বোয়াল', 'চিতল', 'ইলিশ', 'পুঁটি', 'কই', 'শোল'];
+/** Small sounds made with WebAudio (no files). */
+class FishingSfx {
+  private ctx: AudioContext | null = null;
+  private noise: AudioBuffer | null = null;
+  muted = false;
+  private c(): AudioContext | null {
+    if (this.muted) return null;
+    if (!this.ctx) {
+      try { const A = (window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext); this.ctx = new A(); } catch { return null; }
+    }
+    if (this.ctx.state === 'suspended') void this.ctx.resume();
+    return this.ctx;
+  }
+  private burst(dur: number, type: BiquadFilterType, freq: number, gain: number): void {
+    const c = this.c(); if (!c) return;
+    if (!this.noise) { this.noise = c.createBuffer(1, c.sampleRate * 0.6, c.sampleRate); const ch = this.noise.getChannelData(0); for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1; }
+    const s = c.createBufferSource(); s.buffer = this.noise;
+    const f = c.createBiquadFilter(); f.type = type; f.frequency.value = freq;
+    const g = c.createGain(); g.gain.setValueAtTime(gain, c.currentTime); g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + dur);
+    s.connect(f); f.connect(g); g.connect(c.destination); s.start(); s.stop(c.currentTime + dur);
+  }
+  private tone(freq: number, dur: number, gain: number, type: OscillatorType = 'sine', delay = 0): void {
+    const c = this.c(); if (!c) return;
+    const o = c.createOscillator(); o.type = type; o.frequency.value = freq;
+    const g = c.createGain(); const t0 = c.currentTime + delay;
+    g.gain.setValueAtTime(gain, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+    o.connect(g); g.connect(c.destination); o.start(t0); o.stop(t0 + dur);
+  }
+  splash(big = false): void { this.burst(big ? 0.45 : 0.22, 'lowpass', big ? 1500 : 2400, big ? 0.3 : 0.14); }
+  plop(): void { this.tone(260, 0.1, 0.12); this.burst(0.12, 'lowpass', 900, 0.1); }
+  tick(): void { this.tone(1700, 0.018, 0.05, 'square'); }
+  snap(): void { this.burst(0.14, 'highpass', 3500, 0.3); this.tone(900, 0.08, 0.1, 'sawtooth'); }
+  chime(): void { this.tone(660, 0.18, 0.1); this.tone(880, 0.22, 0.1, 'sine', 0.12); this.tone(1320, 0.3, 0.08, 'sine', 0.26); }
+  bite(): void { this.tone(520, 0.07, 0.1); this.tone(620, 0.09, 0.1, 'sine', 0.08); }
+}
 
 export class Fishing {
+  readonly profile = new FishProfile();
+  private hud: FishingHUD;
+  private sfx = new FishingSfx();
   private state: State = 'off';
   private t = 0;
   private waitFor = 0;
+  private waitAcc = 0;
+  private noFish = 0;
   private rod: THREE.Group;
+  private rodMat!: THREE.MeshStandardMaterial;
+  private reelMesh!: THREE.Mesh;
   private tip: THREE.Object3D;
   private float: THREE.Group;
   private line: THREE.Line;
@@ -39,14 +95,37 @@ export class Fishing {
   private fx = 0; private fz = 0; private water = 0;
   private from = new THREE.Vector3();
   private tipW = new THREE.Vector3();
-  private catchInfo: { name: string; kg: number } | null = null;
+  private px = 0; private pz = 0;
+  private catchInfo: { sp: FishSpecies; kg: number } | null = null;
   caught = 0;
+  // throw
+  private power = 0;
+  private chargeT = 0;
+  private castDist = 0;
+  private castDur = 0.9;
+  // what bites
+  private habitat: Habitat = 'pond';
+  private target: FishSpecies | null = null;
+  // fight
+  private fs: FightState | null = null;
+  private fp: FightParams | null = null;
+  private fishPos = new THREE.Vector3();
+  private fishHeading = 0;
+  private leap = 0;
+  private lastChip = '';
+  private tickT = 0;
+  private nibbleT = 0;
+  private rings: { m: THREE.Mesh; age: number; life: number; size: number }[] = [];
+  private dropPos = new Float32Array(40 * 3);
+  private dropVel = new Float32Array(40 * 3);
+  private dropLife = new Float32Array(40);
+  private drops!: THREE.Points;
 
   constructor(private d: FishingDeps) {
     this.s = d.terrain.makeSample();
     // ---- bamboo rod: tapered segments with darker nodes, a cork grip and a little reel ----
     this.rod = new THREE.Group();
-    const bamboo = new THREE.MeshStandardMaterial({ color: 0xc9b072, roughness: 0.6 });
+    const bamboo = this.rodMat = new THREE.MeshStandardMaterial({ color: 0xc9b072, roughness: 0.6 });
     const node = new THREE.MeshStandardMaterial({ color: 0x8a7240, roughness: 0.7 });
     const grip = new THREE.MeshStandardMaterial({ color: 0x5a3c22, roughness: 0.9 });
     const L = 3.2;
@@ -63,7 +142,7 @@ export class Fishing {
     const g = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.022, 0.34, 10), grip);
     g.position.y = 0.17;
     this.rod.add(g);
-    const reel = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.03, 14), new THREE.MeshStandardMaterial({ color: 0x30353a, metalness: 0.6, roughness: 0.4 }));
+    const reel = this.reelMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.03, 14), new THREE.MeshStandardMaterial({ color: 0x30353a, metalness: 0.6, roughness: 0.4 }));
     reel.rotation.z = Math.PI / 2;
     reel.position.set(0.04, 0.38, 0);
     this.rod.add(reel);
@@ -101,15 +180,47 @@ export class Fishing {
     this.fish = new THREE.Mesh(buildReefFishGeometry(2), this.fishMat);
     this.fish.visible = false;
     d.root.add(this.fish);
+
+    // ---- water rings + splash drops ----
+    const ringGeo = new THREE.RingGeometry(0.12, 0.16, 28);
+    ringGeo.rotateX(-Math.PI / 2);
+    for (let i = 0; i < 5; i++) {
+      const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false }));
+      m.visible = false;
+      d.root.add(m);
+      this.rings.push({ m, age: 9, life: 1.4, size: 1 });
+    }
+    const dg = new THREE.BufferGeometry();
+    dg.setAttribute('position', new THREE.BufferAttribute(this.dropPos, 3));
+    this.drops = new THREE.Points(dg, new THREE.PointsMaterial({ color: 0xe6f6ff, size: 0.09, transparent: true, opacity: 0.9, depthWrite: false }));
+    this.drops.frustumCulled = false;
+    this.drops.visible = false;
+    d.root.add(this.drops);
+    this.hud = new FishingHUD(d.parent);
   }
 
   get active(): boolean { return this.state !== 'off'; }
+  /** true while the K key must stay held (throw power / fight): the Engine passes K's state to update(). */
+  get busy(): boolean { return this.state === 'charge' || this.state === 'fight'; }
+
+  setMuted(m: boolean): void { this.sfx.muted = m; }
+
+  /** G: next bait you own. */
+  cycleBait(): void {
+    if (this.state !== 'off' && this.state !== 'wait') return;
+    const b = this.profile.cycleBait();
+    this.d.notify(`টোপ: ${BAITS[b].bn} (আছে ${this.profile.baits[b]}টা)`);
+    this.chip(true);
+  }
+
+  /** Refresh the HUD chip after a purchase. */
+  refresh(): void { this.chip(true); }
 
   /** K pressed (on foot, not swimming). */
   press(onFoot: boolean): void {
     if (!onFoot) { if (this.active) this.stop(); return; }
     switch (this.state) {
-      case 'off': this.tryCast(); break;
+      case 'off': this.startCharge(); break;
       case 'bite': this.strike(); break;
       case 'nibble': this.d.notify('একটু বেশি তাড়াতাড়ি টান দিলেন — মাছ ভয় পেয়ে গেল'); this.reelIn(); break;
       case 'wait': this.reelIn(); break;
@@ -120,62 +231,189 @@ export class Fishing {
   stop(): void {
     this.state = 'off';
     this.rod.visible = this.float.visible = this.line.visible = this.fish.visible = false;
+    this.fs = null;
+    this.hud.hideAll();
+    this.lastChip = '';
   }
 
-  private tryCast(): void {
-    const root = this.d.playerModelRoot;
-    const o = this.d.origin();
-    const yaw = root.rotation.y;
-    const px = root.position.x + o.x, pz = root.position.z + o.z;
-    for (const dist of [9, 7, 11, 5, 13]) {
-      const x = px + Math.sin(yaw) * dist, z = pz + Math.cos(yaw) * dist;
-      this.d.terrain.sample(x, z, this.s);
-      if (!Number.isNaN(this.s.water) && this.s.water - this.s.h > 0.35) {
-        this.fx = x; this.fz = z; this.water = this.s.water;
-        this.state = 'cast';
-        this.t = 0;
-        this.rod.visible = this.line.visible = this.float.visible = true;
-        this.from.set(px, root.position.y + (o.y || 0) + 2.2, pz);
-        return;
-      }
-    }
-    this.d.notify('🎣 পানির ধারে দাঁড়িয়ে পানির দিকে মুখ করুন, তারপর K');
+  private playerPos(): THREE.Vector3 {
+    const root = this.d.playerModelRoot, o = this.d.origin();
+    this.px = root.position.x + o.x; this.pz = root.position.z + o.z;
+    return this.from.set(this.px, root.position.y + (o.y || 0) + 2.2, this.pz);
+  }
+
+  /** The water point `dist` m in front of the player (null = no water there). */
+  private waterAt(dist: number): { x: number; z: number; water: number; h: number; fx: number; fz: number } | null {
+    const yaw = this.d.playerModelRoot.rotation.y;
+    const x = this.px + Math.sin(yaw) * dist, z = this.pz + Math.cos(yaw) * dist;
+    this.d.terrain.sample(x, z, this.s);
+    if (Number.isNaN(this.s.water) || this.s.water - this.s.h <= 0.35) return null;
+    return { x, z, water: this.s.water, h: this.s.h, fx: this.s.fx, fz: this.s.fz };
+  }
+
+  private startCharge(): void {
+    if (!this.profile.hasBait()) { this.d.notify('🎣 টোপ নেই — বাজারের আড়তে গিয়ে টোপ কিনুন (H)'); return; }
+    this.playerPos();
+    const R = RODS[this.profile.rod];
+    let any = false;
+    for (let dd = R.castMin; dd <= R.castMax; dd += 1.5) if (this.waterAt(dd)) { any = true; break; }
+    if (!any) { this.d.notify('🎣 পানির ধারে দাঁড়িয়ে পানির দিকে মুখ করুন, তারপর K চেপে ধরুন'); return; }
+    this.applyRodLook();
+    this.state = 'charge';
+    this.t = 0; this.chargeT = 0; this.power = 0;
+    this.rod.visible = true;
+    this.chip(true);
+  }
+
+  private applyRodLook(): void {
+    const id = this.profile.rod;
+    this.rodMat.color.setHex(id === 'bamboo' ? 0xc9b072 : id === 'spin' ? 0x1d2630 : 0x24352a);
+    this.reelMesh.scale.setScalar(id === 'sea' ? 1.7 : id === 'spin' ? 1.2 : 1);
+    this.rod.scale.y = id === 'sea' ? 1.15 : id === 'spin' ? 0.95 : 1;
+  }
+
+  private doCast(power: number): void {
+    const R = RODS[this.profile.rod];
+    this.playerPos();
+    const want = R.castMin + (R.castMax - R.castMin) * power;
+    let hit: ReturnType<Fishing['waterAt']> = null, dist = want;
+    for (; dist >= R.castMin - 0.01; dist -= 1.0) { hit = this.waterAt(dist); if (hit) break; }
+    if (!hit) { for (dist = want + 1; dist <= R.castMax; dist += 1.0) { hit = this.waterAt(dist); if (hit) break; } }
+    if (!hit) { this.d.notify('🎣 ওদিকে পানি নেই'); this.stop(); return; }
+    this.fx = hit.x; this.fz = hit.z; this.water = hit.water;
+    this.castDist = dist;
+    const sea = Math.abs(hit.water - Config.terrain.seaLevel) < 0.4;
+    this.habitat = sea ? 'sea' : Math.abs(hit.fx) + Math.abs(hit.fz) > 0.15 ? 'river' : hit.water - hit.h > 4 ? 'lake' : 'pond';
+    const h = this.d.hours(), rain = this.d.rain(), bait = this.profile.bait;
+    this.target = pickSpecies(this.habitat, h, bait, rain, Math.random);
+    this.waitFor = waitSeconds(this.target, h, bait, rain, Math.random);
+    this.waitAcc = 0; this.noFish = 0;
+    this.state = 'cast';
+    this.t = 0;
+    this.castDur = 0.55 + dist * 0.035;
+    this.float.visible = this.line.visible = true;
+    this.sfx.tick();
   }
 
   private reelIn(): void {
     this.state = 'reel';
     this.t = 0;
     this.from.copy(this.float.position);
+    this.hud.setHint(null); this.hud.showFight(null); this.hud.showPower(null);
   }
 
   private strike(): void {
     const c = this.d.catchFish(this.fx, this.fz);
-    if (!c) { this.d.notify('মাছটা ছুটে গেল!'); this.reelIn(); return; }
-    const name = FISH_NAMES[Math.floor(Math.random() * FISH_NAMES.length)];
-    const len = Math.max(0.18, c.size * 1.25);
-    const kg = Math.max(0.15, Math.round(len * len * len * 14 * 10) / 10);
-    this.catchInfo = { name, kg };
-    this.fishMat.color.setRGB(Math.min(1, c.theme[0] * 0.6), Math.min(1, c.theme[1] * 0.6), Math.min(1, c.theme[2] * 0.6));
+    const sp = this.target;
+    if (!c || !sp) { this.d.notify('মাছটা ছুটে গেল!'); this.reelIn(); return; }
+    const R = RODS[this.profile.rod];
+    const kg = rollKg(sp, Math.random);
+    this.catchInfo = { sp, kg };
+    this.fp = fightParams(sp.fight, kg, sp.kg[1], R.maxKg, R.reelSpeed);
+    this.playerPos();
+    this.fs = newFight(Math.max(5, Math.hypot(this.fx - this.px, this.fz - this.pz)), Math.random);
+    const len = Math.max(0.16, Math.cbrt(kg / 14));
+    this.fishMat.color.setRGB(sp.color[0], sp.color[1], sp.color[2]);
     this.fish.scale.setScalar(len);
+    this.fish.rotation.order = 'YXZ';
     this.fish.visible = true;
-    this.state = 'land';
-    this.t = 0;
-    this.from.set(this.fx, this.water, this.fz);
+    this.fishPos.set(this.fx, this.water - 0.3, this.fz);
+    this.state = 'fight';
+    this.t = 0; this.leap = 0; this.tickT = 0;
+    this.ripple(this.fx, this.water, this.fz, 1.6);
+    this.splash(this.fx, this.water, this.fz, 14, 1.4);
+    this.sfx.splash(true);
+    this.d.notify(kg > R.maxKg ? '🎣 ভারী মাছ! ছিপ বেঁকে যাচ্ছে — সাবধান!' : '🎣 মাছ আটকেছে! মাছ থামলে K চেপে গুটান, ছুটলে ছাড়ুন');
   }
 
-  update(dt: number, time: number): void {
+  private finishLanding(): void {
+    const ci = this.catchInfo;
+    this.caught++;
+    if (ci) {
+      const rec = this.profile.record(ci.sp.id, ci.kg);
+      const f = this.profile.add(ci.sp.id, ci.kg, this.d.now());
+      const val = Math.round(ci.sp.priceKg * ci.kg);
+      if (f) this.d.notify(`🐟 ${ci.sp.bn}, ${ci.kg} কেজি${rec ? ' — 🏆 নতুন রেকর্ড!' : ''} (বাজারে ~${val} গোল্ড) · ঝুড়ি ${this.profile.basket.length}/24`);
+      else this.d.notify(`🐟 ${ci.sp.bn} ${ci.kg} কেজি ধরলেন, কিন্তু ঝুড়ি ভর্তি — ছেড়ে দিলেন (আড়তে গিয়ে মাছ বেচুন, H)`);
+      this.sfx.chime();
+    }
+    this.stop();
+  }
+
+  // ---------------------------------------------------------------- effects
+  private ripple(x: number, y: number, z: number, size: number): void {
+    const r = this.rings.reduce((a, b) => (b.age > a.age ? b : a));
+    r.age = 0; r.life = 1.3 + size * 0.4; r.size = size;
+    r.m.position.set(x, y + 0.03, z);
+    r.m.visible = true;
+  }
+  private splash(x: number, y: number, z: number, n: number, power: number): void {
+    let k = 0;
+    for (let i = 0; i < 40 && k < n; i++) {
+      if (this.dropLife[i] > 0) continue;
+      this.dropPos[i * 3] = x + (Math.random() - 0.5) * 0.25; this.dropPos[i * 3 + 1] = y; this.dropPos[i * 3 + 2] = z + (Math.random() - 0.5) * 0.25;
+      this.dropVel[i * 3] = (Math.random() - 0.5) * 2 * power; this.dropVel[i * 3 + 1] = (1.8 + Math.random() * 2.2) * power; this.dropVel[i * 3 + 2] = (Math.random() - 0.5) * 2 * power;
+      this.dropLife[i] = 0.7 + Math.random() * 0.5;
+      k++;
+    }
+    this.drops.visible = true;
+  }
+  private updateFx(dt: number): void {
+    for (const r of this.rings) {
+      if (!r.m.visible) continue;
+      r.age += dt;
+      const k = r.age / r.life;
+      if (k >= 1) { r.m.visible = false; continue; }
+      r.m.scale.setScalar(1 + k * 7 * r.size);
+      (r.m.material as THREE.MeshBasicMaterial).opacity = (1 - k) * 0.7;
+    }
+    let any = false;
+    for (let i = 0; i < 40; i++) {
+      if (this.dropLife[i] <= 0) { this.dropPos[i * 3 + 1] = -9999; continue; }
+      any = true;
+      this.dropLife[i] -= dt;
+      this.dropVel[i * 3 + 1] -= 9.8 * dt;
+      this.dropPos[i * 3] += this.dropVel[i * 3] * dt; this.dropPos[i * 3 + 1] += this.dropVel[i * 3 + 1] * dt; this.dropPos[i * 3 + 2] += this.dropVel[i * 3 + 2] * dt;
+      if (this.dropPos[i * 3 + 1] < this.water) this.dropLife[i] = 0;
+    }
+    (this.drops.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+    this.drops.visible = any;
+  }
+
+  private chip(force = false): void {
+    const p = this.profile, b = p.bait;
+    const txt = `🎣 ${RODS[p.rod].bn} · টোপ: ${BAITS[b].bn} ×${p.baits[b]} · ঝুড়ি ${p.basket.length}/24\nK ছিপ ফেলুন · G টোপ বদলান · H ঝুড়ি / আড়ত`;
+    if (force || txt !== this.lastChip) { this.lastChip = txt; this.hud.setChip(txt); }
+  }
+
+  update(dt: number, time: number, held = false): void {
     if (this.state === 'off') return;
     this.t += dt;
+    this.updateFx(dt);
     const o = this.d.origin();
     this.tip.getWorldPosition(this.tipW);
     this.tipW.add(o);
     const fl = this.float.position;
+    let bend = 0;
+    let slackLine = false;
     switch (this.state) {
+      case 'charge': {
+        this.chargeT += dt;
+        this.power = 0.5 - 0.5 * Math.cos((this.chargeT * Math.PI * 2) / 1.7);
+        this.hud.showPower(this.power);
+        this.hud.setHint('K ছাড়লেই ছিপ ফেলা হবে');
+        bend = -0.55 * this.power; // the rod swings back
+        if (!held) { const pw = this.chargeT < 0.18 ? 0.55 : this.power; this.hud.showPower(null); this.hud.setHint(null); this.doCast(pw); }
+        fl.copy(this.tipW);
+        this.line.visible = false;
+        break;
+      }
       case 'cast': { // the float flies out in an arc
-        const k = Math.min(1, this.t / 0.9);
+        const k = Math.min(1, this.t / this.castDur);
         fl.set(this.from.x + (this.fx - this.from.x) * k, 0, this.from.z + (this.fz - this.from.z) * k);
-        fl.y = this.from.y + (this.water - this.from.y) * k + Math.sin(k * Math.PI) * 2.5;
-        if (k >= 1) { this.state = 'wait'; this.t = 0; this.waitFor = 4 + Math.random() * 6; }
+        fl.y = this.from.y + (this.water - this.from.y) * k + Math.sin(k * Math.PI) * (1.2 + this.castDist * 0.12);
+        bend = 0.25 * (1 - k);
+        if (k >= 1) { this.state = 'wait'; this.t = 0; this.ripple(this.fx, this.water, this.fz, 1); this.splash(this.fx, this.water, this.fz, 8, 0.8); this.sfx.plop(); }
         break;
       }
       case 'wait':
@@ -184,21 +422,96 @@ export class Fishing {
         const near = this.d.lure(this.fx, this.fz);
         let dip = Math.sin(time * 1.7) * 0.012;
         if (this.state === 'wait') {
-          // no school near: the bite takes longer (and may not come at all)
-          if (this.t > this.waitFor * (near < 12 ? 1 : near < 45 ? 2 : 6)) { this.state = 'nibble'; this.t = 0; }
+          if (near === Infinity) {
+            this.noFish += dt;
+            if (this.noFish > 20) { this.d.notify('এখানে মাছ নেই মনে হচ্ছে — অন্য জায়গায় ফেলুন'); this.reelIn(); break; }
+          } else {
+            this.noFish = 0;
+            this.waitAcc += dt * (near < 12 ? 1 : near < 45 ? 0.5 : 0);
+          }
+          this.hud.setHint('অপেক্ষা করুন… (K = সুতা গুটান)');
+          if (this.waitAcc >= this.waitFor) { this.state = 'nibble'; this.t = 0; this.nibbleT = 0; }
         } else if (this.state === 'nibble') {
           dip += Math.sin(time * 18) * 0.03 * (Math.sin(time * 3) > 0 ? 1 : 0.2);
-          if (this.t > 1.6 + Math.random() * 0.03) { this.state = 'bite'; this.t = 0; this.d.notify('🎣 মাছ ঠোকর দিয়েছে — এখনই K!'); }
+          this.nibbleT += dt;
+          if (this.nibbleT > 0.55) { this.nibbleT = 0; this.ripple(this.fx, this.water, this.fz, 0.5); }
+          this.hud.setHint('ফাতনা নড়ছে… এখনই টান দেবেন না');
+          if (this.t > 1.2 + (this.waitFor % 1) * 1.4) {
+            this.state = 'bite'; this.t = 0;
+            this.profile.useBait(); this.chip();
+            this.ripple(this.fx, this.water, this.fz, 1.1); this.sfx.bite();
+            this.d.notify('🎣 মাছ টোপ গিলেছে — এখনই K!');
+          }
         } else {
           dip -= Math.min(0.14, this.t * 0.5);
-          if (this.t > 1.4) { this.d.notify('দেরি হয়ে গেল, মাছ টোপ খেয়ে পালিয়েছে'); this.reelIn(); }
+          this.hud.setHint('🎣 এখনই K!', true);
+          if (this.t > 1.3) { this.d.notify('দেরি হয়ে গেল, মাছ টোপ খেয়ে পালিয়েছে'); this.reelIn(); break; }
         }
         fl.set(this.fx, this.water + dip, this.fz);
+        bend = this.state === 'bite' ? 0.25 + Math.sin(time * 20) * 0.05 : 0;
+        slackLine = this.state !== 'bite';
+        break;
+      }
+      case 'fight': {
+        const fs = this.fs!, fp = this.fp!, ci = this.catchInfo!;
+        const R = RODS[this.profile.rod];
+        const prevPhase = fs.phase;
+        const res = fightStep(fs, fp, held, dt, Math.random);
+        this.playerPos();
+        // the fish: along the line from the angler towards the place it was hooked, swaying; dist m away
+        let dx = this.fx - this.px, dz = this.fz - this.pz;
+        const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
+        const sway = Math.sin(time * (fs.phase === 'run' ? 3.2 : 1.1)) * Math.min(2.2, fs.dist * 0.22) * (fs.phase === 'run' ? 1 : 0.5);
+        const fx = this.px + dx * fs.dist - dz * sway, fz = this.pz + dz * fs.dist + dx * sway;
+        const dxm = fx - this.fishPos.x, dzm = fz - this.fishPos.z;
+        if (dxm * dxm + dzm * dzm > 1e-4) this.fishHeading = Math.atan2(dxm, dzm);
+        // leap out of the water when a strong fish starts a run
+        if (fs.phase === 'run' && prevPhase === 'rest' && fp.strength > 0.4 && Math.random() < 0.55) { this.leap = 0.75; this.splash(fx, this.water, fz, 16, 1.5); this.sfx.splash(true); this.ripple(fx, this.water, fz, 1.2); }
+        let y = this.water - 0.3 - Math.max(0, 0.3 - fs.stamina * 0.3);
+        let pitch = 0;
+        if (this.leap > 0) {
+          this.leap -= dt;
+          const k = 1 - Math.max(0, this.leap) / 0.75;
+          y = this.water + Math.sin(k * Math.PI) * (0.5 + fp.strength * 0.7);
+          pitch = -0.9 + k * 1.8;
+          if (this.leap <= 0) { this.splash(fx, this.water, fz, 12, 1.2); this.sfx.splash(); this.ripple(fx, this.water, fz, 1); }
+        } else if (fs.phase === 'run') { pitch = Math.sin(time * 14) * 0.15; if (Math.random() < dt * 3) this.ripple(fx, this.water, fz, 0.45); }
+        this.fishPos.set(fx, y, fz);
+        this.fish.position.copy(this.fishPos);
+        this.fish.rotation.set(pitch, this.fishHeading, Math.sin(time * (fs.phase === 'run' ? 16 : 6)) * (fs.phase === 'run' ? 0.5 : 0.2));
+        fl.set(fx, this.water + (this.leap > 0 ? 0 : -0.02), fz);
+        this.fish.visible = y > this.water - 1.1;
+        // sounds + HUD
+        if (held) { this.tickT -= dt; if (this.tickT <= 0) { this.tickT = 0.09; this.sfx.tick(); } }
+        let hint = '';
+        let danger = false;
+        if (fs.slack > 2.4 && !held) { hint = 'সুতা ঢিলা — গুটান, নইলে মাছ ছুটে যাবে!'; danger = true; }
+        else if (fs.phase === 'run' && held && fs.tension > 0.68) { hint = 'মাছ জোরে ছুটছে — K ছাড়ুন!'; danger = true; }
+        else if (fs.phase === 'run') hint = held ? 'মাছ ছুটছে…' : 'মাছ ছুটছে — সুতা ছেড়ে দিন';
+        else hint = held ? 'গুটাচ্ছেন…' : 'মাছ থেমেছে — K চেপে গুটান!';
+        this.hud.showFight({ tension: fs.tension, stamina: fs.stamina, dist: fs.dist, hint, danger });
+        bend = 0.15 + fs.tension * 0.55;
+        if (res === 'snapped') {
+          this.sfx.snap(); this.d.notify(`💥 সুতা ছিঁড়ে গেল! ${ci.sp.bn} আর টোপ দুটোই গেল${ci.kg > R.maxKg ? ' (মাছটা ছিপের তুলনায় অনেক ভারী ছিল — ভালো ছিপ কিনুন)' : ' (টান বেশি হলে K ছাড়তে হয়)'}`);
+          this.stop(); return;
+        }
+        if (res === 'lost') {
+          this.d.notify(`${ci.sp.bn} ছুটে গেল${fs.dist > fs.maxDist ? ' — সুতা শেষ হয়ে গিয়েছিল' : ' — সুতা বেশিক্ষণ ঢিলা ছিল'}`);
+          this.splash(fx, this.water, fz, 10, 1); this.sfx.splash();
+          this.reelIn(); break;
+        }
+        if (res === 'landed') {
+          this.hud.showFight(null); this.hud.setHint(null);
+          this.state = 'land'; this.t = 0; this.fish.rotation.order = 'XYZ';
+          this.from.set(this.fishPos.x, this.water, this.fishPos.z);
+          this.fish.visible = true;
+        }
         break;
       }
       case 'reel': {
         const k = Math.min(1, this.t / 0.8);
         fl.lerpVectors(this.from, this.tipW, k);
+        this.fish.visible = false;
         if (k >= 1) this.stop();
         break;
       }
@@ -210,16 +523,17 @@ export class Fishing {
         this.fish.position.set(x, y, z);
         this.fish.rotation.set(-Math.PI / 2 + Math.sin(time * 22) * 0.4, Math.atan2(to.x - this.from.x, to.z - this.from.z), Math.sin(time * 15) * 0.5);
         fl.set(x, y + 0.12 * this.fish.scale.x, z);
-        if (k >= 1) {
-          this.caught++;
-          if (this.catchInfo) this.d.notify(`🐟 মাছ ধরলেন: ${this.catchInfo.name}, ${this.catchInfo.kg} কেজি (মোট ${this.caught}টা)`);
-          this.stop();
-        }
+        bend = 0.5;
+        if (k >= 1) this.finishLanding();
         break;
       }
     }
+    if ((this.state as State) === 'off') return;
+    if (this.state !== 'charge') this.line.visible = true;
+    if (this.state === 'wait' || this.state === 'nibble' || this.state === 'bite' || this.state === 'cast') { this.hud.showFight(null); }
     // line: from the rod tip to the float, sagging in the middle (tight while a fish pulls)
-    const sag = this.state === 'bite' || this.state === 'land' ? 0.05 : 0.6;
+    const tight = this.state === 'fight' ? Math.max(0, 1 - (this.fs?.tension ?? 0) * 1.6) : 0;
+    const sag = this.state === 'bite' || this.state === 'land' ? 0.05 : slackLine ? 0.6 : 0.05 + tight * 0.5;
     const n = this.linePos.length / 3;
     for (let i = 0; i < n; i++) {
       const k = i / (n - 1);
@@ -228,7 +542,11 @@ export class Fishing {
       this.linePos[i * 3 + 2] = this.tipW.z + (fl.z - this.tipW.z) * k;
     }
     (this.line.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
-    // the rod bends towards a pulling fish
-    this.rod.rotation.x = 0.95 + (this.state === 'bite' ? 0.25 + Math.sin(time * 20) * 0.05 : this.state === 'land' ? 0.5 : 0);
+    // the rod bends towards a pulling fish (and swings back while the throw is charged)
+    this.rod.rotation.x = 0.95 + bend;
+    this.chip();
+    void LAND_DIST; void FISH_BY_ID;
   }
+
+  dispose(): void { this.hud.dispose(); }
 }

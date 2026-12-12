@@ -1,0 +1,307 @@
+// FISHING (real): the screens. FishingHUD = what you see while you fish (throw power, line tension, tired fish, bait / rod / basket chip).
+// FishMarketUI = the H panel: your basket, the fish market (paikari offers, haggling, selling), the tackle shop and the record book.
+// Both are plain DOM, no game logic: the rules are in Fishing.ts / FishMarket.ts.
+import { bn, bnDigits } from '../i18n';
+import { UI_FONT } from '../ui/theme';
+import { BAITS, BAIT_ORDER, FISH_BY_ID, RODS, ROD_ORDER, type BaitId, type RodId } from './FishSpecies';
+import { BASKET_MAX, type FishProfile } from './FishBasket';
+import { FISH_MARKETS, HAGGLE_MAX, MarketLedger, dayRate, marketAt, nearestMarket, offerFor, sellFish, type Buyer, type FishMarketSpot } from './FishMarket';
+
+const N = (n: number): string => bnDigits(Math.round(n).toLocaleString('en-US'));
+const KG = (n: number): string => bnDigits(n.toFixed(2).replace(/\.?0+$/, '')) + ' কেজি';
+const PCT = (n: number): string => bnDigits(String(Math.round(n * 100))) + '%';
+
+export interface FightView { tension: number; stamina: number; dist: number; hint: string; danger: boolean }
+
+/** The on-screen part of fishing. */
+export class FishingHUD {
+  private root = document.createElement('div');
+  private hintEl = document.createElement('div');
+  private powerWrap = document.createElement('div');
+  private powerFill = document.createElement('div');
+  private fightWrap = document.createElement('div');
+  private tenFill = document.createElement('div');
+  private staFill = document.createElement('div');
+  private distEl = document.createElement('div');
+  private chip = document.createElement('div');
+
+  constructor(parent: HTMLElement) {
+    Object.assign(this.root.style, { position: 'fixed', left: '50%', bottom: '120px', transform: 'translateX(-50%)', width: 'min(360px,90vw)', zIndex: '39', pointerEvents: 'none', fontFamily: UI_FONT, color: '#fff', textAlign: 'center', display: 'none' } satisfies Partial<CSSStyleDeclaration>);
+    Object.assign(this.hintEl.style, { font: `600 15px/1.4 ${UI_FONT}`, textShadow: '0 1px 4px #000', marginBottom: '8px', padding: '4px 10px', borderRadius: '10px', background: 'rgba(8,12,22,.6)', display: 'inline-block' });
+    const bar = (fill: HTMLElement, label: string, h: number, grad: string): HTMLElement => {
+      const w = document.createElement('div');
+      w.style.cssText = 'margin:4px 0;';
+      const l = document.createElement('div');
+      l.textContent = label;
+      l.style.cssText = 'font:500 11px/1 ' + UI_FONT + ';opacity:.85;margin-bottom:2px;text-align:left;text-shadow:0 1px 3px #000';
+      const b = document.createElement('div');
+      b.style.cssText = `height:${h}px;border-radius:${h}px;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.25);overflow:hidden;position:relative`;
+      fill.style.cssText = `height:100%;width:0;background:${grad};transition:width .06s linear`;
+      b.appendChild(fill);
+      w.append(l, b);
+      return w;
+    };
+    this.powerWrap.appendChild(bar(this.powerFill, 'ছোড়ার জোর (K ধরে রাখুন, ছাড়লে ছুঁড়বে)', 14, 'linear-gradient(90deg,#4ade80,#facc15,#ef4444)'));
+    this.fightWrap.append(bar(this.tenFill, 'সুতার টান', 16, 'linear-gradient(90deg,#4ade80 0,#4ade80 60%,#facc15 78%,#ef4444 100%)'), bar(this.staFill, 'মাছের শক্তি', 8, 'linear-gradient(90deg,#60a5fa,#a5f3fc)'), this.distEl);
+    this.distEl.style.cssText = 'font:500 12px ' + UI_FONT + ';opacity:.9;text-shadow:0 1px 3px #000';
+    this.powerWrap.style.display = 'none';
+    this.fightWrap.style.display = 'none';
+    this.root.append(this.hintEl, this.powerWrap, this.fightWrap);
+    Object.assign(this.chip.style, { position: 'fixed', left: '14px', bottom: '14px', zIndex: '39', pointerEvents: 'none', font: `500 13px/1.5 ${UI_FONT}`, color: '#eaf3ff', background: 'rgba(8,12,22,.7)', padding: '7px 12px', borderRadius: '12px', display: 'none', whiteSpace: 'pre-line' } satisfies Partial<CSSStyleDeclaration>);
+    parent.append(this.root, this.chip);
+  }
+
+  setChip(text: string | null): void { this.chip.style.display = text ? 'block' : 'none'; if (text) this.chip.textContent = text; }
+  setHint(text: string | null, danger = false): void {
+    this.root.style.display = text || this.powerWrap.style.display !== 'none' || this.fightWrap.style.display !== 'none' ? 'block' : 'none';
+    this.hintEl.style.display = text ? 'inline-block' : 'none';
+    if (text) { this.hintEl.textContent = text; this.hintEl.style.background = danger ? 'rgba(160,20,20,.75)' : 'rgba(8,12,22,.6)'; }
+  }
+  showPower(p: number | null): void {
+    this.powerWrap.style.display = p === null ? 'none' : 'block';
+    if (p !== null) { this.powerFill.style.width = `${Math.round(p * 100)}%`; this.root.style.display = 'block'; }
+  }
+  showFight(v: FightView | null): void {
+    this.fightWrap.style.display = v ? 'block' : 'none';
+    if (!v) return;
+    this.root.style.display = 'block';
+    this.tenFill.style.width = `${Math.round(Math.min(1.1, v.tension) / 1.1 * 100)}%`;
+    this.staFill.style.width = `${Math.round(Math.max(0, v.stamina) * 100)}%`;
+    this.distEl.textContent = `মাছ ${bnDigits(v.dist.toFixed(1))} মিটার দূরে`;
+    this.setHint(v.hint, v.danger);
+  }
+  hideAll(): void { this.root.style.display = 'none'; this.powerWrap.style.display = 'none'; this.fightWrap.style.display = 'none'; this.chip.style.display = 'none'; }
+  dispose(): void { this.root.remove(); this.chip.remove(); }
+}
+
+export interface FishMarketDeps {
+  parent: HTMLElement;
+  profile: FishProfile;
+  lockTarget?: HTMLElement;
+  now: () => number;
+  playerXZ: () => { x: number; z: number };
+  balance: () => number;
+  /** Income / payment through the Economy (pop-up + balance chip). */
+  earn: (gold: number, reason: string) => void;
+  spend: (gold: number, reason: string) => void;
+  toast: (t: string) => void;
+  /** True while the H key must be left alone (driving, swimming, another menu open). */
+  blocked: () => boolean;
+  /** Called when a purchase changes the bait / rod (the fishing HUD chip refreshes). */
+  changed: () => void;
+}
+
+type Tab = 'basket' | 'shop' | 'log';
+
+/** The H panel (modal, like the N vehicle menu): mouse + click buttons, Esc / H close it. */
+export class FishMarketUI {
+  private overlay = document.createElement('div');
+  private panel = document.createElement('div');
+  private style = document.createElement('style');
+  private tab: Tab = 'basket';
+  private buyer = 0;
+  private sel = -1;
+  private note = '';
+  private noteBad = false;
+  private ledger = new MarketLedger();
+  private rounds = new Map<number, number>();
+  private lastMarket: string | null = null;
+  private scanT = 0;
+
+  constructor(private d: FishMarketDeps) {
+    this.style.textContent = `
+      .evc-fm button{font:600 13px ${UI_FONT};cursor:pointer;border-radius:9px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff;padding:6px 10px}
+      .evc-fm button:hover{background:rgba(255,210,31,.18);border-color:#ffd21f}
+      .evc-fm button[disabled]{opacity:.4;cursor:not-allowed}
+      .evc-fm .on{background:rgba(255,210,31,.25)!important;border-color:#ffd21f!important}
+      .evc-fm .row{display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:10px;background:rgba(255,255,255,.06);margin:5px 0}
+      .evc-fm .row.sel{outline:2px solid #ffd21f}
+      .evc-fm .g{color:#ffd21f;font-weight:800}
+      .evc-fm .dim{opacity:.65;font-size:12px}
+    `;
+    document.head.appendChild(this.style);
+    Object.assign(this.overlay.style, { position: 'fixed', inset: '0', zIndex: '85', display: 'none', alignItems: 'center', justifyContent: 'center', padding: '20px', background: 'rgba(3,10,14,.74)', backdropFilter: 'blur(6px)', pointerEvents: 'auto' } satisfies Partial<CSSStyleDeclaration>);
+    this.panel.className = 'evc-fm';
+    Object.assign(this.panel.style, { width: 'min(700px,96vw)', maxHeight: 'min(86vh,820px)', overflow: 'auto', borderRadius: '20px', border: '1px solid rgba(255,255,255,.2)', background: 'linear-gradient(155deg,#16303a,#0b171b)', color: '#fff', padding: '20px 22px', boxShadow: '0 24px 70px rgba(0,0,0,.5)', fontFamily: UI_FONT, lineHeight: '1.5' } satisfies Partial<CSSStyleDeclaration>);
+    this.overlay.appendChild(this.panel);
+    this.overlay.addEventListener('click', (e) => { if (e.target === this.overlay) this.close(true); });
+    this.panel.addEventListener('click', (e) => {
+      const t = (e.target as HTMLElement).closest('[data-act]') as HTMLElement | null;
+      if (t && !(t as HTMLButtonElement).disabled) this.act(t.dataset.act!);
+    });
+    d.parent.appendChild(this.overlay);
+    window.addEventListener('keydown', this.onKey, true);
+  }
+
+  get isOpen(): boolean { return this.overlay.style.display === 'flex'; }
+
+  open(): void {
+    this.note = ''; this.sel = -1;
+    this.overlay.style.display = 'flex';
+    if (document.pointerLockElement) document.exitPointerLock(); // the mouse is needed for the buttons
+    this.render();
+  }
+  close(relock = false): void {
+    this.overlay.style.display = 'none';
+    if (relock) {
+      try {
+        const p = (this.d.lockTarget as (HTMLElement & { requestPointerLock(): Promise<void> | void }) | undefined)?.requestPointerLock();
+        if (p && typeof (p as Promise<void>).catch === 'function') (p as Promise<void>).catch(() => undefined);
+      } catch { /* the first click on the game locks it again */ }
+    }
+  }
+
+  private onKey = (e: KeyboardEvent): void => {
+    const t = e.target as HTMLElement | null;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+    if (e.code === 'KeyH') {
+      if (e.repeat) return;
+      if (this.d.blocked() && !this.isOpen) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (this.isOpen) this.close(true); else this.open();
+      return;
+    }
+    if (!this.isOpen) return;
+    if (e.code === 'Escape') { e.stopImmediatePropagation(); this.close(); return; }
+    const i = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);
+    if (i >= 0) { e.preventDefault(); e.stopImmediatePropagation(); const m = this.here(); if (m && i < m.buyers.length && !e.repeat) { this.buyer = i; this.render(); } }
+  };
+
+  private here(): FishMarketSpot | null { const p = this.d.playerXZ(); return marketAt(p.x, p.z); }
+
+  /** Every frame: tell the player when he walks into a fish market with fish in the basket; close the panel when he is away. */
+  update(dt: number): void {
+    this.scanT -= dt;
+    if (this.scanT > 0) return;
+    this.scanT = 0.6;
+    const m = this.here();
+    if (m && m.id !== this.lastMarket && this.d.profile.basket.length > 0 && !this.isOpen) this.d.toast(`🐟 ${m.bn} — H চাপুন, মাছ বেচুন`);
+    this.lastMarket = m ? m.id : null;
+    if (this.isOpen && this.tab !== 'basket' && !m) { this.tab = 'basket'; this.render(); }
+  }
+
+  private act(a: string): void {
+    const p = this.d.profile;
+    const now = this.d.now();
+    const m = this.here();
+    const [k, v] = a.split(':');
+    this.note = ''; this.noteBad = false;
+    if (k === 'close') { this.close(true); return; }
+    if (k === 'tab') { this.tab = v as Tab; this.sel = -1; }
+    else if (k === 'buyer') this.buyer = Number(v);
+    else if (k === 'pick') this.sel = Number(v);
+    else if (k === 'haggle' && m) {
+      const id = Number(v), r = this.rounds.get(id) ?? 0;
+      if (r >= HAGGLE_MAX) { this.say('ক্রেতা আর দর বদলাবে না — এটাই শেষ কথা।', true); } else { this.rounds.set(id, r + 1); this.say(r + 1 >= HAGGLE_MAX ? 'ক্রেতা বলল: "এটাই শেষ দর!"' : 'ক্রেতা নতুন দর বলল।'); }
+    } else if ((k === 'sell' || k === 'sellall') && m) {
+      const buyer = m.buyers[this.buyer] ?? m.buyers[0];
+      const ids = k === 'sell' ? [Number(v)] : p.basket.map((f) => f.id);
+      if (!ids.length) return;
+      const kg = p.basket.filter((f) => ids.includes(f.id)).reduce((s, f) => s + f.kg, 0);
+      const gold = sellFish(p, ids, m, buyer, now, this.ledger, this.rounds);
+      for (const id of ids) this.rounds.delete(id);
+      this.sel = -1;
+      if (gold > 0) { this.d.earn(gold, `মাছ বিক্রি (${buyer.bn})`); this.say(`${buyer.bn} ${KG(kg)} মাছ কিনল: +${N(gold)} ${bn.gold.unit}`); }
+    } else if (k === 'bait') {
+      const id = v as BaitId, b = BAITS[id];
+      if (this.d.balance() < b.price) this.say(`${bn.gold.unit} কম — ${b.bn} ${N(b.price)} ${bn.gold.unit}`, true);
+      else { this.d.spend(b.price, b.bn); p.buyBait(id); this.say(`${b.bn} কিনলেন: +${N(b.pack)}টা`); this.d.changed(); }
+    } else if (k === 'usebait') { p.bait = v as BaitId; this.d.changed(); }
+    else if (k === 'rod') {
+      const id = v as RodId, r = RODS[id];
+      if (p.ownedRods.has(id)) { p.equip(id); this.say(`${r.bn} হাতে নিলেন`); this.d.changed(); }
+      else if (this.d.balance() < r.price) this.say(`${bn.gold.unit} কম — ${r.bn} ${N(r.price)} ${bn.gold.unit}`, true);
+      else { this.d.spend(r.price, r.bn); p.buyRod(id); this.say(`${r.bn} কিনলেন!`); this.d.changed(); }
+    } else if (k === 'ice') {
+      if (p.hasIce) this.say('বরফের বাক্স আপনার আছে।');
+      else if (this.d.balance() < 900) this.say(`${bn.gold.unit} কম — বরফের বাক্স ৯০০ ${bn.gold.unit}`, true);
+      else { this.d.spend(900, 'বরফের বাক্স'); p.hasIce = true; this.say('বরফের বাক্স কিনলেন — মাছ অনেক দেরিতে পচবে।'); this.d.changed(); }
+    }
+    this.render();
+  }
+
+  private say(t: string, bad = false): void { this.note = t; this.noteBad = bad; }
+
+  private render(): void {
+    const now = this.d.now();
+    const pos = this.d.playerXZ();
+    const m = marketAt(pos.x, pos.z);
+    const buyer = m ? m.buyers[Math.min(this.buyer, m.buyers.length - 1)] : null;
+    const tabs: [Tab, string][] = [['basket', m ? '🐟 ঝুড়ি ও বিক্রি' : '🐟 ঝুড়ি'], ['shop', '🛒 টোপ-ছিপের দোকান'], ['log', '📖 রেকর্ড']];
+    let h = `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><div style="font-size:22px;font-weight:800;flex:1">🎣 মাছ ধরা ও আড়ত</div><div class="g">💰 ${N(this.d.balance())} ${bn.gold.unit}</div><button data-act="close">বন্ধ [H]</button></div>`;
+    h += `<div class="dim" style="margin:4px 0 10px">${m ? `আপনি এখন: <b>${m.bn}</b> এ — ক্রেতাদের দর দেখে বেচুন।` : this.farText(pos)}</div>`;
+    h += `<div style="display:flex;gap:6px;margin-bottom:8px">${tabs.map(([t, l]) => `<button data-act="tab:${t}" class="${this.tab === t ? 'on' : ''}"${t === 'shop' && !m ? ' disabled' : ''}>${l}</button>`).join('')}</div>`;
+    if (this.tab === 'basket') h += this.renderBasket(m, buyer, now);
+    else if (this.tab === 'shop' && m) h += this.renderShop();
+    else h += this.renderLog();
+    if (this.note) h += `<div style="margin-top:10px;padding:8px 12px;border-radius:10px;background:${this.noteBad ? 'rgba(220,60,60,.25)' : 'rgba(60,200,120,.22)'}">${this.note}</div>`;
+    this.panel.innerHTML = h;
+  }
+
+  private farText(pos: { x: number; z: number }): string {
+    const { m, dist } = nearestMarket(pos.x, pos.z);
+    const dx = m.x - pos.x, dz = m.z - pos.z;
+    const dir = Math.abs(dx) > Math.abs(dz) * 2 ? (dx > 0 ? 'পূর্ব' : 'পশ্চিম') : Math.abs(dz) > Math.abs(dx) * 2 ? (dz > 0 ? 'দক্ষিণ' : 'উত্তর') : `${dz > 0 ? 'দক্ষিণ' : 'উত্তর'}-${dx > 0 ? 'পূর্ব' : 'পশ্চিম'}`;
+    return `মাছ বেচতে আড়তে যান। সবচেয়ে কাছের: <b>${m.bn}</b> — ${N(dist)} মিটার ${dir} দিকে।`;
+  }
+
+  private renderBasket(m: FishMarketSpot | null, buyer: Buyer | null, now: number): string {
+    const p = this.d.profile;
+    let h = `<div class="dim">ঝুড়ি: ${bnDigits(String(p.basket.length))}/${bnDigits(String(BASKET_MAX))} টা · মোট ${KG(p.totalKg())}${p.hasIce ? ' · ❄ বরফের বাক্স আছে' : ' · বরফ নেই (মাছ ধীরে ধীরে পচে, দাম কমে)'}</div>`;
+    if (m && buyer) {
+      h += `<div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0">${m.buyers.map((b, i) => `<button data-act="buyer:${i}" class="${b === buyer ? 'on' : ''}">${bnDigits(String(i + 1))}. ${b.bn}</button>`).join('')}</div>`;
+      h += `<div class="dim" style="margin-bottom:6px">💬 ${buyer.bn}: "${buyer.say}"</div>`;
+    }
+    if (!p.basket.length) return h + '<div style="padding:24px 0;text-align:center;opacity:.7">ঝুড়ি খালি — পানির ধারে গিয়ে K চেপে মাছ ধরুন 🎣</div>';
+    let total = 0;
+    p.basket.forEach((f, i) => {
+      const sp = FISH_BY_ID[f.sp];
+      const fresh = p.freshness(f, now);
+      let right = `<span class="dim">বাজারদর ~${N(sp.priceKg * f.kg * fresh)}</span>`;
+      if (m && buyer) {
+        const r = this.rounds.get(f.id) ?? 0;
+        const o = offerFor(f, fresh, m, buyer, now, this.ledger, r);
+        total += o.gold;
+        right = `<span class="g">${N(o.gold)} ${bn.gold.unit}</span><button data-act="haggle:${f.id}"${r >= HAGGLE_MAX ? ' disabled' : ''}>দর আবার (${bnDigits(String(HAGGLE_MAX - r))})</button><button data-act="sell:${f.id}">বিক্রি</button>`;
+      }
+      const tag = f.kg >= (sp.kg[0] + sp.kg[1]) * 0.45 ? ' 🏆' : '';
+      h += `<div class="row${i === this.sel ? ' sel' : ''}" data-act="pick:${i}"><div style="flex:1"><b>${sp.bn}</b>${tag} · ${KG(f.kg)}<div class="dim">${fresh >= 0.85 ? 'টাটকা' : fresh >= 0.65 ? 'একটু বাসি' : 'বাসি'} ${PCT(fresh)}${m ? ` · আজকের দর ${PCT(dayRate(f.sp, now))}` : ''}</div></div>${right}</div>`;
+    });
+    if (m && buyer) h += `<div style="display:flex;align-items:center;gap:10px;margin-top:10px"><div style="flex:1" class="dim">সব মিলিয়ে এই ক্রেতা দেবে ~${N(total)} ${bn.gold.unit} (একই মাছ বেশি বেচলে দর পড়ে যায়)</div><button data-act="sellall" style="padding:9px 16px">সব বিক্রি</button></div>`;
+    return h;
+  }
+
+  private renderShop(): string {
+    const p = this.d.profile;
+    let h = '<div style="margin:6px 0 4px;font-weight:700">টোপ</div>';
+    for (const id of BAIT_ORDER) {
+      const b = BAITS[id];
+      h += `<div class="row"><div style="flex:1"><b>${b.bn}</b><div class="dim">আছে: ${bnDigits(String(p.baits[id]))}টা${p.bait === id ? ' · এখন ব্যবহার হচ্ছে' : ''}</div></div>${p.baits[id] > 0 && p.bait !== id ? `<button data-act="usebait:${id}">ব্যবহার করুন</button>` : ''}<button data-act="bait:${id}">${bnDigits(String(b.pack))}টা কিনুন — ${N(b.price)} ${bn.gold.unit}</button></div>`;
+    }
+    h += '<div style="margin:12px 0 4px;font-weight:700">ছিপ</div>';
+    for (const id of ROD_ORDER) {
+      const r = RODS[id];
+      const own = p.ownedRods.has(id);
+      h += `<div class="row"><div style="flex:1"><b>${r.bn}</b><div class="dim">ছোড়া ${bnDigits(String(r.castMin))}-${bnDigits(String(r.castMax))} মি · ${bnDigits(String(r.maxKg))} কেজি পর্যন্ত আরামে, ${bnDigits(String(r.hardKg))} কেজির বেশি সুতা ছিঁড়ে${p.rod === id ? ' · হাতে আছে' : ''}</div></div><button data-act="rod:${id}"${p.rod === id ? ' disabled' : ''}>${own ? 'হাতে নিন' : `কিনুন — ${N(r.price)} ${bn.gold.unit}`}</button></div>`;
+    }
+    h += `<div style="margin:12px 0 4px;font-weight:700">অন্যান্য</div><div class="row"><div style="flex:1"><b>❄ বরফের বাক্স</b><div class="dim">ঝুড়ির মাছ ৪ গুণ দেরিতে পচে, দাম বেশিক্ষণ ভালো থাকে</div></div><button data-act="ice"${p.hasIce ? ' disabled' : ''}>${p.hasIce ? 'আছে' : `কিনুন — ${N(900)} ${bn.gold.unit}`}</button></div>`;
+    return h;
+  }
+
+  private renderLog(): string {
+    const p = this.d.profile;
+    const rows = Object.entries(p.best).sort((a, b) => b[1] - a[1]);
+    let h = `<div class="row"><div style="flex:1">মোট ধরা মাছ: <b>${bnDigits(String(p.caught))}</b> টা</div><div>মোট আয়: <span class="g">${N(p.earned)} ${bn.gold.unit}</span></div></div>`;
+    h += `<div class="dim" style="margin:8px 0 2px">প্রজাতি ধরে সেরা মাছ (${bnDigits(String(rows.length))}/${bnDigits(String(Object.keys(FISH_BY_ID).length))} ধরা হয়েছে)</div>`;
+    if (!rows.length) h += '<div style="padding:18px 0;text-align:center;opacity:.7">এখনও কোনো মাছ ধরেননি।</div>';
+    for (const [id, kg] of rows) h += `<div class="row"><div style="flex:1"><b>${FISH_BY_ID[id].bn}</b></div><div>${KG(kg)} 🏆</div></div>`;
+    h += `<div class="dim" style="margin-top:10px">আড়তগুলো: ${FISH_MARKETS.map((x) => x.bn).join(' · ')}</div>`;
+    return h;
+  }
+
+  dispose(): void {
+    window.removeEventListener('keydown', this.onKey, true);
+    this.overlay.remove();
+    this.style.remove();
+  }
+}
