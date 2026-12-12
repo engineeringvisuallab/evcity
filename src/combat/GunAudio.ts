@@ -236,6 +236,31 @@ export class GunAudio {
   private lastTake = new Map<string, number>();
   private sfx = new Map<string, AudioBuffer>();
   private timers: number[] = [];
+  /** Shot takes made in the sound lab (public/assets/guns/<weapon>_1..3.wav, Roktim OK 2026-12-12). Used once loaded; the code synth above is the fallback. */
+  private files = new Map<string, AudioBuffer[]>();
+  private fileTried = new Set<string>();
+
+  /** Fetch + decode a gun's 3 recorded-style takes once (lazy: only guns that are taken in hand). A failure just keeps the synth takes. */
+  private loadFiles(weapon: string): void {
+    const ctx = this.ctx;
+    if (!ctx || this.fileTried.has(weapon) || !(weapon in VOICES)) return;
+    this.fileTried.add(weapon);
+    const base = `${import.meta.env.BASE_URL}assets/guns/${weapon}_`;
+    void Promise.all(
+      [1, 2, 3].map(async (n) => {
+        try {
+          const r = await fetch(`${base}${n}.wav`);
+          if (!r.ok) return null;
+          return await ctx.decodeAudioData(await r.arrayBuffer());
+        } catch {
+          return null;
+        }
+      }),
+    ).then((a) => {
+      const ok = a.filter((b): b is AudioBuffer => b !== null);
+      if (ok.length > 0) this.files.set(weapon, ok);
+    });
+  }
 
   setMuted(m: boolean): void {
     this.muted = m;
@@ -277,6 +302,8 @@ export class GunAudio {
    */
   prepare(weapon: WeaponId | string): void {
     if (this.muted || !this.ensure() || !this.ctx) return;
+    this.loadFiles(weapon);
+    if (this.files.has(weapon)) return; // the recorded-style takes are ready: no synth takes needed
     const have = this.takes.get(weapon);
     if (have && have.length >= TAKES) return;
     if (this.building.has(weapon)) return;
@@ -295,6 +322,8 @@ export class GunAudio {
 
   /** The takes that exist now; if none, make ONE on the spot (a few ms) and let `prepare` do the rest. */
   private shotTakes(weapon: string): AudioBuffer[] {
+    const f = this.files.get(weapon);
+    if (f) return f;
     let t = this.takes.get(weapon);
     if (!t) {
       t = [];
