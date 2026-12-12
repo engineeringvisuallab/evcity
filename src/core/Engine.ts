@@ -551,6 +551,8 @@ export class Engine {
     this.cameraController.setDriverCamera(new DriverCamera(this.camera, this.input, () => this.vehicles.driver));
     // C while driving: reels cameras (low / hood / side / front / drone / cine), C again at the end = back to the chase camera
     this.vehicleCam = new VehicleCamera(this.camera, this.input, () => this.vehicles.driver, this.world.origin, this.world.terrain);
+    this.vehicleCam.inTunnel = (x, y, z) => this.world.tunnelHoles.contains(x, y, z); // 2026-12-12: the car / walking camera stays inside a hill tunnel
+    this.orbit.inTunnel = (x, y, z) => this.world.tunnelHoles.contains(x, y, z);
     this.cameraController.setVehicleCamera(this.vehicleCam);
     this.airCine = new AirCinematic(this.cameraController, this.vehicleCam, (m) => this.toast.show(m, 2200));
     // P on foot: the player's own eyes (the orbit camera's yaw / elevation / aimFactor stay in step, so walking and shooting work as before)
@@ -827,7 +829,7 @@ export class Engine {
     bootMark('EVC Agro Research Institute');
     // --- vehicles: none are placed by hand any more. Every vehicle is created by TrafficManager WITH a driver. ---
     this.vehicles = new VehicleManager({
-      vehicle: { physics, terrain: this.world.terrain, origin: this.world.origin, scene: this.scene, bus },
+      vehicle: { physics, terrain: this.world.terrain, origin: this.world.origin, scene: this.scene, bus, inTunnel: (x, y, z) => this.world.tunnelHoles.contains(x, y, z) },
       terrainPhysics: this.world.terrainPhysics,
       input: this.input,
       player: this.player,
@@ -1354,8 +1356,9 @@ export class Engine {
       this.player.teleportTo(this.tmpVec.set(c.x, this.world.terrain.airportSea.floorY + 3, c.z));
     }
 
-    // K: go to the EVC Agro institute (on foot only): you stand on the driveway in front of the entrance
-    if (this.input.wasPressed('KeyK') && !this.vehicles.driver && !this.helis.pilot && !this.boats.skipper && !this.trainRider.riding && !this.planeRider.riding && !this.playerJet.riding && !this.cameraController.isFreeFly) {
+    // [ (BracketLeft): go to the EVC Agro institute (on foot only): you stand on the driveway in front of the entrance.
+    // 2026-12-12: this was K, but K is the FISHING key (cast / strike / reel in), so pressing K at the water also threw you to the institute: K = fish only now.
+    if (this.input.wasPressed('BracketLeft') && !this.vehicles.driver && !this.helis.pilot && !this.boats.skipper && !this.trainRider.riding && !this.planeRider.riding && !this.playerJet.riding && !this.cameraController.isFreeFly) {
       const e = this.agro.entrance;
       this.player.teleportTo(this.tmpVec.set(e.x, this.world.terrain.agro.floorY + 3, e.z));
     }

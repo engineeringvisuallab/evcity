@@ -127,6 +127,8 @@ export interface VehicleDeps {
   fx?: VehicleFx | null;
   /** A crash happened to `v`: the net velocity change `dv` (m/s) and the speed (m/s) it had before. Used by the Gold economy (traffic accidents). */
   onCrash?: ((v: Vehicle, dv: number, speed: number) => void) | null;
+  /** Is the world point (x, y, z) inside a tunnel tube? The "never below the ground" safety nets must not throw a car out of a hill tunnel up onto the hill. */
+  inTunnel?: ((x: number, y: number, z: number) => boolean) | null;
 }
 
 /** What happened to a vehicle; VehicleManager handles these (people, wanted level, ejecting the player). */
@@ -876,7 +878,7 @@ export class Vehicle implements OrbitTarget {
     const wx = t.x + this.d.origin.origin.x;
     const wz = t.z + this.d.origin.origin.z;
     const gy = this.d.terrain.heightAt(wx, wz);
-    if (t.y < gy - 2) {
+    if (t.y < gy - 2 && !this.d.inTunnel?.(wx, t.y, wz)) { // 2026-12-12: inside a hill tunnel the car is far below the hill surface on purpose
       this.body.setTranslation({ x: t.x, y: gy + 1.5, z: t.z }, true);
       this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
       this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
@@ -1550,7 +1552,7 @@ export class Vehicle implements OrbitTarget {
 
     // safety net: never end up inside the ground
     const gy = this.d.terrain.heightAt(wx, wz);
-    if (t.y < gy - 2) {
+    if (t.y < gy - 2 && !this.d.inTunnel?.(wx, t.y, wz)) {
       body.setTranslation({ x: t.x, y: gy + 1.5, z: t.z }, true);
       body.setLinvel({ x: 0, y: 0, z: 0 }, true);
     }

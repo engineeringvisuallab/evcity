@@ -19,6 +19,7 @@ import { TREE_KIND_COUNT, TREE_STRIDE, TREE_TRUNK, TreeKind, isGum, type TreeChu
 import { homesteadFactor } from './Homesteads';
 import { WORLD_REGIONS } from '../city/WorldRegions';
 import { nearPowerLine } from '../power/PowerTreeClear';
+import { tunnelNoPlant } from '../roads/sealink/TunnelVeg';
 
 /**
  * STAGE 7 (step 1): where do forest trees stand?  Pure function of (seed, chunk): runs in the chunk worker.
@@ -192,6 +193,7 @@ export class TreePlacer {
   private nearRoad(x: number, z: number): boolean {
     // STAGE 12: nothing grows in the railway corridor (embankment / cutting slopes, viaduct footprint, railway land)
     if (this.gen.railForm.inCorridor(x, z, 3)) return true;
+    if (tunnelNoPlant(this.gen, x, z)) return true; // 2026-12-12: no tree in / over the open part of a road tunnel (mouth, cut, thin cover)
     if (inPark(x, z, 1)) return true; // the Central station park has its own planted trees (parkTreesInChunk)
     if (inHkGarden(x, z, 1)) return true; // STEP HK-10c: the HK pond gardens have their own planted trees (below)
     if (inHkInfield(x, z, 1)) return true; // STEP HK-10d: the whole infield of the four HK loops is planted by hkLoopTrees (no random jungle tree)

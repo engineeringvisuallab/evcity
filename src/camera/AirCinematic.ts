@@ -4,8 +4,8 @@ import type { Vehicle } from '../vehicles/Vehicle';
 
 /** Slow-motion speed (1 = real time). */
 const SLOW = 0.25;
-/** The car must be this high (m) above the ground, all wheels in the air, before the shot starts. */
-const MIN_HEIGHT = 3;
+/** The car must be this high (m) above the ground, all wheels in the air, before the shot starts. 2026-12-12: 3 -> 6 m (Roktim: no slow motion at a low height, only a bit higher up; the runway ramps send a fast car to ~7 m, so they still trigger it). */
+const MIN_HEIGHT = 6;
 /** ... and stay so for this long (s), so a small bump does not trigger it. */
 const MIN_AIR = 0.12;
 /** Seconds of real time: ease into slow motion, ease back out after landing, the longest a shot lasts, the pause before the next one. */

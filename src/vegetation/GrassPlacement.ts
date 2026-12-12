@@ -15,6 +15,7 @@ import { sightZoneLen } from '../roads/Planting';
 import { uturnZoneHas } from '../roads/UTurns';
 import { hkGardenZone, hkGardens, hkLawnAt, hkLawnStripe } from '../roads/ring/HkInfieldData';
 import { PARK, Z_BED, Z_BORDER, Z_LAWN, inPark, parkZone, zoneFlower, zoneKind } from '../park/CentralPark';
+import { tunnelNoPlant } from '../roads/sealink/TunnelVeg';
 
 
 const V = Config.vegetation;
@@ -80,6 +81,7 @@ export class GrassPlacer {
     this.gen.roads.vegMaskAt(x, z, 1, this.mask); // J9-d: + the 300 ft junction ground (switch ON)
     if (this.mask[1] > 0.01) return true;
     if (this.gen.railForm.inCorridor(x, z, 0)) return true;
+    if (tunnelNoPlant(this.gen, x, z)) return true; // 2026-12-12: no grass in / over the open part of a road tunnel
     if (this.gen.portForm.inFootprint(x, z, 0)) return true; // STAGE 14: sea port
     if (this.gen.airport.contains(x, z, 1)) return true; // airport pad
     if (this.gen.airportSea.contains(x, z, 1)) return true; // sea airport pad + causeway

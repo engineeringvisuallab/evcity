@@ -55,7 +55,7 @@ export interface RoadsidePlan {
 class Walker {
   i = 0;
   x = 0; z = 0; y = 0; nx = 0; nz = 0; tx = 0; tz = 0; hNat = 0;
-  constructor(private r: RoadSpec) {}
+  constructor(private r: RoadSpec, private roads?: RoadNetwork) {}
   reset(): void { this.i = 0; }
   at(s: number): boolean {
     const r = this.r;
@@ -82,9 +82,10 @@ class Walker {
     void tx; void tz;
     return true;
   }
-  /** Is the point at index this.i on a bridge deck? */
+  /** Is the point at index this.i on a bridge deck, or inside a road tunnel? (2026-12-12: nothing is planted inside a tunnel: no street tree, hedge, guardrail or shrub.) */
   onBridge(): boolean {
     const r = this.r;
+    if (this.roads && this.roads.tunnels.length > 0 && this.roads.inTunnel(r.id, this.i, Math.min(r.xs.length - 1, this.i + 1))) return true;
     return r.bridgeOf[this.i] >= 0 || r.bridgeOf[Math.min(r.xs.length - 1, this.i + 1)] >= 0;
   }
 }
@@ -139,7 +140,7 @@ export function planCityTrees(roads: RoadNetwork): { pits: number[]; trees: numb
   };
   for (const r of roads.roads) {
     if (r.earth || r.xs.length < 2) continue;
-    const w = new Walker(r);
+    const w = new Walker(r, roads);
     for (const side of [-1, 1]) {
       const rng = mulberry32(hash2D(seed ^ 0x5171, r.id, side));
       const theme = STREET_THEMES[hash2D(seed ^ 0x7a11, r.id, side) % STREET_THEMES.length];
@@ -278,7 +279,7 @@ export function planRoadside(gen: TerrainGenerator): RoadsidePlan & { stats: Roa
   // ---------- hedges on the median of the freeway arms inside the city ----------
   for (const r of roads.roads) {
     if (r.earth || r.medianHalf <= 0 || r.xs.length < 2) continue; // only roads that really have a median (ROADS STEP 1; was: halfWidth > 6)
-    const w = new Walker(r);
+    const w = new Walker(r, roads);
     const mplan2 = planMedians(roads);
     const uturns = mplan2.uturns;
     const sight = sightZoneLen(r); // ROADS STEP 5 (D7)
@@ -319,7 +320,7 @@ export function planRoadside(gen: TerrainGenerator): RoadsidePlan & { stats: Roa
   // ---------- country roads: guardrails and verge shrubs ----------
   for (const r of roads.roads) {
     if (r.earth || r.tier > 3 || r.xs.length < 2) continue;
-    const w = new Walker(r);
+    const w = new Walker(r, roads);
     const off = r.halfWidth + r.shoulder - 0.35; // the rail stands at the outer edge of the gravel shoulder
     const probe = r.halfWidth + r.shoulder + 5;
     const step = H.postStep;
@@ -342,7 +343,7 @@ export function planRoadside(gen: TerrainGenerator): RoadsidePlan & { stats: Roa
           let curved = false;
           const s0 = Math.max(0, s - 14);
           const s2 = Math.min(r.length, s + 14);
-          const w0 = new Walker(r); const w2 = new Walker(r);
+          const w0 = new Walker(r, roads); const w2 = new Walker(r, roads);
           if (w0.at(s0) && w2.at(s2)) {
             // outer side of a tight curve: the road turns AWAY from this side
             const ax = w.x - w0.x, az = w.z - w0.z, bx = w2.x - w.x, bz = w2.z - w.z;

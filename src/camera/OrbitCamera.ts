@@ -52,6 +52,8 @@ export class OrbitCamera implements CameraMode {
   shoulderSide = 1;
   private turnAcc = 0;
   private target = new THREE.Vector3();
+  /** Set by the Engine: is a world point inside a tunnel tube? (the "never under the ground" rule is off there) */
+  inTunnel: ((x: number, y: number, z: number) => boolean) | null = null;
   private dir = new THREE.Vector3();
   private sc;
 
@@ -161,7 +163,9 @@ export class OrbitCamera implements CameraMode {
     this.terrain.sample(wx, wz, this.sc);
     let minY = this.sc.h + 0.6;
     if (!this.allowUnderwater && !Number.isNaN(this.sc.water) && this.sc.h < this.sc.water) minY = Math.max(minY, this.sc.water + 0.35);
-    if (this.camera.position.y < minY) this.camera.position.y = minY;
+    // 2026-12-12: inside a tunnel the camera stays in the tube (the hill surface is far above it)
+    const inTun = !!this.inTunnel && (this.inTunnel(wx, this.camera.position.y, wz) || this.inTunnel(this.target.x + this.origin.origin.x, this.target.y, this.target.z + this.origin.origin.z));
+    if (!inTun && this.camera.position.y < minY) this.camera.position.y = minY;
 
     this.camera.lookAt(this.target);
   }

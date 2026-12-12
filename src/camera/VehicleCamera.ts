@@ -63,6 +63,8 @@ export class VehicleCamera implements CameraMode {
   private fov = 60;
   private pos = new THREE.Vector3();
   private focus = new THREE.Vector3();
+  /** Set by the Engine: is a world point inside a tunnel tube? (the "never under the ground" rule is off there) */
+  inTunnel: ((x: number, y: number, z: number) => boolean) | null = null;
   private fwd = new THREE.Vector3();
   private q = new THREE.Quaternion();
   private flip = new THREE.Quaternion().setFromAxisAngle(UP, Math.PI);
@@ -190,11 +192,12 @@ export class VehicleCamera implements CameraMode {
       const a = h + Math.PI + ang; // 0 = straight behind
       const ex = Math.sin(a), ez = Math.cos(a);
       this.pos.set(this.focus.x + ex * dist, this.focus.y - 1.3 + up + dist * Math.sin(this.opitch) * 0.6, this.focus.z + ez * dist);
-      // never under the ground
+      // never under the ground (2026-12-12: except inside a tunnel - there the camera stays in the tube instead of jumping up onto the hill)
       const wx = this.pos.x + this.origin.origin.x, wz = this.pos.z + this.origin.origin.z;
+      const inTun = !!this.inTunnel && (this.inTunnel(wx, this.pos.y, wz) || this.inTunnel(this.focus.x + this.origin.origin.x, this.focus.y, this.focus.z + this.origin.origin.z));
       this.terrain.sample(wx, wz, this.sc);
       const minY = this.sc.h + 0.5;
-      if (this.pos.y < minY) this.pos.y = minY;
+      if (!inTun && this.pos.y < minY) this.pos.y = minY;
       this.camera.position.copy(this.pos);
       this.tmp.copy(this.focus);
       if (ahead > 0) { this.tmp.x += sx * ahead; this.tmp.z += cz * ahead; }
