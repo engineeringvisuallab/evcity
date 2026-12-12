@@ -5,6 +5,7 @@ import { buildStructure, hasSignatureDesign, otherRoadStructures, ringStructures
 import { buildSkin, planSkin, type SkinPlan } from './BoguraBridgeSkins';
 import { roadTunnelLightPools, roadTunnelMeshes } from '../sealink/RoadTunnel';
 import { roadTunnelGround } from '../sealink/TunnelGround';
+import { planTunnelBays, type TunnelBay } from '../sealink/TunnelBays';
 import type { TerrainGenerator } from '../../terrain/TerrainGenerator';
 
 /** One structure's solid triangles in absolute world coordinates, with a bounding circle (for the near-player collider switch). */
@@ -62,18 +63,22 @@ export class RingStructureLayer {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(d.positions, 3));
       g.setAttribute('color', new THREE.Float32BufferAttribute(d.colors, 3));
-      g.setIndex(d.indices);
+      const all = d.indices.concat(d.exterior);
+      g.setIndex(all);
+      g.addGroup(0, d.indices.length, 0);
+      g.addGroup(d.indices.length, d.exterior.length, 1);
       g.computeVertexNormals();
       g.computeBoundingSphere();
-      g.setAttribute('glow', new THREE.Float32BufferAttribute(d.glow, 1));
-      const mesh = new THREE.Mesh(g, this.tunnelMat);
+      const mesh = new THREE.Mesh(g, [this.insideMat, this.mat]);
       mesh.name = `road-tunnel-${k + 1}`;
-      mesh.receiveShadow = true;
+      mesh.castShadow = true; // the shell keeps the sun off the road inside
+      mesh.receiveShadow = false;
       const bs = g.boundingSphere!;
-      this.solids.push({ cx: bs.center.x, cz: bs.center.z, radius: bs.radius, ...solidOf(d) });
+      this.solids.push({ cx: bs.center.x, cz: bs.center.z, radius: bs.radius, ...solidOf({ ...d, indices: all }) });
       this.geos.push(g);
       this.group.add(mesh);
     });
+    for (const bay of planTunnelBays(roads)) this.addBaySign(roads, bay);
     // 2026-12-12 TUNNEL FIX: lamp light on the road, and the ground that the terrain hole took away too much of
     for (const d of roadTunnelLightPools(roads)) this.addPlain(d, this.poolMat);
     if (terrain) for (const d of roadTunnelGround(terrain)) {
@@ -85,15 +90,38 @@ export class RingStructureLayer {
   }
 
   private readonly poolMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-  /** Tunnel lining: lights itself by the per vertex `glow` (lamps), no real lights needed (cheap). */
-  private readonly tunnelMat = (() => {
-    const m = this.mat.clone();
-    m.onBeforeCompile = (s) => {
-      s.vertexShader = 'attribute float glow;\nvarying float vGlow;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = glow;');
-      s.fragmentShader = 'varying float vGlow;\n' + s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vGlow;');
-    };
-    return m;
-  })();
+  /** Inside of the tunnel: unlit, so no sunlight and no outside shadow gets in (and it is cheaper to draw). */
+  private readonly insideMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  private readonly extra: { dispose(): void }[] = [];
+
+  /** Lit board over a lay-by. */
+  private addBaySign(roads: RoadNetwork, bay: TunnelBay): void {
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 128;
+    const g = c.getContext('2d') as CanvasRenderingContext2D;
+    g.fillStyle = bay.kind === 'fuel' ? '#b71c1c' : '#1565c0';
+    g.fillRect(0, 0, 512, 128);
+    g.fillStyle = '#ffffff';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = 'bold 52px "Noto Sans Bengali", Arial, sans-serif';
+    g.fillText(bay.kind === 'fuel' ? '⛽ FUEL • ফুয়েল' : '⚡ CHARGE • চার্জ', 256, 64);
+    const map = new THREE.CanvasTexture(c);
+    map.colorSpace = THREE.SRGBColorSpace;
+    const mat = new THREE.MeshBasicMaterial({ map, side: THREE.FrontSide });
+    const geo = new THREE.PlaneGeometry(8, 2);
+    this.extra.push(map, mat, geo);
+    const r = roads.roads[bay.roadId];
+    const u = bay.side * (r.halfWidth + 1.5);
+    // one board for each way of looking along the tunnel
+    for (const dir of [1, -1]) {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(r.xs[bay.k] + bay.nx * u, r.ys[bay.k] + 5.6, r.zs[bay.k] + bay.nz * u);
+      m.rotation.y = Math.atan2(-bay.nz * dir, bay.nx * dir);
+      this.group.add(m);
+    }
+  }
 
   private addPlain(d: { positions: number[]; colors: number[]; indices: number[] }, mat: THREE.Material): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry();
@@ -121,7 +149,8 @@ export class RingStructureLayer {
     this.parent.remove(this.group);
     for (const g of this.geos) g.dispose();
     this.mat.dispose();
-    this.tunnelMat.dispose();
+    this.insideMat.dispose();
+    for (const x of this.extra) x.dispose();
     this.poolMat.dispose();
   }
 }

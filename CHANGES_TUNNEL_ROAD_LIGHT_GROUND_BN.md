@@ -5,3 +5,9 @@
 3. Tunnel er pashe o mukhe niche pora: terrain hole puro 3.9 m triangle kete felto. Ekhon tube er baire r mukher ongsho chhoto piece e abar bosano (TunnelGround.ts, collider soho).
 
 Files: src/roads/RoadMesh.ts, src/roads/sealink/RoadTunnel.ts, src/roads/sealink/TunnelGround.ts (notun), src/roads/ring/RingStructureLayer.ts, src/core/Engine.ts
+
+## Round 2
+- Portal er jhir jhir: ek jaygay duita face chilo, ekhon ekta.
+- Tunnel er vitor unlit (rod dhoke na), holud band soru kora, wall light fixture + wall er upor alo.
+- Vitorer "pathor" ta: chunk er skirt tunnel e jhulchilo, kete dewa (TerrainMeshData.ts).
+- Extra cut: proti tunnel e ekta fuel lay-by r ekta charging lay-by (ulta dike), pump/charger, board, minimap icon. TunnelBays.ts, FuelAreas.ts.

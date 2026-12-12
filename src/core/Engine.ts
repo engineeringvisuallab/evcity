@@ -1,3 +1,4 @@
+import { tunnelBays } from '../roads/sealink/TunnelBays';
 import { CentralParkLayer } from '../park/CentralParkLayer';
 import * as THREE from 'three';
 import { bootMark } from './BootTimer';
@@ -983,6 +984,7 @@ export class Engine {
 
     // --- the always-on site map (top-right) ---
     this.cityPlan = new CityPlan(this.world.terrain.sites);
+    this.mapStations.push(...tunnelBays.map((b) => ({ x: b.x, z: b.z, kind: b.kind }))); // tunnel lay-bys
     this.minimap = new Minimap(container, this.world.seed.value, this.world.terrain.sites, this.cityPlan, this.rail, this.world.terrain.roads);
     this.minimap.onFullChange = (open) => {
       // the full map needs the free mouse (wheel zoom, wheel-click move); give it back to the game when it closes

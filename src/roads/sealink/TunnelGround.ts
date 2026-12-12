@@ -5,7 +5,8 @@ import { chunkOriginX, chunkOriginZ } from '../../world/WorldGrid';
 import { TunnelHoles, triangleInHole } from '../../rail/RailTunnel';
 import type { TerrainGenerator } from '../../terrain/TerrainGenerator';
 import type { MeshData } from '../ring/RingBridgeGeometry';
-import { RT, roadTunnelHoles } from './RoadTunnel';
+import { RT, roadTunnelHoles, tunnelWidths } from './RoadTunnel';
+import { planTunnelBays } from './TunnelBays';
 
 /** Pieces per triangle edge (3.9 m / 5 = 0.8 m). */
 const SUB = 5;
@@ -31,12 +32,15 @@ export function roadTunnelGround(gen: TerrainGenerator): MeshData[] {
 
   // one entry per road segment of the tunnels, in the same order as `boxes`
   const segs: { x: number; z: number; dx: number; dz: number; hl: number; ya: number; yb: number; W: number }[] = [];
+  const bays = planTunnelBays(roads);
   for (const t of roads.tunnels) {
     const r = roads.roads[t.roadId];
     for (let k = t.i0; k < t.i1; k++) {
       const dx = r.xs[k + 1] - r.xs[k], dz = r.zs[k + 1] - r.zs[k];
       const l = Math.hypot(dx, dz) || 1;
-      segs.push({ x: r.xs[k] + dx / 2, z: r.zs[k] + dz / 2, dx: dx / l, dz: dz / l, hl: l / 2, ya: r.ys[k], yb: r.ys[k + 1], W: r.halfWidth + RT.walk });
+      const A = tunnelWidths(bays, r, t.roadId, k), B = tunnelWidths(bays, r, t.roadId, k + 1);
+      const wp = Math.max(A[0], B[0]), wm = Math.max(A[1], B[1]), c = (wp - wm) / 2;
+      segs.push({ x: r.xs[k] + dx / 2 + r.nx[k] * c, z: r.zs[k] + dz / 2 + r.nz[k] * c, dx: dx / l, dz: dz / l, hl: l / 2, ya: r.ys[k], yb: r.ys[k + 1], W: (wp + wm) / 2 });
     }
   }
   const segCells = new Map<string, number[]>();

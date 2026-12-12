@@ -3,7 +3,7 @@ import { chunkOriginX, chunkOriginZ } from '../world/WorldGrid';
 import { buildRoadMask, buildRoadMesh, type RoadMeshData } from '../roads/RoadMesh';
 import { buildCityMask } from '../city/CityGreen';
 import { buildRailMesh, type RailMeshData } from '../rail/RailMesh';
-import { TunnelHoles, terrainTrianglesWithHoles } from '../rail/RailTunnel';
+import { TunnelHoles, terrainTrianglesWithHoles, triangleInHole } from '../rail/RailTunnel';
 import { roadTunnelHoles } from '../roads/sealink/RoadTunnel';
 import { buildPortMesh, getPortLayout, type PortMeshData } from '../port';
 import type { TerrainGenerator } from './TerrainGenerator';
@@ -177,9 +177,17 @@ export function buildChunkMeshData(
     if (kept) {
       const shared = buildIndices(n);
       const skirtStart = n * n * 6;
-      const all = vcount + 4 * vn > 65535 ? new Uint32Array(kept.length + shared.length - skirtStart) : new Uint16Array(kept.length + shared.length - skirtStart);
+      // 2026-12-12: the chunk-edge SKIRT also hung into the tunnel (a rock wall inside it): cut it like the ground
+      const boxes = tunnelHoles(gen).near(ox, oz, ox + S, oz + S);
+      const skirt: number[] = [];
+      for (let q = skirtStart; q < shared.length; q += 3) {
+        const p = [shared[q] * 3, shared[q + 1] * 3, shared[q + 2] * 3];
+        if (triangleInHole(boxes, positions[p[0]] + ox, positions[p[0] + 1], positions[p[0] + 2] + oz, positions[p[1]] + ox, positions[p[1] + 1], positions[p[1] + 2] + oz, positions[p[2]] + ox, positions[p[2] + 1], positions[p[2] + 2] + oz)) continue;
+        skirt.push(shared[q], shared[q + 1], shared[q + 2]);
+      }
+      const all = vcount + 4 * vn > 65535 ? new Uint32Array(kept.length + skirt.length) : new Uint16Array(kept.length + skirt.length);
       all.set(kept, 0);
-      all.set(shared.subarray(skirtStart), kept.length);
+      all.set(skirt, kept.length);
       holeIndices = all;
     }
   }

@@ -2,6 +2,7 @@ import { MAIN_STATION_LOT, worldToLot, type FuelLot } from '../parking/ParkingSi
 import { type RoadStationSite } from '../parking/RoadStationSites';
 import { roadStationSites } from '../parking/ActiveStationSites'; // J9-d
 import type { VehicleId } from './VehicleSpec';
+import { tunnelBayAt } from '../roads/sealink/TunnelBays';
 
 /** Seconds to fill an empty fuel tank / charge an empty battery (the vehicle must stand still inside a station). */
 export const FILL_SECONDS = 12;
@@ -29,7 +30,7 @@ function siteAt(x: number, z: number, kind: RoadStationSite['kind']): RoadStatio
 
 /** The small fuel station (Step 4: along the main roads, RoadStationSites.ts) this world position is inside, or null. Every station gives fuel AND charge. */
 export function fuelAreaAt(x: number, z: number): Station | null {
-  return siteAt(x, z, 'fuel');
+  return siteAt(x, z, 'fuel') ?? tunnelBayAt(x, z, 'fuel');
 }
 
 /**
@@ -37,7 +38,7 @@ export function fuelAreaAt(x: number, z: number): Station | null {
  * The old FREE EV Lab depot (the whole EVLAB fleet lot) was removed in Step 2.
  */
 export function chargeAreaAt(x: number, z: number): (Station & { free: boolean }) | null {
-  const st = fuelAreaAt(x, z) ?? siteAt(x, z, 'charge');
+  const st = siteAt(x, z, 'fuel') ?? siteAt(x, z, 'charge') ?? tunnelBayAt(x, z, 'charge');
   return st ? { id: st.id, nameBn: st.nameBn, free: false } : null;
 }
 
