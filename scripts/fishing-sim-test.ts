@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { Fishing } from '../src/hunting/Fishing';
 import { FishMarketUI } from '../src/hunting/FishingUI';
 import { FISH_MARKETS } from '../src/hunting/FishMarket';
+import { HuntBag } from '../src/hunting/HuntBag';
 
 let fails = 0;
 const ok = (c: boolean, m: string): void => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
@@ -90,7 +91,7 @@ let gold = 0;
 const m = FISH_MARKETS[1];
 const ui = new FishMarketUI({
   parent: el(), profile: fi.profile, now: () => clock, playerXZ: () => ({ x: m.x, z: m.z }), balance: () => gold,
-  earn: (g) => { gold += g; }, spend: (g) => { gold -= g; }, toast: (t) => notes.push(t), blocked: () => false, changed: () => undefined,
+  earn: (g) => { gold += g; }, spend: (g) => { gold -= g; }, toast: (t) => notes.push(t), blocked: () => false, changed: () => undefined, hunt: new HuntBag(),
 });
 ui.open();
 ok(ui.isOpen, 'the H panel opens');
@@ -104,6 +105,8 @@ ok(fi.profile.baits.shrimp === 12 && gold < 100000, 'tackle shop: a pack of shri
 ok(fi.profile.rod === 'spin' && gold < 100000 - 260, 'tackle shop: the spinning rod is bought and equipped');
 (ui as any).act('ice');
 ok(fi.profile.hasIce, 'tackle shop: ice box');
+(ui as any).act('tab:hunt');
+ok((ui as any).panel.innerHTML.includes('১,০০০'), 'the hunt tab shows the 1000 Gold fine');
 ui.close();
 console.log(fails ? `\n${fails} FAILED` : '\nall ok');
 process.exit(fails ? 1 : 0);

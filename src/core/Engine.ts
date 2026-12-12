@@ -86,6 +86,7 @@ import { AnimalCallDriver } from '../audio/AnimalSounds';
 import type { TerrainSample } from '../terrain/Lakes';
 import { Fishing } from '../hunting/Fishing';
 import { FishMarketUI } from '../hunting/FishingUI';
+import { HuntBag, carcassKg } from '../hunting/HuntBag';
 import { ArmyGarrison } from '../army/ArmyGarrison';
 import { StreetVoices } from '../audio/StreetVoices';
 import { EmergencyServices } from '../emergency/EmergencyServices';
@@ -284,6 +285,12 @@ export class Engine {
   readonly fishing: Fishing;
   /** H: fish basket, the fish market (paikari offers, haggling), tackle shop, record book. */
   readonly fishMarket: FishMarketUI;
+  /** HUNTING: what the player has shot and picked up (F on a carcass); every kill costs GoldConfig.huntFine. */
+  readonly huntBag = new HuntBag();
+  private huntScanT = 0;
+  private huntNear: { id: number; sp: string; bn: string; scale: number } | null = null;
+  private huntHintId = -1;
+  private huntHintT = 0;
   /** Soldiers, tanks and the army helicopter at the cantonment. */
   readonly garrison: ArmyGarrison;
   /** People near the player talk (browser speech, own voice per person). */
@@ -915,8 +922,8 @@ export class Engine {
       hunt: (ox, oy, oz, dx, dy, dz, maxT) => {
         const an = this.animals?.rayHit(ox, oy, oz, dx, dy, dz, maxT) ?? null;
         const bd = this.birds?.rayHit(ox, oy, oz, dx, dy, dz, an ? an.t : maxT) ?? null;
-        if (bd) return { t: bd.t, name: bd.name, kill: () => { this.birds.shoot(bd.id); return true; } };
-        if (an) return { t: an.t, name: an.name, kill: (dmg) => this.animals.shoot(an.id, dmg, ox, oz) };
+        if (bd) return { t: bd.t, name: bd.name, kill: () => { this.birds.shoot(bd.id); this.huntKilled(bd.name, true, 0.6); return true; } };
+        if (an) return { t: an.t, name: an.name, kill: (dmg) => { const died = this.animals.shoot(an.id, dmg, ox, oz); if (died) this.huntKilled(an.name, false, 0); return died; } };
         return null;
       },
     });
@@ -1046,6 +1053,7 @@ export class Engine {
       toast: (t) => this.toast?.show(t, 3200),
       blocked: () => !this.player.active || this.player.inVehicle || this.player.swimming || !!this.vehicles.driver || !!this.helis.pilot || !!this.boats.skipper || this.trainRider.riding || this.planeRider.riding || this.anyJetRiding || this.cameraController.isFreeFly || this.mall.inside || this.library.inside || this.agro.inside || this.vehicleMenu.isOpen || this.settingsMenu.isOpen || this.missions.isOpen,
       changed: () => this.fishing.refresh(),
+      hunt: this.huntBag,
     });
     this.voice = new VoiceManager(new Subtitles(container));
     this.streetVoices = new StreetVoices({
@@ -1471,6 +1479,7 @@ export class Engine {
     if (this.fishing.active && (this.player.horizSpeed > 1.5 || this.player.inVehicle || this.player.swimming)) this.fishing.stop();
     this.fishing.update(dt, this.time.elapsed, this.input.isDown('KeyK'));
     this.fishMarket.update(dt);
+    this.huntPickup(dt, fishFoot);
     if (this.input.wasPressed('KeyU')) {
       // U = full-screen map (wheel zoom, wheel-click move); Shift+U = the old minimap zoom cycle (N = the vehicle menu)
       if (this.input.isDown('ShiftLeft') || this.input.isDown('ShiftRight')) this.setMapZoom((this.minimap.zoomLevel + 1) % 4);
@@ -2048,6 +2057,43 @@ export class Engine {
     this.hudSettings.set('muted', muted);
     this.settingsMenu?.refresh();
   }
+
+  /** HUNTING: an animal / bird was shot dead by the player: the fine (illegal hunting), and a shot bird falls into the hand. */
+  private huntKilled(name: string, bird: boolean, kg: number): void {
+    this.huntBag.shot++;
+    const taken = this.economy.balance >= GoldConfig.huntFine ? GoldConfig.huntFine : this.economy.balance;
+    this.economy.fineGold(GoldConfig.huntFine, `শিকারের জরিমানা (${name})`);
+    this.huntBag.fined += taken;
+    if (bird) {
+      this.huntBag.add(name, kg, 'bird', this.time.elapsed);
+      this.toast?.show(`🐦 ${name} ঝুলিতে তুলে নিলেন (শিকারের ঝুলি: H)`, 2800);
+    }
+  }
+
+  /** HUNTING: walk up to a shot animal and press F: it goes into the hunting bag. */
+  private huntPickup(dt: number, onFoot: boolean): void {
+    if (!onFoot || this.fishMarket.isOpen) { this.huntNear = null; return; }
+    this.huntScanT -= dt;
+    this.huntHintT -= dt;
+    if (this.huntScanT <= 0) {
+      this.huntScanT = 0.25;
+      const p = this.player.getWorldPosition(this.huntPos);
+      this.huntNear = this.animals.carcassNear(p.x, p.z, 3);
+    }
+    const c = this.huntNear;
+    if (!c) { this.huntHintId = -1; return; }
+    if (this.input.wasPressed('KeyF')) {
+      if (this.animals.takeCarcass(c.id)) {
+        const kg = carcassKg(c.sp, c.scale);
+        this.huntBag.add(c.bn, kg, 'animal', this.time.elapsed);
+        this.toast?.show(`🎒 ${c.bn} (~${kg} কেজি) ঝুলিতে তুলে নিলেন · ঝুলিতে ${this.huntBag.items.length}টা (H)`, 3000);
+      }
+      this.huntNear = null;
+      return;
+    }
+    if (this.huntHintId !== c.id || this.huntHintT <= 0) { this.huntHintId = c.id; this.huntHintT = 4; this.toast?.show(`🦌 মৃত ${c.bn} — F চেপে তুলে নিন`, 2200); }
+  }
+  private huntPos = new THREE.Vector3();
 
   private setMapZoom(zoom: number): void {
     this.minimap.setZoom(zoom);

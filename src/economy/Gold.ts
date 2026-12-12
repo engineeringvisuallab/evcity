@@ -56,6 +56,9 @@ export const GoldConfig = {
   /** Bonus when the player's vehicle rams a rickshaw (once per accident, however many rickshaws were hit). */
   rickshawHitBonus: 500,
 
+  // ---- HUNTING (illegal): fine for every animal / bird the player shoots dead (the carcass can be kept: HuntBag.ts) ----
+  huntFine: 1000,
+
   // ---- CARGO JOB (Jobs.ts): drive the cargo truck from one depot to another ----
   /** Bonus for delivering the cargo in good condition (full bonus from `cargoGoodHp` % health up, proportional below). */
   cargoBonus: 5000,

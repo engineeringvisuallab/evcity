@@ -968,7 +968,7 @@ export class AnimalManager {
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0) {
       for (const a of this.animals.slice()) {
-        if (this.dist(a, px, pz) > GONE || (a.state === 'dead' && a.deadT > 70)) this.remove(a);
+        if (this.dist(a, px, pz) > GONE || (a.state === 'dead' && a.deadT > 150)) this.remove(a); // (HUNTING: a carcass lies 150 s so the hunter can walk up and take it)
       }
       this.jungleNear = this.trees.denseAt(px, pz);
       const land = this.landCount();
@@ -1055,6 +1055,26 @@ export class AnimalManager {
       this.kills++;
     }
     return died;
+  }
+
+  /** HUNTING: the nearest dead animal within `r` m of (x, z): its index (use it at once with takeCarcass), species name, size. */
+  carcassNear(x: number, z: number, r: number): { id: number; sp: string; bn: string; scale: number } | null {
+    let best: { id: number; sp: string; bn: string; scale: number } | null = null, bd = r;
+    for (let k = 0; k < this.animals.length; k++) {
+      const a = this.animals[k];
+      if (a.state !== 'dead') continue;
+      const d = Math.hypot(a.x - x, a.z - z);
+      if (d < bd) { bd = d; best = { id: k, sp: a.sp, bn: a.def.bn, scale: a.scale }; }
+    }
+    return best;
+  }
+
+  /** HUNTING: the hunter takes the carcass: it leaves the world. */
+  takeCarcass(id: number): boolean {
+    const a = this.animals[id];
+    if (!a || a.state !== 'dead') return false;
+    this.remove(a);
+    return true;
   }
 
   /** FISHING: a bait at (x, z) draws the nearest school within 45 m towards it. Returns the distance (m) of that school (Infinity = none). */
