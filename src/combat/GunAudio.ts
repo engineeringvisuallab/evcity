@@ -1,19 +1,12 @@
 import type { WeaponId } from './Weapons';
 
 /**
- * REAL GUNSHOT SOUND, v2 (2026-12-11, Roktim: "golaguli er sound ta r o real banate hobe. sound sob same hoye gese. smooth real sound").
- * Still no sound files: each gun's shot is synthesised from the parts a real shot is made of, then only played back (one buffer source per shot).
- * v1 made every gun from the same recipe (noise burst + one sine), so they all sounded alike. Now each gun is its own VOICE:
- *  - the CRACK (the supersonic bullet / the muzzle pressure step): a 0.7 ms N-wave plus a band-passed click, at a pitch that belongs to the calibre,
- *  - the BLAST BODY: band-passed noise (the gas leaving the barrel) with its own centre pitch, width and decay, plus a dark "whoomph" under it,
- *  - the THUMP: a damped sine that falls from ~2x to its base pitch (the chest-punch of a big gun),
- *  - the RING: a short barrel / chamber resonance (revolver, sniper),
- *  - the ACTION: a slide / bolt clack a few ms after the shot,
- *  - the PLACE: early slap-back echoes from buildings, then a dense, dark reverb tail (6 damped comb filters + 2 all-passes) that rolls away.
- * Every gun has 4 takes with small random changes (pitch, decay, noise), picked so the same take never plays twice in a row, and every playback gets a
- * tiny pitch / level change: a machine gun never sounds like one sample repeated. Far shots arrive late (speed of sound), lose the crack and get quieter.
- * PERFORMANCE: nothing is built at the first shot any more. `prepare(weapon)` (called when a gun is taken in hand) synthesises its takes one per timer tick,
- * so no frame is stretched; if a shot comes before they are ready, only ONE take is made on the spot (a few ms) and the rest follow later.
+ * GUN SOUND, v3 (2026-12-12). Still no sound files: every shot is synthesised from code (nothing from any recording is stored or copied).
+ * The synthesis recipe is the v2 one (crack + blast body + thump + barrel ring + action clack + slap echoes + reverb tail, 4 takes per gun, one buffer source
+ * per shot, takes built in the background by `prepare`). What changed is the VOICE table: each gun's crack pitch, body pitch / width / level, thump and decay
+ * were fitted by a small search so that the first 25 ms of the synthesised shot has the same SPECTRAL SHAPE (how much energy sits below 150 Hz, 150-500,
+ * 500-1500, 1.5-4 k, above 4 k) as measured on real gunshot recordings (rifles: mostly 1.5-4 kHz; small pistols: mostly 0.5-1.5 kHz; shotguns: broad
+ * low + mid), with a short direct decay like a real dry shot. The reverb tail is a moderate city-street echo chosen by reasoning, not fitted.
  */
 
 export interface Voice {
@@ -39,25 +32,18 @@ const V = (o: Partial<Voice> & Pick<Voice, 'crackHz' | 'bodyHz' | 'thumpHz'>): V
 });
 
 export const VOICES: Record<string, Voice> = {
-  // small pistols: a sharp snap, short body, small thump, the slide clacks
-  pistol: V({ crackHz: 3300, crack: 0.9, bodyHz: 1800, bodyDecay: 0.026, body: 0.85, thumpHz: 160, thump: 0.5, thumpDecay: 0.05, tail: 0.8, wet: 0.28, mech: 0.22 }),
-  combatPistol: V({ crackHz: 3000, crack: 1.0, bodyHz: 1550, bodyDecay: 0.03, body: 0.9, thumpHz: 140, thump: 0.6, thumpDecay: 0.06, tail: 0.85, wet: 0.3, mech: 0.22 }),
-  // a big-bore hand cannon: a heavy boom with a longer body
-  heavyPistol: V({ crackHz: 2400, crack: 1.1, bodyHz: 1100, bodyQ: 0.6, bodyDecay: 0.048, body: 1.05, thumpHz: 100, thump: 0.95, thumpDecay: 0.1, ring: 0.05, tail: 1.1, wet: 0.34, mech: 0.2, drive: 1.9 }),
-  // revolver: loud, rounder, a little ring, no slide
-  revolver: V({ crackHz: 2200, crack: 1.15, bodyHz: 900, bodyQ: 0.55, bodyDecay: 0.055, body: 1.1, thumpHz: 85, thump: 1.05, thumpDecay: 0.12, ring: 0.12, tail: 1.2, wet: 0.36, drive: 2.0 }),
-  // sub-machine guns: tight and bright (they fire fast, so they must stay short)
-  microSmg: V({ crackHz: 3700, crack: 0.85, bodyHz: 2100, bodyDecay: 0.02, body: 0.8, thumpHz: 175, thump: 0.38, thumpDecay: 0.04, dry: 0.3, tail: 0.6, wet: 0.22, mech: 0.12 }),
-  smg: V({ crackHz: 3400, crack: 0.9, bodyHz: 1850, bodyDecay: 0.024, body: 0.85, thumpHz: 150, thump: 0.48, thumpDecay: 0.045, dry: 0.3, tail: 0.7, wet: 0.24, mech: 0.12 }),
-  // AK: the deep, barking 7.62 - a hard crack on top of a big mid body and a heavy thump
-  ak47: V({ crackHz: 2700, crack: 1.15, bodyHz: 1250, bodyQ: 0.6, bodyDecay: 0.042, body: 1.15, thumpHz: 92, thump: 1.0, thumpDecay: 0.1, tail: 1.4, wet: 0.36, mech: 0.12, drive: 1.8 }),
-  // carbine (5.56): thinner, sharper, higher
-  carbineRifle: V({ crackHz: 3900, crack: 1.25, bodyHz: 1750, bodyDecay: 0.032, body: 1.0, thumpHz: 112, thump: 0.8, thumpDecay: 0.08, tail: 1.3, wet: 0.33, mech: 0.1, drive: 1.7 }),
-  // shotgun: a huge, wide, low blast
-  shotgun: V({ crackHz: 1800, crack: 0.7, bodyHz: 700, bodyQ: 0.5, bodyDecay: 0.085, body: 1.3, thumpHz: 66, thump: 1.3, thumpDecay: 0.17, tail: 1.5, wet: 0.38, drive: 2.1 }),
-  // sniper: a whip-crack, a deep boom and a very long roll-away over the whole valley
-  sniperRifle: V({ crackHz: 2900, crack: 1.5, bodyHz: 800, bodyQ: 0.55, bodyDecay: 0.07, body: 1.2, thumpHz: 55, thump: 1.4, thumpDecay: 0.21, ring: 0.1, dry: 0.5, tail: 2.2, wet: 0.42, drive: 2.0 }),
+  pistol: V({ crackHz: 2192, crack: 0.4786, bodyHz: 1275, bodyQ: 1, bodyDecay: 0.01413, body: 0.3, thumpHz: 52, thump: 0.05818, thumpDecay: 0.04172, ring: 0, dry: 0.4, tail: 1.3, wet: 0.8, mech: 0.22, drive: 1.072 }),
+  combatPistol: V({ crackHz: 1993, crack: 0.4786, bodyHz: 1180, bodyQ: 1, bodyDecay: 0.01413, body: 0.3, thumpHz: 52, thump: 0.07273, thumpDecay: 0.04172, ring: 0, dry: 0.4, tail: 1.3, wet: 0.8, mech: 0.22, drive: 1.072 }),
+  heavyPistol: V({ crackHz: 2054, crack: 0.5179, bodyHz: 1152, bodyQ: 0.9662, bodyDecay: 0.01556, body: 0.7384, thumpHz: 59, thump: 0.2846, thumpDecay: 0.03613, ring: 0.008343, dry: 0.4, tail: 1.6, wet: 0.85, mech: 0.2, drive: 1.01 }),
+  revolver: V({ crackHz: 1746, crack: 0.5179, bodyHz: 1036, bodyQ: 0.9662, bodyDecay: 0.01556, body: 0.7384, thumpHz: 60, thump: 0.3, thumpDecay: 0.03613, ring: 0.06, dry: 0.4, tail: 1.6, wet: 0.85, mech: 0, drive: 1.01 }),
+  microSmg: V({ crackHz: 4500, crack: 0.5731, bodyHz: 1342, bodyQ: 1, bodyDecay: 0.008397, body: 0.4631, thumpHz: 164, thump: 0.05, thumpDecay: 0.03, ring: 0, dry: 0.3, tail: 1.0, wet: 0.7, mech: 0.12, drive: 1 }),
+  smg: V({ crackHz: 2192, crack: 0.5473, bodyHz: 1302, bodyQ: 1, bodyDecay: 0.00892, body: 0.6786, thumpHz: 260, thump: 0.05, thumpDecay: 0.03, ring: 0, dry: 0.3, tail: 1.1, wet: 0.75, mech: 0.12, drive: 1 }),
+  ak47: V({ crackHz: 3042, crack: 2.159, bodyHz: 1789, bodyQ: 1, bodyDecay: 0.01789, body: 0.7251, thumpHz: 78, thump: 0.1777, thumpDecay: 0.03, ring: 0, dry: 0.4, tail: 1.8, wet: 0.85, mech: 0.12, drive: 1 }),
+  carbineRifle: V({ crackHz: 3325, crack: 2.2, bodyHz: 2142, bodyQ: 1, bodyDecay: 0.01813, body: 0.3, thumpHz: 120, thump: 0.06089, thumpDecay: 0.08, ring: 0, dry: 0.4, tail: 1.7, wet: 0.85, mech: 0.1, drive: 1 }),
+  shotgun: V({ crackHz: 1718, crack: 0.1, bodyHz: 350, bodyQ: 0.437, bodyDecay: 0.01982, body: 1.395, thumpHz: 73, thump: 0.5388, thumpDecay: 0.03, ring: 0, dry: 0.4, tail: 1.8, wet: 0.85, mech: 0, drive: 1.621 }),
+  sniperRifle: V({ crackHz: 2982, crack: 1.922, bodyHz: 1568, bodyQ: 0.9384, bodyDecay: 0.02615, body: 1.233, thumpHz: 75, thump: 0.4642, thumpDecay: 0.03, ring: 0, dry: 0.5, tail: 2.4, wet: 0.9, mech: 0, drive: 1.25 }),
 };
+
 const DEFAULT_VOICE = VOICES.pistol;
 const TAKES = 4;
 
