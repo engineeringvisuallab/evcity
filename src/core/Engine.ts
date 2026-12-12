@@ -484,7 +484,7 @@ export class Engine {
     // --- roads & bridges (STAGE 6): the road network lives in TerrainGenerator; here are the bridge visuals/colliders and the debug overlay ---
     const roads = this.world.terrain.roads;
     this.streetLights = new StreetLights(this.world.root, roads);
-    this.ringStructures = new RingStructureLayer(this.world.root, roads);
+    this.ringStructures = new RingStructureLayer(this.world.root, roads, this.world.terrain);
     this.groundJ1 = new GroundJ1Layer(this.world.root, this.world.terrain.roads.j1);
     this.autoPads = new AutoPadLayer(this.world.root, this.world.terrain.roads.autoPads); // A-5: empty while Config.roads.autoJunction.enabled is false
     this.rteLayer = new RteLayer(this.world.root, Config.roads.junctionRte.enabled, roads);

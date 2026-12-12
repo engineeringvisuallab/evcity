@@ -101,6 +101,8 @@ export function buildRoadMesh(roads: RoadNetwork, cx: number, cz: number, lod: n
     const city = roads.segmentCity(s);
     const segLen = Math.hypot(r.xs[j] - r.xs[i], r.zs[j] - r.zs[i]);
     const onDeck = r.bridgeOf[i] >= 0 || r.bridgeOf[j] >= 0;
+    // 2026-12-12 TUNNEL FIX: in a road tunnel the hill is far above the road -> the ribbon keeps the road's own height (else it is drawn on top of the mountain)
+    const flat = onDeck || roads.tunnels.some((t) => t.roadId === r.id && i >= t.i0 - 1 && i <= t.i1);
     const spans = roads.junctionSpans(roads.segmentRoadIndex(s));
     const base = v;
     const kA = r.halfAt ? Math.max(0.02, r.halfAt[i] / r.halfWidth) : 1, kB = r.halfAt ? Math.max(0.02, r.halfAt[j] / r.halfWidth) : 1;   // AUTO MERGE: ribbon scale at the segment ends (1 = full width)
@@ -129,9 +131,9 @@ export function buildRoadMesh(roads: RoadNetwork, cx: number, cz: number, lod: n
         positions[v * 3] = lx;
         // ROAD LOOK 1: where another road's asphalt lies here, sink this vertex a little so that road is drawn on top: our shoulder / footpath
         // always gives way to asphalt, our asphalt gives way to a higher-ranked road (clean junction mouths, no centre line across the major road)
-        const cov = onDeck ? 0 : roads.otherAsphaltAt(lx + ox, lz + oz, ym, s, endD);
+        const cov = flat ? 0 : roads.otherAsphaltAt(lx + ox, lz + oz, ym, s, endD);
         const sink = cov === 0 ? 0 : Math.abs(u) > hA ? MOUTH_SINK : cov === 2 ? MOUTH_SINK : 0;
-        positions[v * 3 + 1] = (exact && !onDeck ? field(lx, lz) : ym) + lift - sink;
+        positions[v * 3 + 1] = (exact && !flat ? field(lx, lz) : ym) + lift - sink;
         positions[v * 3 + 2] = lz;
         normals[v * 3 + 1] = 1;
         info[v * 4] = u;

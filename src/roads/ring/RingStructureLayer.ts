@@ -3,7 +3,9 @@ import * as THREE from 'three';
 import type { RoadNetwork } from '../RoadNetwork';
 import { buildStructure, hasSignatureDesign, otherRoadStructures, ringStructures, type MeshData } from './RingBridgeGeometry';
 import { buildSkin, planSkin, type SkinPlan } from './BoguraBridgeSkins';
-import { roadTunnelMeshes } from '../sealink/RoadTunnel';
+import { roadTunnelLightPools, roadTunnelMeshes } from '../sealink/RoadTunnel';
+import { roadTunnelGround } from '../sealink/TunnelGround';
+import type { TerrainGenerator } from '../../terrain/TerrainGenerator';
 
 /** One structure's solid triangles in absolute world coordinates, with a bounding circle (for the near-player collider switch). */
 export interface RingSolid {
@@ -31,7 +33,7 @@ export class RingStructureLayer {
   private readonly mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.05, side: THREE.DoubleSide });
   private readonly geos: THREE.BufferGeometry[] = [];
 
-  constructor(private readonly parent: THREE.Object3D, roads: RoadNetwork) {
+  constructor(private readonly parent: THREE.Object3D, roads: RoadNetwork, terrain?: TerrainGenerator) {
     this.group.name = 'ring-structures';
     [...ringStructures(roads), ...otherRoadStructures(roads)].forEach((b, k) => { // STEP BRIDGE-ALL: + the bridges of the R6 / R4 / R2 / C / L roads (they had no deck, no pier, no collider)
       const plan = planSkin(roads, b, hasSignatureDesign(roads, b, k), k); // STEP 3 EV: Bogura truss / arch / cable-stayed skin on the plain bridges
@@ -63,7 +65,8 @@ export class RingStructureLayer {
       g.setIndex(d.indices);
       g.computeVertexNormals();
       g.computeBoundingSphere();
-      const mesh = new THREE.Mesh(g, this.mat);
+      g.setAttribute('glow', new THREE.Float32BufferAttribute(d.glow, 1));
+      const mesh = new THREE.Mesh(g, this.tunnelMat);
       mesh.name = `road-tunnel-${k + 1}`;
       mesh.receiveShadow = true;
       const bs = g.boundingSphere!;
@@ -71,7 +74,37 @@ export class RingStructureLayer {
       this.geos.push(g);
       this.group.add(mesh);
     });
+    // 2026-12-12 TUNNEL FIX: lamp light on the road, and the ground that the terrain hole took away too much of
+    for (const d of roadTunnelLightPools(roads)) this.addPlain(d, this.poolMat);
+    if (terrain) for (const d of roadTunnelGround(terrain)) {
+      const g = this.addPlain(d, this.mat);
+      const bs = g.boundingSphere!;
+      this.solids.push({ cx: bs.center.x, cz: bs.center.z, radius: bs.radius, ...solidOf(d) });
+    }
     parent.add(this.group);
+  }
+
+  private readonly poolMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  /** Tunnel lining: lights itself by the per vertex `glow` (lamps), no real lights needed (cheap). */
+  private readonly tunnelMat = (() => {
+    const m = this.mat.clone();
+    m.onBeforeCompile = (s) => {
+      s.vertexShader = 'attribute float glow;\nvarying float vGlow;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = glow;');
+      s.fragmentShader = 'varying float vGlow;\n' + s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vGlow;');
+    };
+    return m;
+  })();
+
+  private addPlain(d: { positions: number[]; colors: number[]; indices: number[] }, mat: THREE.Material): THREE.BufferGeometry {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(d.positions, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(d.colors, 3));
+    g.setIndex(d.indices);
+    g.computeVertexNormals();
+    g.computeBoundingSphere();
+    this.geos.push(g);
+    this.group.add(new THREE.Mesh(g, mat));
+    return g;
   }
 
   /** Skins built (for checks / tests). */
@@ -88,5 +121,7 @@ export class RingStructureLayer {
     this.parent.remove(this.group);
     for (const g of this.geos) g.dispose();
     this.mat.dispose();
+    this.tunnelMat.dispose();
+    this.poolMat.dispose();
   }
 }
