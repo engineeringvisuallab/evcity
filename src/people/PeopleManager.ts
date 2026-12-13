@@ -126,6 +126,44 @@ export class PeopleManager {
     this.place(p);
   }
 
+  // ------------------------------------------------------------------ MISSIONS (CrimeMissions.ts)
+  /** Open ground where a person can stand and walk (not water, not asphalt, not a cliff). */
+  canStand(x: number, z: number): boolean { return this.walkable(x, z); }
+
+  /** The wanted criminal of the mission: a distinct look, stands still (idle) where he is hiding, never despawns. */
+  spawnMissionCriminal(x: number, z: number, look: Appearance): Person {
+    const p = new Person(look);
+    p.role = 'civilian'; // unarmed: he runs when he is hit
+    p.keep = true;
+    p.heading = Math.random() * Math.PI * 2;
+    this.tmpV.set(x, this.d.terrain.heightAt(x, z), z);
+    this.adopt(p, this.tmpV, 'idle');
+    p.timer = 99999;
+    return p;
+  }
+
+  /** An officer who runs from (x, z) to (tx, tz) and stands there (the team that takes the criminal away). */
+  spawnPoliceRunner(x: number, z: number, tx: number, tz: number): Person {
+    const p = new Person({ ...POLICE_LOOK, skin: Math.random() < 0.5 ? 0xb87a56 : 0x9a6642 });
+    p.role = 'police';
+    p.keep = true;
+    p.heading = Math.atan2(tx - x, tz - z);
+    this.tmpV.set(x, this.d.terrain.heightAt(x, z), z);
+    this.adopt(p, this.tmpV, 'idle');
+    p.goalX = tx; p.goalZ = tz;
+    p.task = 'goto';
+    this.giveGun(p, 'pistol');
+    return p;
+  }
+
+  /** The criminal is badly hurt: he falls and lies on the ground (the body stays, `keep`). */
+  woundPerson(p: Person): void {
+    p.task = 'dead';
+    p.speed = 0; p.mode = 'idle';
+    p.model.setAiming(false);
+    p.model.setDead(true, 0);
+  }
+
   /** Person leaves the world for good (also called for the driver of a removed car). */
   dispose(p: Person): void {
     p.model.root.removeFromParent();
@@ -165,12 +203,12 @@ export class PeopleManager {
     for (let i = this.onFoot.length - 1; i >= 0; i--) {
       const p = this.onFoot[i];
       const dist = Math.hypot(p.world.x - focus.x, p.world.z - focus.z);
-      if (dist > T.despawnRadius) {
+      if (dist > T.despawnRadius && !p.keep) {
         this.dispose(p);
         continue;
       }
       if (p.dead) {
-        p.deadT += dt;
+        p.deadT = p.keep ? 0 : p.deadT + dt;
         if (p.deadT > Config.combat.deadLinger) {
           this.dispose(p);
           continue;
@@ -333,6 +371,15 @@ export class PeopleManager {
       case 'retake':
         this.retake(p, dt);
         break;
+      case 'goto': { // MISSIONS: run to the goal, then stand there
+        const gx = p.goalX - p.world.x, gz = p.goalZ - p.world.z;
+        if (Math.hypot(gx, gz) < 1.2) { p.task = 'idle'; p.timer = 99999; p.speed = 0; p.mode = 'idle'; break; }
+        p.heading = Math.atan2(gx, gz);
+        p.speed = Config.people.run;
+        p.mode = 'run';
+        this.move(p, dt, true);
+        break;
+      }
       case 'wander':
         this.wander(p, dt);
         break;
@@ -1130,6 +1177,7 @@ export class PeopleManager {
   /** The player (or anybody) hurts a person. Returns true if the person died. */
   damage(p: Person, amount: number, head: boolean, byPlayer: boolean, dir?: { x: number; z: number }): boolean {
     if (p.dead) return false;
+    if (p.onHit) { p.onHit(amount, head, byPlayer); if (!p.dead) p.model.hit(); return false; } // a mission person: the mission decides
     const C = Config.combat;
     // REAL HITS (2026-12-08): a bullet in the head always kills
     p.health -= head && dir ? p.health + 1 : amount * (head ? C.headshotMultiplier : 1);

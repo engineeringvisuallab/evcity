@@ -85,6 +85,7 @@ import { AmbientNature } from '../audio/AmbientNature';
 import { AnimalCallDriver } from '../audio/AnimalSounds';
 import type { TerrainSample } from '../terrain/Lakes';
 import { Fishing } from '../hunting/Fishing';
+import { CrimeMissions, CRIMINAL_LOOK, type CrimePerson, type VipCar } from '../missions/CrimeMissions';
 import { FishMarketUI } from '../hunting/FishingUI';
 import { HuntBag, carcassKg } from '../hunting/HuntBag';
 import { ArmyGarrison } from '../army/ArmyGarrison';
@@ -285,6 +286,8 @@ export class Engine {
   readonly fishing: Fishing;
   /** H: fish basket, the fish market (paikari offers, haggling), tackle shop, record book. */
   readonly fishMarket: FishMarketUI;
+  /** CRIME MISSIONS: catch the criminal (5000 Gold) and recover the VIP car (4000 Gold). */
+  readonly crime: CrimeMissions;
   /** HUNTING: what the player has shot and picked up (F on a carcass); every kill costs GoldConfig.huntFine. */
   readonly huntBag = new HuntBag();
   private huntScanT = 0;
@@ -1012,6 +1015,39 @@ export class Engine {
     this.missions = new MissionManager({ parent: container, lockTarget: this.renderer.domElement, chipTop: () => this.minimap.infoBottom, toast: (t, ms) => this.toast.show(t, ms ?? 3400),
       stage: { enter: () => this.evlab.enterStage(), end: () => this.evlab.endPresentation(), mood: (m) => this.evlab.setMood(m) } });
     this.missionMarkers = new MissionMarkers(this.world.root, (x, z) => this.world.terrain.heightAt(x, z));
+    this.crime = new CrimeMissions({
+      parent: container, lockTarget: this.renderer.domElement, root: this.world.root,
+      groundAt: (x, z) => this.world.terrain.heightAt(x, z),
+      canStand: (x, z) => this.people.canStand(x, z),
+      player: (out) => this.focusWorld(out),
+      busy: () => !this.player.active || this.cameraController.isFreeFly || this.missions.isOpen || this.vehicleMenu.isOpen || this.settingsMenu.isOpen || this.fishMarket.isOpen || this.mall.inside || this.library.inside || this.agro.inside || !!this.helis.pilot || this.trainRider.riding || this.planeRider.riding || this.anyJetRiding,
+      pressedE: () => this.input.wasPressed('KeyE'),
+      toast: (t, ms) => this.toast.show(t, ms ?? 3400),
+      reward: (g, why) => this.economy.bonus(g, why),
+      spawnCriminal: (x, z) => this.people.spawnMissionCriminal(x, z, CRIMINAL_LOOK) as unknown as CrimePerson,
+      woundCriminal: (p) => this.people.woundPerson(p as unknown as import('../people/Person').Person),
+      spawnPolice: (x, z, tx, tz) => this.people.spawnPoliceRunner(x, z, tx, tz) as unknown as CrimePerson,
+      removePerson: (p) => this.people.dispose(p as unknown as import('../people/Person').Person),
+      spawnVip: (x, z, yaw) => {
+        const base = SPECS.hypercar;
+        const v = this.vehicles.park({ ...base, look: { ...base.look, body: 0x0b0b10 } }, x, z, yaw);
+        const car: VipCar = {
+          pos: (out) => v.getWorldPosition(out),
+          speed: () => v.forwardSpeed,
+          ok: () => v.state === 'ok',
+          alive: () => this.vehicles.vehicles.includes(v),
+          driven: () => this.vehicles.driver === v,
+        };
+        (car as VipCar & { v: Vehicle }).v = v;
+        return car;
+      },
+      removeVip: (car) => {
+        const v = (car as VipCar & { v?: Vehicle }).v;
+        if (!v) return;
+        if (this.vehicles.driver === v) { v.persistent = false; return; } // the player is still sitting in it: he may keep driving it
+        this.vehicles.remove(v);
+      },
+    });
     this.race = new RaceSystem({ parent: container, root: this.world.root, graph, toast: (t, ms) => this.toast.show(t, ms ?? 3400), begin: (c) => this.beginRace(c), go: () => { for (const v of this.raceCars) if (v.ai) v.ai.hold = false; }, clear: () => this.clearRacers() });
     // the parked fleet (see EVLAB_SLOTS): the helicopter stands on its pad in the EVLAB parking lot
     {
@@ -1480,6 +1516,7 @@ export class Engine {
     this.fishing.update(dt, this.time.elapsed, this.input.isDown('KeyK'));
     this.fishMarket.update(dt);
     this.huntPickup(dt, fishFoot);
+    this.crime.update(dt);
     if (this.input.wasPressed('KeyU')) {
       // U = full-screen map (wheel zoom, wheel-click move); Shift+U = the old minimap zoom cycle (N = the vehicle menu)
       if (this.input.isDown('ShiftLeft') || this.input.isDown('ShiftRight')) this.setMapZoom((this.minimap.zoomLevel + 1) % 4);
@@ -1489,7 +1526,7 @@ export class Engine {
     {
       const ms = this.mapState(); // `me` = what you control (on foot, car, helicopter, boat): missions use the same position as the map
       this.missions.update(dt, ms.me.x, ms.me.z, this.player.getWorldPosition(this.missionPos).y - this.world.terrain.heightAt(ms.me.x, ms.me.z));
-      ms.missions = [...this.missions.pins(), ...this.race.pins()];
+      ms.missions = [...this.missions.pins(), ...this.crime.pins(), ...this.race.pins()];
       this.missionMarkers.update(dt, ms.missions);
       {
         // CAR RACE: the race Jeep never runs out of fuel; the race needs to know where you are and whether you still sit in the Jeep

@@ -21,6 +21,7 @@ export type PersonTask =
   | 'retake' // the owner of a car the player took by force: runs after it, tugs at the door, shoots when the player drives off (harmless), climbs back in when it is empty
   | 'guard' // ARMY / POLICE: standing at a post, facing `post.heading`
   | 'patrol' // ARMY / POLICE: walking round the points of `post.route` with short stops
+  | 'goto' // MISSIONS: runs to (goalX, goalZ), then stands (the arrest team of the crime missions)
   | 'dead' // lying on the ground
   | 'driving'; // sitting in a vehicle (the vehicle owns the body)
 
@@ -81,6 +82,10 @@ export class Person {
   deadT = 0;
   /** Police only: seconds since nobody was wanted any more. */
   idleT = 0;
+  /** MISSIONS (CrimeMissions.ts): never despawned when the player is far away, and a corpse is not cleared. */
+  keep = false;
+  /** MISSIONS: when set, every hit goes here (the person takes no damage and cannot die by himself): the mission decides what a hit does. */
+  onHit: ((amount: number, head: boolean, byPlayer: boolean) => void) | null = null;
   /** Task 'retake': the car that was taken from this person, seconds spent on it, seconds until the next tug at the door. */
   stolen: Vehicle | null = null;
   retakeT = 0;
