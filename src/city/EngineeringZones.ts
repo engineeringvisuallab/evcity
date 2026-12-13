@@ -79,6 +79,7 @@ export const ENGINEERING_AREAS: readonly EngineeringArea[] = [
   E('eng-offshore', 'resource', 'sea', ['offshore', 'petroleum', 'wind'], 1500, 3600, 2100, 4200),
   // --- marine / aerospace
   E('eng-shipyard', 'marine', 'shore', ['naval-architecture', 'marine', 'shipbuilding'], 300, 2850, 800, 3200),
+  E('eng-salt', 'chemical', 'shore', ['salt-making', 'chemical-process', 'solar-evaporation'], -2040, 2300, -1480, 3100),
   E('eng-aerospace', 'aerospace', 'land', ['aerospace', 'aerodynamics', 'propulsion'], 1500, -3050, 1950, -2750),
   // --- electrical / energy
   E('eng-thermal-power', 'electrical', 'land', ['power-generation', 'thermal-power'], 700, -3150, 1150, -2850),
@@ -126,6 +127,8 @@ export const ENGINEERING_GATES: Readonly<Record<string, { side: 'N' | 'S' | 'E' 
   'eng-fire-safety': { side: 'E', at: -1790, width: 30 },
   'eng-rural': { side: 'E', at: -1145, width: 30 },
   'eng-shipyard': { side: 'N', at: 600, width: 30 },
+  // solar salt works: north gate in line with the pad's gate (pad centre x -1760, gate at local x 70 -> world x -1690)
+  'eng-salt': { side: 'N', at: -1690, width: 30 },
 };
 
 export const ENGINEERING_BY_ID: ReadonlyMap<string, EngineeringArea> = new Map(ENGINEERING_AREAS.map((a) => [a.id, a]));

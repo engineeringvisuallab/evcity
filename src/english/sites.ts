@@ -42,6 +42,7 @@ const AREA_EN: Record<string, string> = {
   'eng-mining': 'the Mining Site',
   'eng-offshore': 'the Offshore Oil, Gas and Wind Platform',
   'eng-shipyard': 'the Shipyard',
+  'eng-salt': 'the Solar Salt Works',
   'eng-aerospace': 'the Aerospace Engineering Site',
   'eng-thermal-power': 'the Thermal Power Plant',
   'eng-grid': 'the Grid Substation',

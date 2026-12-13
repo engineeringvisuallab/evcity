@@ -25,6 +25,7 @@ import { fireDef } from './safety';
 import { ruralDef } from './rural';
 import { quarryDef } from './resource/quarry';
 import { shipyardDef } from './marine/shipyard';
+import { saltWorksDef } from './chemical';
 
 export * from './core/types';
 export { InfraTour, estimateSpeech } from './core/InfraTour';
@@ -62,5 +63,6 @@ export function registerBuiltinInfrastructure(): void {
   registerInfrastructure(ruralDef);
   registerInfrastructure(quarryDef);
   registerInfrastructure(shipyardDef);
+  registerInfrastructure(saltWorksDef);
   // registerInfrastructure(wtpGroundwaterDef);  // later ...
 }

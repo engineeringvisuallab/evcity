@@ -64,6 +64,7 @@
     "test:zones": "tsx scripts/world-zones-test.ts",
     "test:eng-zones": "tsx scripts/eng-zones-test.ts",
     "test:geotech": "tsx scripts/geotech-test.ts",
+    "test:salt": "tsx scripts/salt-site-test.ts",
     "test:gas": "tsx scripts/gas-site-test.ts",
     "test:campus": "tsx scripts/campus-test.ts",
     "test:waste": "tsx scripts/waste-test.ts",

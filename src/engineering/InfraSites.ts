@@ -9,7 +9,7 @@ const smoothstep = (a: number, b: number, x: number): number => {
 };
 
 export interface InfraPlacement {
-  id: 'swtp' | 'stp' | 'thermal' | 'grid' | 'mech' | 'dam' | 'chem' | 'auto' | 'renew' | 'vehicle' | 'tech' | 'aircraft' | 'textile' | 'pump' | 'mineload' | 'nuclear' | 'geotech' | 'gas' | 'offshore' | 'campus' | 'waste' | 'transport' | 'structures' | 'steel' | 'aerospace' | 'biomed' | 'fire' | 'rural' | 'quarry' | 'shipyard';
+  id: 'swtp' | 'stp' | 'thermal' | 'grid' | 'mech' | 'dam' | 'chem' | 'auto' | 'renew' | 'vehicle' | 'tech' | 'aircraft' | 'textile' | 'pump' | 'mineload' | 'nuclear' | 'geotech' | 'gas' | 'offshore' | 'campus' | 'waste' | 'transport' | 'structures' | 'steel' | 'aerospace' | 'biomed' | 'fire' | 'rural' | 'quarry' | 'shipyard' | 'salt';
   nameBn: string;
   /** site origin (the local (0,0) of the plant) and yaw: local +x maps to world (cos yaw, -sin yaw) */
   x: number;
@@ -122,6 +122,9 @@ export const INFRA_PLACEMENTS: InfraPlacement[] = [
   // Shipyard (2026-12-08): 'eng-shipyard' (x 300..800, z 2850..3200) on the coast. Pad 280 x 180 (ground 3.8..20.9, median 11.6, lift -7.6 -> floor ~4 m above the sea),
   // dug 9.5 m for the graving dock pit; slipway + jetty run south down the beach into the sea. North gate at local x 70, drive to the R6-2/3/4 junction.
   { id: 'shipyard', nameBn: 'Shipyard', x: 530, z: 2975, yaw: 0, rect: { x0: -140, x1: 140, z0: -90, z1: 90 }, riverSide: 'none', color: '#0ea5e9', mark: 'Z', deep: 9.5, blend: 40, riverBlend: 40, lift: -7.6, keep: [{ x0: 36, x1: 82, z0: -384, z1: -88 }, { x0: 60, x1: 160, z0: 88, z1: 200 }] },
+  // Solar salt works (2026-12-13): 'eng-salt' on the south-west coastal plateau (the flat coast is the sea airport; roads, port and farms fill the rest). Pad 440 x 280 m, centre (-1760, 2500),
+  // clear of every road by 40 m, ground 21..37 m (graded). The sea is ~320 m south of the pad: a shore pump station and a pressure main (keep strip) lift sea water up the slope. Gate on the north side at local x 70 = world x -1690.
+  { id: 'salt', nameBn: 'Solar Salt Works', x: -1760, z: 2500, yaw: 0, rect: { x0: -220, x1: 220, z0: -140, z1: 140 }, riverSide: 'none', color: '#e0f2fe', mark: 'L', deep: 1.5, blend: 60, riverBlend: 60, lift: -8, keep: [{ x0: -204, x1: -176, z0: 140, z1: 480 }, { x0: 60, x1: 80, z0: -215, z1: -140 }] },
 ];
 
 /** Floor is cut slightly BELOW the plate so the plate never z-fights with the ground. */
