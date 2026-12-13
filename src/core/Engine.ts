@@ -86,6 +86,7 @@ import { AmbientNature } from '../audio/AmbientNature';
 import { AnimalCallDriver } from '../audio/AnimalSounds';
 import type { TerrainSample } from '../terrain/Lakes';
 import { Fishing } from '../hunting/Fishing';
+import type { SavePoint } from '../save/SaveStore';
 import { RouteGuide } from '../missions/RouteGuide';
 import { CrimeMissions, CRIMINAL_LOOK, type CrimePerson, type VipCar } from '../missions/CrimeMissions';
 import { FishMarketUI } from '../hunting/FishingUI';
@@ -1701,6 +1702,29 @@ export class Engine {
     if (boat) return boat.getWorldPosition(out);
     const vehicle = this.vehicles?.driver;
     return vehicle ? vehicle.getWorldPosition(out) : this.player.getWorldPosition(out);
+  }
+
+  /** Save game: where the player is; null when that is not a place to come back to (boat, helicopter, train...). */
+  savePoint(): SavePoint | null {
+    if (this.helis?.pilot || this.boats?.skipper) return null;
+    const v = this.vehicles.driver;
+    if (!v && (!this.player.active || this.player.inVehicle)) return null;
+    const p = this.controlledWorld(new THREE.Vector3());
+    if (!v) return { x: p.x, y: p.y, z: p.z };
+    const f = v.forwardVector(new THREE.Vector3());
+    return { x: p.x, y: p.y, z: p.z, vehicle: { id: v.spec.id, yaw: Math.atan2(f.x, f.z) } };
+  }
+
+  /** Continue: put the player back there, with his vehicle beside him. */
+  restorePoint(s: SavePoint): void {
+    if (![s.x, s.y, s.z].every(Number.isFinite)) return;
+    const car = s.vehicle && Number.isFinite(s.vehicle.yaw) ? SPECS[s.vehicle.id as keyof typeof SPECS] : undefined;
+    let { x, z } = s;
+    if (car && s.vehicle) {
+      this.vehicles.summon(car, s.x, s.z, s.vehicle.yaw, s.y - 1);
+      x += Math.cos(s.vehicle.yaw) * 3; z -= Math.sin(s.vehicle.yaw) * 3;
+    }
+    this.player.teleportTo(new THREE.Vector3(x, s.y + 0.6, z));
   }
 
   private controlledWorld(out: THREE.Vector3): THREE.Vector3 {

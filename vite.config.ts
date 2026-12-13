@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 import { fileURLToPath } from 'node:url';
 import { basename } from 'node:path';
 import type { Plugin } from 'vite';
+import { saveFolder } from './tools/save-server';
 
 /**
  * rapier3d-compat embeds its 3 MB WASM as a 4 MB base64 string inside the JS (slow to download, parse and decode, no caching of the WASM
@@ -32,7 +33,7 @@ export default defineConfig({
   // './' = relative paths, so the build works from any URL, e.g. https://<user>.github.io/<repo-name>/
   base: './',
   worker: { format: 'es' },
-  plugins: [rapierWasmAsFile()],
+  plugins: [rapierWasmAsFile(), saveFolder()],
   server: { port: 5173 },
   build: {
     target: 'es2022',

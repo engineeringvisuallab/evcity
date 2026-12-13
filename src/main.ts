@@ -6,6 +6,8 @@ import '@fontsource/noto-sans-bengali/latin-400.css';
 import '@fontsource/noto-sans-bengali/latin-500.css';
 import '@fontsource/noto-sans-bengali/latin-700.css';
 import type { Engine } from './core/Engine';
+import { startMenu, type Session } from './save/StartMenu';
+import { autoSave } from './save/AutoSave';
 import { bn } from './i18n';
 import { Splash } from './ui/Splash';
 import { Watermark } from './ui/Watermark';
@@ -36,7 +38,9 @@ const tick = (): Promise<void> => new Promise((r) => setTimeout(r, 30)); // lets
 
 // The engine chunk starts downloading at once (overlapping with the logo intro; the splash animation is CSS-only and keeps running), and as soon as it has
 // arrived Engine.prepare() starts the Rapier WASM, fonts and catalog. The heavy part (renderer, world) waits for the intro to finish.
-const prepared = import('./core/Engine').then(({ Engine }) => {
+// Continue / New Game first: the saved progress has to be in place before the game code loads.
+let session: Session;
+const prepared = startMenu().then((s) => { session = s; return import('./core/Engine'); }).then(({ Engine }) => {
   splash.setStage(0.3, 'ফিজিক্স ও ফন্ট লোড হচ্ছে…');
   return { Engine, prep: Engine.prepare() };
 });
@@ -52,11 +56,13 @@ Promise.all([prepared, splash.introDone])
     await engine.warmUp().catch(() => undefined); // compile the vehicle / person shaders behind the splash
     splash.setStage(0.82, 'মানচিত্র লোড হচ্ছে…');
     engine.start();
+    if (session.point) engine.restorePoint(session.point);
     await engine.firstChunksReady(); // the terrain around the player is in before the splash fades (max 12 s)
     bootMark('first terrain chunks in'); bootReport();
     new Watermark();
     try { sessionStorage.removeItem('evcity-stale-reload'); } catch { /* ignore */ }
     void splash.finish();
+    autoSave(session.id, session.name, session.point, () => engine.savePoint());
     return engine;
   })
   .then((engine) => {
