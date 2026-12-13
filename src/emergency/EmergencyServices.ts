@@ -23,6 +23,11 @@ export interface EmergencyDeps {
   playerWorld: (out: THREE.Vector3) => THREE.Vector3;
   toast: (text: string, ms?: number) => void;
   hospital: { x: number; z: number };
+  /** Way by road from (ax, az) to (bx, bz); the third number is the road height (missing off the road). */
+  route: (ax: number, az: number, bx: number, bz: number) => [number, number, number?][];
+  /** Where ambulances / fire engines start from. */
+  ambulanceBases: { x: number; z: number }[];
+  fireBases: { x: number; z: number }[];
   /** The floating origin (world position of the physics / scene zero). */
   origin: () => { x: number; z: number };
 }
@@ -39,14 +44,18 @@ interface Job {
   burning: Vehicle | null;
   tx: number;
   tz: number;
-  /** Stuck against something: seconds without progress, seconds left of backing up, how many times it had to back up. */
-  stuckT: number;
-  backT: number;
-  tries: number;
+  /** The way being driven, the next point of it, and where the vehicle is now (world). */
+  path: [number, number, number?][];
+  i: number;
+  x: number;
+  y: number;
+  z: number;
+  base: { x: number; z: number };
 }
 
 const SEARCH = 230;
-const SPAWN_DIST = 140;
+/** Road speed (m/s), about 50 km/h. */
+const SPEED = 14;
 
 export class EmergencyServices {
   private jobs: Job[] = [];
@@ -80,72 +89,67 @@ export class EmergencyServices {
 
   private scan(): void {
     const P = this.d.playerWorld(this.tmp);
+    const coming = (kind: Job['kind']): number => this.jobs.filter((j) => j.kind === kind && j.phase !== 'leave').length;
     // a dead person near the player, nobody coming for him yet
-    if (!this.jobs.some((j) => j.kind === 'ambulance' && j.phase !== 'leave')) {
-      for (const p of this.d.people.onFoot) {
-        if (!p.dead || this.claimed.has(p) || p.deadT < 3) continue;
-        if (Math.hypot(p.world.x - P.x, p.world.z - P.z) > SEARCH) continue;
-        if (this.dispatch('ambulance', p.world.x, p.world.z, p, null)) { this.claimed.add(p); p.deadT = -80; this.d.toast('🚑 অ্যাম্বুলেন্স আসছে', 2600); }
-        break;
-      }
+    for (const p of this.d.people.onFoot) {
+      if (coming('ambulance') >= 2) break;
+      if (!p.dead || p.onHit || this.claimed.has(p) || p.deadT < 3) continue;
+      if (Math.hypot(p.world.x - P.x, p.world.z - P.z) > SEARCH) continue;
+      const sec = this.dispatch('ambulance', p.world.x, p.world.z, p, null);
+      // the same crew takes everybody lying close by; the bodies wait for them
+      for (const q of this.d.people.onFoot) if (q.dead && Math.hypot(q.world.x - p.world.x, q.world.z - p.world.z) < 12) { this.claimed.add(q); q.deadT = -1e6; }
+      this.d.toast(`🚑 হাসপাতাল থেকে অ্যাম্বুলেন্স রওনা হয়েছে (~${sec} সে.)`, 3400);
     }
-    // a burning vehicle near the player
-    if (!this.jobs.some((j) => j.kind === 'fire' && j.phase !== 'leave')) {
-      for (const v of this.d.vehicles.vehicles) {
-        if (v.state !== 'burning' || this.claimed.has(v)) continue;
-        v.physWorld(this.tmp2);
-        if (Math.hypot(this.tmp2.x - P.x, this.tmp2.z - P.z) > SEARCH) continue;
-        if (this.dispatch('fire', this.tmp2.x, this.tmp2.z, null, v)) { this.claimed.add(v); this.d.toast('🚒 ফায়ার সার্ভিস আসছে', 2600); }
-        break;
-      }
-    }
-  }
-
-  /** Bring an emergency vehicle onto dry land ~SPAWN_DIST m from the scene, facing it. */
-  private dispatch(kind: Job['kind'], tx: number, tz: number, body: Person | null, burning: Vehicle | null): boolean {
-    const T = this.d.terrain;
-    const P = this.d.playerWorld(this.tmp2);
-    const away = Math.atan2(tz - P.z, tx - P.x); // prefer to come from beyond the scene, not from behind the player
-    for (let k = 0; k < 12; k++) {
-      const a = away + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.5;
-      const x = tx + Math.cos(a) * SPAWN_DIST, z = tz + Math.sin(a) * SPAWN_DIST;
-      if (!this.dry(x, z) || !this.dry((x + tx) / 2, (z + tz) / 2)) continue;
-      if (Math.abs(T.heightAt(x, z) - T.heightAt(tx, tz)) > 12) continue;
-      const yaw = Math.atan2(tx - x, tz - z);
-      const v = this.d.vehicles.park(kind === 'ambulance' ? AMBULANCE : FIRETRUCK, x, z, yaw);
-      const input: DriveInput = { throttle: false, brake: false, steer: 0, handbrake: false, throttleAmt: 0, brakeAmt: 0 };
-      v.tourInput = input;
-      this.jobs.push({ kind, v, input, phase: 'go', t: 0, body, burning, tx, tz, stuckT: 0, backT: 0, tries: 0 });
-      return true;
-    }
-    return false;
-  }
-
-  /** Put the vehicle on free ground ~18 m from the scene, facing it. */
-  private bringRound(j: Job): void {
-    for (let k = 0; k < 16; k++) {
-      const a = (k / 16) * Math.PI * 2;
-      const x = j.tx + Math.cos(a) * 18, z = j.tz + Math.sin(a) * 18;
-      if (!this.dry(x, z)) continue;
-      if (this.d.vehicles.vehicles.some((o) => o !== j.v && o.physWorld(this.tmp).distanceTo(this.tmp2.set(x, this.tmp.y, z)) < 6)) continue;
-      const y = this.d.terrain.heightAt(x, z) + 1.2;
-      const yaw = Math.atan2(j.tx - x, j.tz - z);
-      j.v.body.setTranslation({ x: x - this.originX(), y, z: z - this.originZ() }, true);
-      j.v.body.setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }, true);
-      j.v.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
-      j.v.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
-      j.tries = 0;
-      return;
+    // a burning (or just blown up) vehicle near the player
+    for (const v of this.d.vehicles.vehicles) {
+      if (coming('fire') >= 2) break;
+      const fire = v.state === 'burning' || (v.state === 'wrecked' && v.wreckedFor < 8);
+      if (!fire || this.claimed.has(v)) continue;
+      v.physWorld(this.tmp2);
+      if (Math.hypot(this.tmp2.x - P.x, this.tmp2.z - P.z) > SEARCH) continue;
+      this.claimed.add(v);
+      const sec = this.dispatch('fire', this.tmp2.x, this.tmp2.z, null, v);
+      this.d.toast(`🚒 ফায়ার স্টেশন থেকে গাড়ি রওনা হয়েছে (~${sec} সে.)`, 3400);
     }
   }
 
-  private originX(): number { return this.d.origin().x; }
-  private originZ(): number { return this.d.origin().z; }
+  /** Start a vehicle at the nearest station and send it by road; returns the expected seconds. */
+  private dispatch(kind: Job['kind'], tx: number, tz: number, body: Person | null, burning: Vehicle | null): number {
+    const bases = kind === 'ambulance' ? this.d.ambulanceBases : this.d.fireBases;
+    let base = this.d.hospital, bd = Infinity;
+    for (const b of bases) {
+      const d = Math.hypot(b.x - tx, b.z - tz);
+      if (d < bd) { bd = d; base = b; }
+    }
+    const path = this.d.route(base.x, base.z, tx, tz);
+    const yaw = Math.atan2(path[1][0] - base.x, path[1][1] - base.z);
+    const v = this.d.vehicles.park(kind === 'ambulance' ? AMBULANCE : FIRETRUCK, base.x, base.z, yaw);
+    v.scripted = true;
+    const input: DriveInput = { throttle: false, brake: false, steer: 0, handbrake: false, throttleAmt: 0, brakeAmt: 0 };
+    const y = this.d.terrain.heightAt(base.x, base.z);
+    this.jobs.push({ kind, v, input, phase: 'go', t: 0, body, burning, tx, tz, path, i: 1, x: base.x, y, z: base.z, base });
+    let len = 0;
+    for (let i = 1; i < path.length; i++) len += Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]);
+    return Math.ceil(len / SPEED);
+  }
 
-  private dry(x: number, z: number): boolean {
-    const s = { h: 0, water: NaN } as { h: number; water: number };
-    this.d.terrain.sample(x, z, s as never);
-    return Number.isNaN(s.water) || s.h > s.water + 0.4;
+  /** Move along the path; true = at its end. */
+  private follow(j: Job, dt: number): boolean {
+    let left = SPEED * dt, yaw: number | null = null;
+    while (left > 0 && j.i < j.path.length) {
+      const [px, pz, py] = j.path[j.i];
+      const dx = px - j.x, dz = pz - j.z, d = Math.hypot(dx, dz);
+      const gy = py ?? this.d.terrain.heightAt(px, pz);
+      if (d > 0.01) yaw = Math.atan2(dx, dz);
+      if (d <= left) { j.x = px; j.z = pz; j.y = gy; left -= d; j.i++; continue; }
+      const f = left / d;
+      j.x += dx * f; j.z += dz * f; j.y += (gy - j.y) * f;
+      left = 0;
+    }
+    const s = j.v.spec;
+    const ride = s.wheelRadius + s.susp.rest - 9.81 / (4 * s.susp.stiffness) - s.connY;
+    j.v.place(j.x - this.d.origin().x, j.y + ride, j.z - this.d.origin().z, yaw);
+    return j.i >= j.path.length;
   }
 
   /** Steer the vehicle at (x, z) and hold `speed` m/s (0 = stop). Returns the distance. */
@@ -172,29 +176,19 @@ export class EmergencyServices {
   private step(j: Job, dt: number): void {
     j.t += dt;
     const v = j.v;
-    if (v.state !== 'ok') { j.v.tourInput = null; return; } // the ambulance itself got hit / burnt: it stays as a wreck
+    if (v.state !== 'ok') { v.scripted = false; v.tourInput = null; return; } // the ambulance itself got hit / burnt: it stays as a wreck
+    // the fire is still there when the engine arrives
+    const b = j.burning;
+    if (b && j.phase === 'go') {
+      if (b.state === 'burning') b.holdFire();
+      else if (b.state === 'wrecked') b.wreckedFor = Math.min(b.wreckedFor, 5);
+    }
     if (j.phase === 'go') {
-      if (j.burning) { j.burning.physWorld(this.tmp2); j.tx = this.tmp2.x; j.tz = this.tmp2.z; }
       const stopAt = j.kind === 'fire' ? 12 : 6;
-      // stuck against a wall, a kerb or a parked car: back up with the wheel the other way, then try again; after 3 tries it is
-      // brought round to the scene (the crew would have found another way)
-      if (j.backT > 0) {
-        j.backT -= dt;
-        const inp = j.input;
-        inp.throttle = false; inp.brake = true; inp.brakeAmt = 0.7; inp.handbrake = false; // brake held at a stop = reverse
-        inp.steer = j.tries % 2 ? 1 : -1;
-        if (j.backT <= 0) j.stuckT = 0;
-        return;
-      }
-      const d = this.drive(j, j.tx, j.tz, 15);
-      j.stuckT = Math.abs(v.forwardSpeed) < 1 && d > stopAt ? j.stuckT + dt : 0;
-      if (j.stuckT > 2) {
-        j.tries++;
-        if (j.tries > 3) this.bringRound(j);
-        else j.backT = 1.8;
-        j.stuckT = 0;
-      }
-      if (d < stopAt || j.t > 70) {
+      const end = this.follow(j, dt);
+      if (end || Math.hypot(j.tx - j.x, j.tz - j.z) < stopAt) {
+        v.scripted = false;
+        v.tourInput = j.input;
         j.phase = 'work';
         j.t = 0;
         if (j.kind === 'ambulance') this.d.toast('🚑 প্যারামেডিকরা লাশ তুলছে', 2400);
@@ -207,36 +201,44 @@ export class EmergencyServices {
       if (j.kind === 'ambulance') {
         if (j.t > 5) {
           if (j.body) j.body.deadT = 1e9; // loaded: the body is taken away (PeopleManager removes it)
+          for (const q of this.d.people.onFoot) if (q.dead && !q.onHit && Math.hypot(q.world.x - j.tx, q.world.z - j.tz) < 12) q.deadT = 1e9;
+          this.goHome(j);
           j.phase = 'leave';
           j.t = 0;
           this.d.toast('🚑 অ্যাম্বুলেন্স হাসপাতালে যাচ্ছে', 2600);
         }
       } else {
-        const b = j.burning;
-        const burning = !!b && b.state === 'burning' && this.d.vehicles.vehicles.includes(b);
+        const burning = !!b && this.d.vehicles.vehicles.includes(b) && (b.state === 'burning' || (b.state === 'wrecked' && b.wreckedFor < 22));
+        if (burning && b!.state === 'burning') b!.holdFire();
         if (burning) {
           v.physWorld(this.tmp);
           v.forwardVector(this.fwd);
           b!.physWorld(this.tmp2);
           this.jet.spray(this.tmp.x + this.fwd.x * 0.2, this.tmp.y + 2.4, this.tmp.z + this.fwd.z * 0.2, this.tmp2.x, this.tmp2.y + 0.8, this.tmp2.z, dt);
         }
-        if (burning && j.t > 6) { b!.extinguish(); this.d.toast('🚒 আগুন নিভে গেছে', 2400); }
+        if (burning && j.t > 6) { b!.extinguish(); b!.wreckedFor = 30; this.d.toast('🚒 আগুন নিভে গেছে', 2400); }
         if (!burning || j.t > 6) {
+          this.goHome(j);
           j.phase = 'leave';
           j.t = 0;
         }
       }
       return;
     }
-    // leave: drive towards the hospital (ambulance) or away (fire engine); gone when far from the player or after a while
-    v.physWorld(this.tmp);
+    // leave: back to the station by road; gone there, or once far from the player
+    const home = this.follow(j, dt);
     const P = this.d.playerWorld(this.tmp2);
-    const goal = j.kind === 'ambulance' ? this.d.hospital : { x: this.tmp.x + (this.tmp.x - P.x) * 10, z: this.tmp.z + (this.tmp.z - P.z) * 10 };
-    this.drive(j, goal.x, goal.z, 16);
-    if (j.t > 40 || Math.hypot(this.tmp.x - P.x, this.tmp.z - P.z) > 260) {
+    if (home || Math.hypot(j.x - P.x, j.z - P.z) > 320) {
+      v.scripted = false;
       v.tourInput = null;
       this.d.vehicles.remove(v);
     }
+  }
+
+  private goHome(j: Job): void {
+    j.path = this.d.route(j.x, j.z, j.base.x, j.base.z);
+    j.i = 1;
+    j.v.scripted = true;
   }
 
   dispose(): void {

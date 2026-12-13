@@ -224,8 +224,9 @@ export class PeopleManager {
         continue;
       }
       if (p.dead) {
-        p.deadT = p.keep ? 0 : p.deadT + dt;
-        if (p.deadT > Config.combat.deadLinger) {
+        // mission gunmen count too (the ambulance takes them); other mission people stay
+        p.deadT = p.keep && p.role !== 'thug' ? 0 : p.deadT + dt;
+        if (p.deadT > 1e8 || (!p.keep && p.deadT > Config.combat.deadLinger)) {
           this.dispose(p);
           continue;
         }

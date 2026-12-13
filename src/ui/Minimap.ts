@@ -55,7 +55,7 @@ export interface MapState {
   /** Missions (STAGE 13): every mission pin; the tracked one pulses and gets a dashed line, an edge arrow and the distance. */
   missions?: MissionPin[];
   /** Road way to the tracked mission pin (world x, z pairs from the player). */
-  route?: [number, number][];
+  route?: [number, number, number?][];
   /** The camera's world position: shown as numbers under the map. */
   camera?: { x: number; y: number; z: number };
   /** Time of day in hours (0 .. 24): shown as a faint clock next to the map. */
@@ -990,7 +990,7 @@ export class Minimap {
     return 14 + this.px + 8 + 30;
   }
 
-  private drawMissions(c: CanvasRenderingContext2D, S: number, X: (x: number) => number, Z: (z: number) => number, pins: MissionPin[], route?: [number, number][]): void {
+  private drawMissions(c: CanvasRenderingContext2D, S: number, X: (x: number) => number, Z: (z: number) => number, pins: MissionPin[], route?: [number, number, number?][]): void {
     const d = this.dpr;
     if (route && route.length > 1) {
       c.save();

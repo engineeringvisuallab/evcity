@@ -225,6 +225,23 @@ export class Vehicle implements OrbitTarget {
   state: 'ok' | 'burning' | 'wrecked' = 'ok';
   /** Seconds since the wreck blew up. */
   wreckedFor = 0;
+  /** Moved by a script along a road (emergency vehicles coming from their station): no physics meanwhile. */
+  scripted = false;
+
+  /** Put a scripted vehicle at a scene position, facing `yaw` (null = keep). */
+  place(x: number, y: number, z: number, yaw: number | null): void {
+    this.setEnabled(false);
+    this.body.setTranslation({ x, y, z }, false);
+    if (yaw !== null) this.body.setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }, false);
+    const r = this.body.rotation();
+    this.prevPos.set(x, y, z);
+    this.currPos.set(x, y, z);
+    this.prevQuat.set(r.x, r.y, r.z, r.w);
+    this.currQuat.set(r.x, r.y, r.z, r.w);
+  }
+
+  /** A fire engine is on its way: the fire does not burn out before it arrives (a blast fuse is left alone). */
+  holdFire(): void { if (!this.explosive) this.fuse = Math.max(this.fuse, 8); }
   /** Two-wheeler that has fallen over (the balance controller is off). */
   fallen = false;
   /** No driver at the wheel any more: the vehicle coasts to a stop. */

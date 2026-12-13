@@ -62,6 +62,7 @@ import { PowerManager } from '../power/PowerManager';
 import { EngineeringBoundary } from '../zones';
 import { LibraryManager } from '../library';
 import { BuildingManager, FillBuildings, PlacedBuildings, PlotYards, setBuildingTextureQuality } from '../buildings';
+import { BUILDING_PLACEMENTS } from '../buildings/Placements';
 import { emergencySpots } from '../buildings/EmergencyParking';
 import { addPoliceLivery } from '../vehicles/PoliceLivery';
 import { BuildingPhysics } from '../buildings/BuildingPhysics';
@@ -1110,6 +1111,9 @@ export class Engine {
       show: (t) => this.toast?.show(t, 2800),
     });
     this.emergency = new EmergencyServices({
+      route: (ax, az, bx, bz) => (this.routeGuide ??= new RouteGuide(this.world.terrain.roads.roads)).find(ax, az, bx, bz),
+      ambulanceBases: emergencySpots().filter((e) => e.spec.id === 'ambulance'),
+      fireBases: BUILDING_PLACEMENTS.filter((p) => p.id === 'fire_station'),
       vehicles: this.vehicles, people: this.people, terrain: this.world.terrain, root: this.world.root,
       playerWorld: (out) => this.controlledWorld(out), toast: (t, ms) => this.toast?.show(t, ms ?? 2600),
       hospital: { x: -709.7, z: 143.5 }, // EVCity: the city hospital in its plot beside SH-25 (PlacementsPlots.ts)

@@ -419,7 +419,7 @@ export class VehicleManager {
       v.getWorldPosition(this.tmp);
       const dist = Math.hypot(this.tmp.x - focus.x, this.tmp.z - focus.z);
       const near = dist < PhysicsConfig.activeRadius * 0.9 && this.d.terrainPhysics.hasColliderAt(this.tmp.x, this.tmp.z);
-      if (v.occupied || near) v.setEnabled(true);
+      if (v.occupied || (near && !v.scripted)) v.setEnabled(true);
       else if (dist > PhysicsConfig.activeRadius * 1.1) v.setEnabled(false);
       v.update(alpha, dist);
     }

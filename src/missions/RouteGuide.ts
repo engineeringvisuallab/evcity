@@ -10,7 +10,7 @@ export class RouteGuide {
   private z: number[] = [];
   private adj: number[][] = [];
   private grid = new Map<string, number[]>();
-  private path: [number, number][] = [];
+  private path: [number, number, number?][] = [];
   private t = 0;
   private from = { x: 0, z: 0 };
   private to = { x: 1e9, z: 0 };
@@ -51,7 +51,7 @@ export class RouteGuide {
   }
 
   /** World (x, z) points from the player to the target; recomputed at most once a second. */
-  update(dt: number, px: number, pz: number, tx: number, tz: number): [number, number][] {
+  update(dt: number, px: number, pz: number, tx: number, tz: number): [number, number, number?][] {
     this.t -= dt;
     const moved = Math.hypot(px - this.from.x, pz - this.from.z) > 20 || Math.hypot(tx - this.to.x, tz - this.to.z) > 15;
     if (this.t <= 0 && moved) {
@@ -69,7 +69,7 @@ export class RouteGuide {
     return [[px, pz], ...this.path.slice(k + 1)];
   }
 
-  find(px: number, pz: number, tx: number, tz: number): [number, number][] {
+  find(px: number, pz: number, tx: number, tz: number): [number, number, number?][] {
     const start = this.nearest(px, pz);
     if (start < 0 || Math.hypot(tx - px, tz - pz) < 30) return [[px, pz], [tx, tz]];
     const cost = new Float64Array(this.x.length).fill(Infinity);
@@ -109,8 +109,8 @@ export class RouteGuide {
         heap[i] = [nc, m];
       }
     }
-    const out: [number, number][] = [[tx, tz]];
-    for (let n = best; n >= 0; n = prev[n]) out.push([this.x[n], this.z[n]]);
+    const out: [number, number, number?][] = [[tx, tz]];
+    for (let n = best; n >= 0; n = prev[n]) out.push([this.x[n], this.z[n], this.y[n]]);
     out.push([px, pz]);
     return out.reverse();
   }
