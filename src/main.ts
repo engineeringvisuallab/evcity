@@ -57,12 +57,14 @@ Promise.all([prepared, splash.introDone])
     splash.setStage(0.82, 'মানচিত্র লোড হচ্ছে…');
     engine.start();
     if (session.point) engine.restorePoint(session.point);
+    const pahar = new URLSearchParams(location.search).has('pahar');
+    if (pahar) await engine.startPahari();
     await engine.firstChunksReady(); // the terrain around the player is in before the splash fades (max 12 s)
     bootMark('first terrain chunks in'); bootReport();
     new Watermark();
     try { sessionStorage.removeItem('evcity-stale-reload'); } catch { /* ignore */ }
     void splash.finish();
-    autoSave(session.id, session.name, session.point, () => engine.savePoint());
+    if (!pahar) autoSave(session.id, session.name, session.point, () => engine.savePoint());
     return engine;
   })
   .then((engine) => {

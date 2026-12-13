@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { Noise2D } from '../terrain/Noise';
 import { mulberry32 } from '../world/Seed';
+import { rockSkin } from './RockSkin';
 import { TreeAssets } from '../vegetation/TreeAssets';
 import { RockAssets } from '../vegetation/RockAssets';
 import { TreeKind, RockKind } from '../vegetation/TreeTypes';
@@ -34,31 +35,6 @@ function height(d: number, z: number): number {
   }
   const up = smooth(70, 330, a);
   return -smooth(10, 34, a) * 18 + up * (290 + big * 170) + (fine - gully) * up;
-}
-
-/** পাহাড়ের গায়ে প্রতি পিক্সেলে পাথরের স্তর, ফাটল ও উঁচু-নিচু (রাস্তার অংশ বাদে)। */
-function rockSkin(m: THREE.MeshLambertMaterial): THREE.MeshLambertMaterial {
-  m.onBeforeCompile = (sh) => {
-    sh.vertexShader = 'varying vec3 vW;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = `varying vec3 vW;
-float hs(vec3 p){ p = fract(p*.1031); p += dot(p, p.zyx+31.32); return fract((p.x+p.y)*p.z); }
-float vn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
-  return mix(mix(mix(hs(i),hs(i+vec3(1,0,0)),f.x), mix(hs(i+vec3(0,1,0)),hs(i+vec3(1,1,0)),f.x), f.y),
-             mix(mix(hs(i+vec3(0,0,1)),hs(i+vec3(1,0,1)),f.x), mix(hs(i+vec3(0,1,1)),hs(i+vec3(1,1,1)),f.x), f.y), f.z); }
-float rockH(vec3 p){ return vn(p*vec3(.09,.04,.09))*4.0 + (1.0-abs(vn(p*vec3(.3,.12,.3))*2.0-1.0))*1.8 + vn(p*.8)*.2; }
-` + sh.fragmentShader
-      .replace('#include <color_fragment>', `#include <color_fragment>
-        float rh = rockH(vW);
-        float band = vn(vec3(vW.x*.012, (vW.y + vW.z*.35 + vn(vW*.03)*25.0)*.09, vW.z*.012));
-        diffuseColor.rgb *= mix(vec3(.55,.55,.6), vec3(1.4,1.12,.82), smoothstep(.3,.72,band)) * (.45 + rh*.17);`)
-      .replace('#include <normal_fragment_maps>', `
-        vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
-        vec3 r1 = cross(sy, normal), r2 = cross(normal, sx);
-        float det = dot(sx, r1);
-        float hh = rockH(vW);
-        normal = normalize(abs(det)*normal - sign(det)*(dFdx(hh)*r1 + dFdy(hh)*r2)*.8);`);
-  };
-  return m;
 }
 
 function terrain(): THREE.Mesh {
@@ -143,6 +119,13 @@ function ribbon(d0: number, d1: number, lift: number, color: number, dash = 0): 
   return new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide }));
 }
 
+/** রাস্তা: ছাই রঙের পিচ; আলো বা tone mapping এ কালো হয়ে যায় না। */
+function road(): THREE.Mesh {
+  const m = ribbon(-5, 5, 0.05, 0);
+  m.material = new THREE.MeshBasicMaterial({ color: 0x66686b, side: THREE.DoubleSide, toneMapped: false, fog: true });
+  return m;
+}
+
 function scatter(geo: THREE.BufferGeometry, mat: THREE.Material, count: number,
   place: (m: THREE.Object3D, i: number) => void): THREE.InstancedMesh {
   const mesh = new THREE.InstancedMesh(geo, mat, count);
@@ -172,7 +155,7 @@ export function startValley(host: HTMLElement): void {
   scene.add(sun);
 
   const far = massif(), dome = sky();
-  scene.add(far, dome, terrain(), ribbon(-5, 5, 0.05, 0x2b2d30), ribbon(-4.5, -4.3, 0.08, 0xf2b824),
+  scene.add(far, dome, terrain(), road(), ribbon(-4.5, -4.3, 0.08, 0xf2b824),
     ribbon(4.3, 4.5, 0.08, 0xf2b824), ribbon(-0.09, 0.09, 0.08, 0xeeeeee, 6));
 
   // গাছ: debdaru = পপলারের মতো সরু লম্বা সারি; বাকিগুলো উপত্যকার ঝোপ-গাছ

@@ -1724,6 +1724,12 @@ export class Engine {
     return { x: p.x, y: p.y, z: p.z, vehicle: { id: v.spec.id, yaw: Math.atan2(f.x, f.z) } };
   }
 
+  /** ?pahar=1 : পাহাড়ি রাস্তার দৃশ্য যোগ করে প্লেয়ার ও জিপ সেখানে রাখে। ঠিকানায় না থাকলে কিছুই হয় না। */
+  async startPahari(): Promise<void> {
+    const m = await import('../valley/PahariLayer');
+    this.restorePoint(m.addPahari(this.world.root, this.world.terrain));
+  }
+
   /** Continue: put the player back there, with his vehicle beside him. */
   restorePoint(s: SavePoint): void {
     if (![s.x, s.y, s.z].every(Number.isFinite)) return;
