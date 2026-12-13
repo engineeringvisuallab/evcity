@@ -87,6 +87,7 @@ import { AnimalCallDriver } from '../audio/AnimalSounds';
 import type { TerrainSample } from '../terrain/Lakes';
 import { Fishing } from '../hunting/Fishing';
 import type { SavePoint } from '../save/SaveStore';
+import { FishingZone } from '../fishing/FishingZone';
 import { RouteGuide } from '../missions/RouteGuide';
 import { CrimeMissions, CRIMINAL_LOOK, type CrimePerson, type VipCar } from '../missions/CrimeMissions';
 import { FishMarketUI } from '../hunting/FishingUI';
@@ -236,6 +237,7 @@ export class Engine {
   private missionMarkers!: MissionMarkers;
   private missionPos = new THREE.Vector3();
   private routeGuide: RouteGuide | null = null;
+  private fishingZone!: FishingZone;
   /** EVLab Tower: the podium with the Presentation Hall and the lobby, and the 350 m glass tower with stairs and glass lifts (src/evlab). */
   private evlab!: EVLabManager;
   /** CAR RACE on the outer freeway (north -> west): the course, the circles and the rules (src/race). */
@@ -1059,6 +1061,11 @@ export class Engine {
         this.vehicles.remove(v);
       },
     });
+    this.fishingZone = new FishingZone({
+      root: this.world.root, physics, origin: () => this.world.origin.origin, heightAt: (x, z) => this.world.terrain.heightAt(x, z),
+      player: (out) => this.focusWorld(out), playerModel: () => this.player.model.root, pressed: (c) => this.input.wasPressed(c),
+      toast: (t, ms) => this.toast.show(t, ms ?? 3000), parent: container,
+    });
     this.combat.onPlayerDamaged = (dmg) => this.crime.hurt(dmg, !!this.vehicles.driver);
     this.race = new RaceSystem({ parent: container, root: this.world.root, graph, toast: (t, ms) => this.toast.show(t, ms ?? 3400), begin: (c) => this.beginRace(c), go: () => { for (const v of this.raceCars) if (v.ai) v.ai.hold = false; }, clear: () => this.clearRacers() });
     // the parked fleet (see EVLAB_SLOTS): the helicopter stands on its pad in the EVLAB parking lot
@@ -1532,6 +1539,7 @@ export class Engine {
     this.fishMarket.update(dt);
     this.huntPickup(dt, fishFoot);
     this.crime.update(dt);
+    this.fishingZone.update(dt);
     if (this.input.wasPressed('KeyU')) {
       // U = full-screen map (wheel zoom, wheel-click move); Shift+U = the old minimap zoom cycle (N = the vehicle menu)
       if (this.input.isDown('ShiftLeft') || this.input.isDown('ShiftRight')) this.setMapZoom((this.minimap.zoomLevel + 1) % 4);

@@ -10,20 +10,6 @@ import type { Person } from '../people/Person';
 
 type Line = [bn: string, latin: string];
 
-const GREET: Line[] = [
-  ['আসসালামু আলাইকুম ভাই।', 'Assalamu alaikum bhai.'],
-  ['কী খবর ভাই, ভালো আছেন?', 'Ki khobor bhai, bhalo achen?'],
-  ['ভাই, সাতমাথা কোন দিকে?', 'Bhai, Satmatha kon dike?'],
-  ['আজকে গরম অনেক বেশি।', 'Ajke gorom onek beshi.'],
-  ['রাস্তায় আজ খুব জ্যাম।', 'Rastay aj khub jam.'],
-  ['সিটি মলে নতুন দোকান খুলেছে, গেছেন নাকি?', 'City Mall e notun dokan khulse, gesen naki?'],
-  ['চলেন, এক কাপ চা খাই।', 'Cholen, ek cup cha khai.'],
-  ['একটু সরে দাঁড়ান ভাই।', 'Ektu shore daran bhai.'],
-  ['মাছের দাম আবার বেড়ে গেছে।', 'Macher dam abar bere geche.'],
-  ['ভাই, রিকশা পাওয়া যাবে কোথায়?', 'Bhai, rickshaw pawa jabe kothay?'],
-  ['আজ বৃষ্টি হতে পারে।', 'Aj brishti hote pare.'],
-  ['কোথায় যাচ্ছেন ভাই?', 'Kothay jacchen bhai?'],
-];
 const SCARED: Line[] = [
   ['বাঁচাও! বাঁচাও!', 'Bachao! Bachao!'],
   ['পালাও! গুলি করছে!', 'Palao! Guli korche!'],
@@ -98,8 +84,9 @@ export class StreetVoices {
     }
     if (near && this.next <= 0) {
       this.next = 6 + Math.random() * 8;
-      const lines = near.role === 'police' ? POLICE : near.role === 'soldier' ? ARMY : GREET;
-      this.say(near, lines, nd, near.role === 'police' ? 'পুলিশ' : near.role === 'soldier' ? 'সৈনিক' : 'পথচারী', false);
+      if (near.role !== 'police' && near.role !== 'soldier') return; // passers-by do not make small talk
+      const lines = near.role === 'police' ? POLICE : ARMY;
+      this.say(near, lines, nd, near.role === 'police' ? 'পুলিশ' : 'সৈনিক', false);
     }
   }
 
@@ -120,7 +107,7 @@ export class StreetVoices {
     const h = ((p.id * 2654435761) >>> 0) / 4294967296;
     const h2 = ((p.id * 40503 + 17) % 1000) / 1000;
     u.pitch = Math.max(0.1, (0.62 + h * 0.5) * (urgent ? 1.25 : 1));
-    u.rate = (0.88 + h2 * 0.24) * (urgent ? 1.2 : 1);
+    u.rate = (0.66 + h2 * 0.1) * (urgent ? 1.2 : 1); // spoken slowly
     u.volume = Math.max(0.15, Math.min(1, 1.15 - dist / 30));
     speechSynthesis.speak(u);
   }

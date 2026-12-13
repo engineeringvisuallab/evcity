@@ -90,6 +90,7 @@ export class VoiceManager {
     if (this.ttsVoice && 'speechSynthesis' in window) {
       const u = new SpeechSynthesisUtterance(text);
       u.voice = this.ttsVoice;
+      u.rate = 0.72;
       u.lang = this.ttsVoice.lang;
       u.onboundary = (e) => { if (my === this.token) this.subtitles.seek(e.charIndex); }; // the one-line subtitle follows the voice
       u.onend = () => {
@@ -135,7 +136,7 @@ export class VoiceManager {
       const utterance = new SpeechSynthesisUtterance(text);
       utterance.voice = voice;
       utterance.lang = voice.lang;
-      utterance.rate = isBengali ? 0.94 : 0.92;
+      utterance.rate = isBengali ? 0.72 : 0.92;
       utterance.pitch = 0.98;
       utterance.onboundary = (e) => { if (my === this.token) this.subtitles.seek(e.charIndex); }; // the one-line subtitle follows the voice
       utterance.onend = () => { if (my === this.token) { this.speaking = false; this.subtitles.hide(); } };

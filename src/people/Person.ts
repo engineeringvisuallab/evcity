@@ -96,6 +96,9 @@ export class Person {
   /** Walking speed of this person (m/s). */
   readonly pace = 1.1 + Math.random() * 0.5;
 
+  /** A mission gunman: only the player can hurt him. */
+  mission = false;
+
   constructor(look: Appearance = randomAppearance(Math.random)) {
     this.model = new PersonModel(look);
   }

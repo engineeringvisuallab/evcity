@@ -239,7 +239,7 @@ export class CrimeMissions {
     for (const s of this.starts) {
       const act = this.phase[s.id] === 'active';
       if (act) continue;
-      out.push({ id: `crime-${s.id}`, x: s.x, z: s.z, kind: 'field', active: false, done: this.done[s.id] });
+      if (!this.done[s.id]) out.push({ id: `crime-${s.id}`, x: s.x, z: s.z, kind: 'field', active: false, done: this.done[s.id] });
     }
     if (this.phase.m1 === 'active') {
       const p = this.wounded && this.crim ? this.crim.world : this.area;
@@ -259,7 +259,7 @@ export class CrimeMissions {
     const pulse = 0.8 + 0.2 * Math.sin(this.t * 3.2);
     for (const s of this.starts) {
       s.mat.opacity = this.done[s.id] ? 0.35 : this.phase[s.id] === 'active' ? 0.25 : 0.9 * pulse;
-      s.mesh.visible = this.phase[s.id] !== 'active';
+      s.mesh.visible = this.phase[s.id] !== 'active' && !this.done[s.id];
     }
     if (this.yardMark.visible) this.yardMark.children[0].scale.y = 1 + 0.08 * Math.sin(this.t * 4);
     // the briefing opens when the player walks (or stops) into a start marker
@@ -268,7 +268,9 @@ export class CrimeMissions {
       if (dd > CRIME.startRadius + 4) this.inside[s.id] = false;
       else if (dd <= CRIME.startRadius && !this.inside[s.id]) {
         this.inside[s.id] = true;
-        if (!this.panelFor && !this.d.busy() && this.phase[s.id] === 'idle') this.openPanel(s.id);
+        if (!this.panelFor && !this.d.busy() && this.phase[s.id] === 'idle') {
+          if (!this.done[s.id]) this.openPanel(s.id); // a completed mission is gone
+        }
       }
     }
     if (this.isActive()) this.updateGang(dt);
@@ -494,7 +496,7 @@ export class CrimeMissions {
     if (a === 'close' || a === 'ok') { this.closePanel(); return; }
     if (a === 'abandon' && (id === 'm1' || id === 'm2')) { this.abandon(id); return; }
     if (a === 'accept' && (id === 'm1' || id === 'm2')) {
-      if (this.phase[id] === 'active') { this.closePanel(); return; }
+      if (this.phase[id] === 'active' || this.done[id]) { this.closePanel(); return; } // each mission is played once
       if (this.isActive()) { this.d.toast('Finish or abandon your current mission first.', 3000); return; }
       this.closePanel();
       if (id === 'm1') this.startM1(); else this.startM2();
@@ -524,11 +526,11 @@ export class CrimeMissions {
     this.panel.innerHTML = `<div style="font-size:12px;letter-spacing:.12em;color:#22e06a;font-weight:800">${title}</div>
       <div style="font-size:22px;font-weight:800;margin:4px 0 8px">${m1 ? 'Catch the Criminal' : 'Recover the VIP Car'}</div>
       ${body}
-      <div style="margin:10px 0;padding:8px 12px;border-radius:10px;background:rgba(255,210,31,.14)">Reward: <b style="color:#ffd21f">${reward} Gold</b>${done ? ' · already completed (you can play it again)' : ''}</div>
+      <div style="margin:10px 0;padding:8px 12px;border-radius:10px;background:rgba(255,210,31,.14)">Reward: <b style="color:#ffd21f">${reward} Gold</b>${done ? ' · completed' : ''}</div>
       <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:12px">
         ${active ? '<button data-act="abandon" style="' + BTN + '">Abandon mission</button>' : ''}
         <button data-act="close" style="${BTN}">${active ? 'Close' : 'Not now [Esc]'}</button>
-        ${active ? '' : `<button data-act="accept" style="${BTN};background:#16a34a;border-color:#22e06a">Accept mission [Enter]</button>`}
+        ${active || done ? '' : `<button data-act="accept" style="${BTN};background:#16a34a;border-color:#22e06a">Accept mission [Enter]</button>`}
       </div>`;
     this.showOverlay();
   }

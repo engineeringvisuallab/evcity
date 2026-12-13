@@ -147,6 +147,7 @@ export class PeopleManager {
     const p = new Person(look);
     p.role = 'thug';
     p.keep = true;
+    p.mission = true;
     p.heading = Math.random() * Math.PI * 2;
     this.tmpV.set(x, this.d.terrain.heightAt(x, z), z);
     this.adopt(p, this.tmpV, 'idle');
@@ -843,7 +844,7 @@ export class PeopleManager {
       const range = 160;
       let best: Person | null = null, bd = range;
       for (const q of this.onFoot) {
-        if (q.role !== 'thug' || q.dead || q.vehicle) continue;
+        if (q.role !== 'thug' || q.mission || q.dead || q.vehicle) continue;
         const d = Math.hypot(q.world.x - p.world.x, q.world.z - p.world.z);
         if (d < bd) { bd = d; best = q; }
       }
@@ -1193,6 +1194,7 @@ export class PeopleManager {
 
   /** The player (or anybody) hurts a person. Returns true if the person died. */
   damage(p: Person, amount: number, head: boolean, byPlayer: boolean, dir?: { x: number; z: number }): boolean {
+    if (p.mission && !byPlayer) return false; // police, traffic: not their fight
     if (p.dead) return false;
     if (p.onHit) { p.onHit(amount, head, byPlayer); if (!p.dead) p.model.hit(); return false; } // a mission person: the mission decides
     const C = Config.combat;

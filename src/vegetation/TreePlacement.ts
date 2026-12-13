@@ -1,3 +1,4 @@
+import { inFishingZone } from '../fishing/site';
 import { inPark, parkTreesInChunk } from '../park/CentralPark';
 import { hkLoopTrees, inHkGarden, inHkInfield } from '../roads/ring/HkInfieldData';
 import { hkFrame, hkRamps } from '../roads/ring/HkRamps';
@@ -194,6 +195,7 @@ export class TreePlacer {
     // STAGE 12: nothing grows in the railway corridor (embankment / cutting slopes, viaduct footprint, railway land)
     if (this.gen.railForm.inCorridor(x, z, 3)) return true;
     if (tunnelNoPlant(this.gen, x, z)) return true; // 2026-12-12: no tree in / over the open part of a road tunnel (mouth, cut, thin cover)
+    if (inFishingZone(x, z)) return true; // the walk to the fishing bridge
     if (inPark(x, z, 1)) return true; // the Central station park has its own planted trees (parkTreesInChunk)
     if (inHkGarden(x, z, 1)) return true; // STEP HK-10c: the HK pond gardens have their own planted trees (below)
     if (inHkInfield(x, z, 1)) return true; // STEP HK-10d: the whole infield of the four HK loops is planted by hkLoopTrees (no random jungle tree)
@@ -808,6 +810,7 @@ export class TreePlacer {
       let w = 0;
       for (let i = 0; i < l.length; i += TREE_STRIDE) {
         if (farmAreaAt(ox + l[i], oz + l[i + 2], V.farmTreeClear)) continue;
+        if (inFishingZone(ox + l[i], oz + l[i + 2])) continue;
         if (nearPowerLine(ox + l[i], oz + l[i + 2])) continue;
         if (w !== i) for (let q = 0; q < TREE_STRIDE; q++) l[w + q] = l[i + q];
         w += TREE_STRIDE;

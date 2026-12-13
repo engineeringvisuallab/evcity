@@ -117,7 +117,7 @@ console.log('--- mission 1: no button, just stay near ---');
 persons.length = 0; removed.length = 0; rewards.length = 0; wounded = 0;
 me.set(s1.x, 0, s1.z); run(0.5); (cm as any).inside.m1 = false; run(0.2); me.set(s1.x + 1, 0, s1.z);
 (cm as any).onAct = (cm as any).onAct; // (same instance)
-(cm as any).openPanel('m1'); (cm as any).onAct('accept');
+(cm as any).done.m1 = false; (cm as any).openPanel('m1'); (cm as any).onAct('accept');
 const c2 = persons[0];
 for (let i = 0; i < 10; i++) c2.onHit!(10, false, true);
 killGang();
@@ -131,7 +131,7 @@ ok(rewards.length === 1 && rewards[0][0] === 5000, 'and the mission is passed wi
 
 console.log('--- mission 1: time limit ---');
 persons.length = 0; removed.length = 0; rewards.length = 0;
-(cm as any).openPanel('m1'); (cm as any).onAct('accept');
+(cm as any).done.m1 = false; (cm as any).openPanel('m1'); (cm as any).onAct('accept');
 const c3 = persons[0];
 run(CRIME.time1 - 5);
 ok((cm as any).phase.m1 === 'active', 'still on at 5 s before the end');
@@ -170,13 +170,16 @@ ok(carsRemoved === 1 && (cm as any).phase.m2 === 'idle', 'the police take the ca
 
 console.log('--- mission 2: wrecked car ---');
 rewards.length = 0;
-(cm as any).openPanel('m2'); (cm as any).onAct('accept');
+(cm as any).done.m2 = false; (cm as any).openPanel('m2'); (cm as any).onAct('accept');
 const w = car as unknown as FakeCar;
 killGang(); w.drv = true; run(0.2); w.okv = false; run(0.2);
 ok((cm as any).phase.m2 === 'idle' && rewards.length === 0 && toasts.some((t) => t.includes('destroyed')), 'a destroyed VIP car fails the mission');
 (cm as any).onAct('ok');
-(cm as any).openPanel('m2'); (cm as any).onAct('accept');
+(cm as any).done.m2 = false; (cm as any).openPanel('m2'); (cm as any).onAct('accept');
 for (let i = 0; i < 100; i++) cm.hurt(12, false);
 ok((cm as any).phase.m2 === 'idle' && toasts.some((t) => t.includes('shot down')), 'being shot down fails the mission');
+(cm as any).done.m2 = true;
+(cm as any).openPanel('m2'); (cm as any).onAct('accept');
+ok((cm as any).phase.m2 === 'idle', 'a completed mission cannot be played again');
 console.log(fails ? `\n${fails} FAILED` : '\nall ok');
 process.exit(fails ? 1 : 0);
