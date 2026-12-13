@@ -87,6 +87,12 @@ export class CombatSystem {
   private ammoKey = '';
   private warmed: WeaponId | null = null;
   kills = 0;
+  /** MELEE (2026-12-13): 0 = guns, 1 = ghusi (punch), 2 = lathi (stick). Q cycles guns -> ghusi -> lathi -> guns; the left mouse button then hits instead of firing. */
+  private melee: 0 | 1 | 2 = 0;
+  private meleePending = 0;
+  private meleeFace = 0;
+  /** Other targets that are not PeopleManager people (the fishermen): world x, z, direction x, z, reach (m), power (1 punch, 3 stick). True when something was hit. */
+  meleeExtra: ((x: number, z: number, dx: number, dz: number, reach: number, power: number) => boolean) | null = null;
 
   constructor(private d: CombatDeps) {
     this.effects = new CombatEffects(d.scene);
@@ -138,10 +144,23 @@ export class CombatSystem {
     const aiming = canShoot && input.isDown('Mouse2');
     const wantFire = canShoot && (input.isDown('Mouse0') || input.wasPressed('Mouse0'));
     if (canShoot && !player.inVehicle && input.wasPressed('KeyQ')) {
-      this.weaponIdx = (this.weaponIdx + 1) % WEAPON_ORDER.length;
+      // guns one by one, then ghusi, then lathi, then the first gun again
+      if (this.melee === 0 && this.weaponIdx < WEAPON_ORDER.length - 1) this.weaponIdx++;
+      else if (this.melee < 2) {
+        this.melee = (this.melee + 1) as 1 | 2;
+        this.d.notify?.(this.melee === 1 ? '👊 ঘুষি মোড — মাউস ক্লিক = ঘুষি' : '🪵 লাঠি মোড — মাউস ক্লিক = লাঠির বাড়ি');
+      } else {
+        this.melee = 0;
+        this.weaponIdx = 0;
+      }
       this.drawn = Config.combat.drawSeconds;
       this.ammo.cancelReload(); // switching the gun interrupts the reload
     }
+    if (this.melee !== 0 && !player.inVehicle) {
+      this.updateMelee(dt, canShoot);
+      return;
+    }
+    if (this.melee !== 0 || this.meleePending > 0) player.model.setStick(false);
     if (canShoot && input.wasPressed('KeyR') && this.ammo.startReload(this.weapon)) {
       this.drawn = Config.combat.drawSeconds;
       this.audio.reload();
@@ -205,6 +224,73 @@ export class CombatSystem {
       this.ammo.consume(this.weapon);
       this.fire(aiming);
       if (this.ammo.mag(this.weapon) === 0 && this.ammo.startReload(this.weapon)) this.audio.reload();
+    }
+  }
+
+  /** GHUSI / LATHI: the left mouse button swings; a moment later the blow lands on whoever stands in front of the player. */
+  private updateMelee(dt: number, canShoot: boolean): void {
+    const { input, hud, player, orbit } = this.d;
+    const kind = this.melee === 2 ? 'lathi' : 'ghusi';
+    player.model.setGun(null);
+    player.model.setReload(-1);
+    player.model.setStick(kind === 'lathi');
+    hud.setAimMode(false);
+    if (this.shownWeapon !== null) {
+      this.shownWeapon = null;
+      hud.setWeapon(null);
+    }
+    orbit.aimFactor += (1 - orbit.aimFactor) * (1 - Math.exp(-10 * dt));
+    this.cooldown -= dt;
+    if (this.meleeFace > 0) {
+      this.meleeFace -= dt;
+      const yaw = orbit.yaw;
+      player.setAim(true, Math.atan2(-Math.sin(yaw), -Math.cos(yaw)));
+      if (this.meleeFace <= 0) player.setAim(false);
+    }
+    if (this.meleePending > 0 && (this.meleePending -= dt) <= 0) this.meleeStrike(kind);
+    if (canShoot && input.isDown('Mouse0') && this.cooldown <= 0 && this.meleePending <= 0) {
+      this.cooldown = kind === 'lathi' ? 0.62 : 0.42;
+      this.meleePending = kind === 'lathi' ? 0.17 : 0.1;
+      this.meleeFace = 0.7;
+      player.model.swing(kind);
+    }
+  }
+
+  private meleeStrike(kind: 'ghusi' | 'lathi'): void {
+    const { camera, people, origin, hud } = this.d;
+    const me = this.d.controlledWorld(this.tmpW);
+    camera.getWorldDirection(this.dir);
+    this.dir.y = 0;
+    if (this.dir.lengthSq() < 1e-6) this.dir.set(0, 0, 1);
+    this.dir.normalize();
+    const reach = kind === 'lathi' ? 2.5 : 1.7;
+    const dmg = kind === 'lathi' ? 70 : 35;
+    const o = origin.origin;
+    const found: { p: (typeof people.onFoot)[number]; d: number }[] = [];
+    for (const p of people.onFoot) {
+      if (p.dead || p.task === 'driving') continue;
+      const dx = p.world.x - me.x;
+      const dz = p.world.z - me.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > reach || Math.abs(p.world.y - me.y) > 2.2) continue;
+      if (dist > 0.7 && (dx * this.dir.x + dz * this.dir.z) / dist < 0.35) continue; // not in front
+      found.push({ p, d: dist });
+    }
+    found.sort((a, b) => a.d - b.d);
+    let anyHit = false;
+    const dirXZ = { x: this.dir.x, z: this.dir.z };
+    for (const f of found.slice(0, kind === 'lathi' ? 2 : 1)) {
+      anyHit = true;
+      this.end.set(f.p.world.x - o.x, f.p.world.y + 1.2, f.p.world.z - o.z);
+      this.effects.hitPuff(this.end, this.dir);
+      this.audio.hit('flesh', 0);
+      people.meleeHit(f.p, dmg, dirXZ); // knocks him down, never kills
+    }
+    if (this.meleeExtra?.(me.x, me.z, this.dir.x, this.dir.z, reach, kind === 'lathi' ? 3 : 1)) anyHit = true;
+    if (anyHit) {
+      if (kind === 'lathi') this.audio.thud();
+      hud.hitMarker(false);
+      people.alarmAt(me);
     }
   }
 
@@ -305,6 +391,8 @@ export class CombatSystem {
 
   /** Take a gun in the hand (click on the wheel / B on the highlighted gun). */
   private equipWeapon(id: WeaponId): void {
+    this.melee = 0;
+    this.d.player.model.setStick(false);
     this.weaponIdx = WEAPON_ORDER.indexOf(id);
     this.drawn = Config.combat.drawSeconds;
     this.ammo.cancelReload();

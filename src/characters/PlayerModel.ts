@@ -48,6 +48,11 @@ export class PlayerModel {
   private fpClones = new Map<THREE.Material, THREE.Material>();
   /** SUNGLASSES (2026-11-23): dark lenses on the eyes by day, taken off at night (setSunglasses). Null when the body has no head bone. */
   private glasses: THREE.Group | null = null;
+  /** MELEE (2026-12-13): the lathi (stick) in the right hand and the swing / punch animation (0 = no swing, else seconds left). */
+  private stick: THREE.Group | null = null;
+  private swingT = 0;
+  private swingDur = 0.34;
+  private swingKind: 'ghusi' | 'lathi' = 'ghusi';
 
   constructor() {
     const rig = buildHuman(ENGINEER_LOOK, (c) => {
@@ -87,6 +92,43 @@ export class PlayerModel {
       rig.head.add(g);
       this.glasses = g;
     }
+  }
+
+  /** MELEE: show / hide the lathi (a wooden stick) in the right hand. */
+  setStick(on: boolean): void {
+    if (on === (this.stick !== null)) return;
+    if (!on) {
+      this.stick?.removeFromParent();
+      this.stick = null;
+      return;
+    }
+    const g = new THREE.Group();
+    const wood = new THREE.MeshLambertMaterial({ color: 0x7a4b22 });
+    const band = new THREE.MeshLambertMaterial({ color: 0x3b2410 });
+    this.mats.push(wood, band);
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.034, 1.15, 8), wood);
+    rod.position.y = -0.38; // the hand holds it near one end, the long end points forward when the arm is out
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.06, 8), band);
+    cap.position.y = -0.92;
+    g.add(rod, cap);
+    g.rotation.x = -Math.PI / 2; // along the forearm when the hand points forward
+    const hand = this.rig.handR;
+    if (hand) {
+      g.position.set(0, -0.05, 0);
+      hand.add(g);
+    } else {
+      g.position.set(0, HAND_GRIP_Y, 0);
+      this.foreR.add(g);
+    }
+    this.stick = g;
+    if (this.fpOn) this.fpSweep();
+  }
+
+  /** MELEE: one swing (lathi) or one punch (ghusi). */
+  swing(kind: 'ghusi' | 'lathi'): void {
+    this.swingKind = kind;
+    this.swingDur = kind === 'lathi' ? 0.42 : 0.28;
+    this.swingT = this.swingDur;
   }
 
   /** Sunglasses on (day) / off (night). */
@@ -316,6 +358,23 @@ export class PlayerModel {
       ease(this.foreL, -0.15);
     }
     this.aimer.update(this.rig, dt, this.aiming && state !== 'swim', this.aimPitch);
+    if (this.swingT > 0 && state !== 'swim') {
+      this.swingT = Math.max(0, this.swingT - dt);
+      const u = 1 - this.swingT / this.swingDur; // 0..1
+      if (this.swingKind === 'lathi') {
+        // wind-up over the shoulder, then a fast downward strike
+        const a = u < 0.35 ? -1.2 - (u / 0.35) * 1.4 : -2.6 + ((u - 0.35) / 0.65) * 2.3;
+        this.armR.rotation.x = a;
+        this.foreR.rotation.x = u < 0.35 ? -1.2 : -0.1;
+        this.armL.rotation.x = -0.5;
+      } else {
+        // a straight punch: the arm snaps forward and comes back
+        const e = Math.sin(Math.min(1, u) * Math.PI);
+        this.armR.rotation.x = -1.55 * e;
+        this.foreR.rotation.x = -1.4 + 1.4 * e;
+        this.armL.rotation.x = 0.4 * e;
+      }
+    }
     if (this.umbrella) {
       const o = this.umbrella.update(dt, this.umbrellaWant && !this.aiming && state !== 'swim');
       holdArm(this.armL, this.foreL, o);

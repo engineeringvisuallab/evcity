@@ -17,7 +17,12 @@ export interface FishingDeps {
   toast: (t: string, ms?: number) => void;
   parent: HTMLElement;
 }
-interface Man { m: PersonModel; x: number; y: number; z: number; yaw: number; hp: number; down: number; hitBack: number; lunge: number; kick: boolean }
+interface Man {
+  m: PersonModel; x: number; y: number; z: number; yaw: number; hp: number; down: number; hitBack: number; lunge: number; kick: boolean;
+  /** FISHING (2026-12-13): wait -> bite (the float dips) -> haul (a fish flies from the water into the bucket) -> wait. */
+  phase: 0 | 1 | 2; t: number; lean: number; bob: THREE.Mesh; fish: THREE.Mesh; water: THREE.Vector3; bucket: THREE.Vector3;
+}
+const FISH_COLORS = [0xc9d3da, 0xd8b56a, 0x8fa7b3, 0xb5651d];
 
 const COMPLAINTS = ['ভাই, আমি আপনার কী করছি? মারেন কেন?', 'আরে ভাই! মাছ ধরতেছি, মারেন কেন?', 'আমি গরিব মানুষ ভাই, আমাকে মারবেন না।'];
 const STALLS: [number, number, string, number][] = [
@@ -150,7 +155,7 @@ export class FishingZone {
     const lines: number[] = [];
     const fisher = (px: number, pz: number, dx: number, dz: number): void => {
       const y = this.deck(pz), yaw = Math.atan2(dx, dz);
-      this.men.push({ m: this.person(px, y, pz, yaw), x: px, y, z: pz, yaw, hp: 6, down: 0, hitBack: 0, lunge: 0, kick: false });
+      const man: Partial<Man> = { m: this.person(px, y, pz, yaw), x: px, y, z: pz, yaw, hp: 6, down: 0, hitBack: 0, lunge: 0, kick: false, phase: 0, t: 2 + Math.random() * 12, lean: 0 };
       // rod and line down to the water
       const hand = new THREE.Vector3(px + dx * 0.35, y + 1.05, pz + dz * 0.35), end = new THREE.Vector3(px + dx * 2.4, y + 2.1, pz + dz * 2.4);
       const water = new THREE.Vector3(px + dx * 4.2, 0.1, pz + dz * 4.2);
@@ -159,7 +164,12 @@ export class FishingZone {
       bob.position.copy(water);
       const bucket = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.17, 0.35, 8), new THREE.MeshLambertMaterial({ color: 0x2456a6 }));
       bucket.position.set(px + dz * 0.6, y + 0.18, pz - dx * 0.6);
-      this.people.add(bob, bucket);
+      const fish = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 6), new THREE.MeshLambertMaterial({ color: FISH_COLORS[Math.floor(Math.random() * FISH_COLORS.length)] }));
+      fish.scale.set(0.8, 0.8, 2.4);
+      fish.visible = false;
+      man.bob = bob; man.fish = fish; man.water = water; man.bucket = new THREE.Vector3(bucket.position.x, y + 0.5, bucket.position.z);
+      this.men.push(man as Man);
+      this.people.add(bob, bucket, fish);
     };
     for (const ox of [-100, -82, -66, -36, -10, 12, 34, 62, 80]) fisher(x + ox, cross + half - 0.7, 0, 1);
     for (const ox of [-92, -58, -34, 36, 70]) fisher(x + ox, cross - half + 0.7, 0, -1);
@@ -211,7 +221,7 @@ export class FishingZone {
     for (const m of this.men) {
       const d = Math.hypot(m.x - p.x, m.z - p.z);
       if (d < 150) m.m.update(dt, 0, 'idle');
-      if (m.down > 0) { m.down -= dt; if (m.down <= 0) { m.m.setDead(false); m.hp = 6; } continue; }
+      if (m.down > 0) { m.fish.visible = false; m.down -= dt; if (m.down <= 0) { m.m.setDead(false); m.hp = 6; m.phase = 0; m.t = 3 + Math.random() * 8; } continue; }
       if (d < nd && Math.abs(p.y - m.y) < 2.5) { nd = d; near = m; }
       // he hits back
       if (m.hitBack > 0 && (m.hitBack -= dt) <= 0 && d < 2.2) {
@@ -219,7 +229,9 @@ export class FishingZone {
         this.d.toast(m.kick ? '🦵 সে আপনাকে লাথি মারলো!' : '👊 সে আপনাকে ঘুষি মারলো!', 1800);
       }
       m.lunge = Math.max(0, m.lunge - dt);
-      m.m.root.rotation.x = m.lunge > 0 ? 0.35 : 0;
+      if (m.hp >= 6 && d < 150) this.fishing(m, dt);
+      else { m.lean = 0; m.fish.visible = false; m.phase = 0; }
+      m.m.root.rotation.x = m.lunge > 0 ? 0.35 : m.lean;
       m.m.root.rotation.y = d < 2.5 && m.hp < 6 ? Math.atan2(p.x - m.x, p.z - m.z) : m.yaw;
     }
     this.bar.style.display = near ? 'flex' : 'none';
@@ -228,7 +240,12 @@ export class FishingZone {
     if (!near || !code || this.cool > 0) return;
     this.cool = 0.6;
     this.lunge = 0.25;
-    near.hp -= code === 'KeyK' ? 2 : 1;
+    this.hurt(near, code === 'KeyK' ? 2 : 1);
+  }
+
+  /** One blow on a fisherman: he falls when his strength is gone, otherwise he complains and hits back. */
+  private hurt(near: Man, power: number): void {
+    near.hp -= power;
     if (near.hp <= 0) {
       near.down = 10; near.hitBack = 0;
       near.m.root.rotation.x = 0;
@@ -241,5 +258,44 @@ export class FishingZone {
     const line = COMPLAINTS[Math.floor(Math.random() * COMPLAINTS.length)];
     this.d.toast(`🗣 ${line}`, 3500);
     speakBangla(line);
+  }
+
+  /** Mouse melee (CombatSystem): ghusi power 1, lathi power 3, on the nearest fisherman in front. World x, z, direction x, z. */
+  melee(x: number, z: number, dx: number, dz: number, reach: number, power: number): boolean {
+    let best: Man | null = null, bd = reach;
+    for (const m of this.men) {
+      if (m.down > 0) continue;
+      const mx = m.x - x, mz = m.z - z, d = Math.hypot(mx, mz);
+      if (d > bd) continue;
+      if (d > 0.7 && (mx * dx + mz * dz) / d < 0.35) continue;
+      best = m; bd = d;
+    }
+    if (!best) return false;
+    this.hurt(best, power);
+    return true;
+  }
+
+  /** A fisherman catches a fish every so often: the float dips, he leans back, the fish flies into the bucket. */
+  private fishing(m: Man, dt: number): void {
+    m.t -= dt;
+    if (m.phase === 0) {
+      m.lean = 0;
+      m.bob.position.y = 0.1;
+      if (m.t <= 0) { m.phase = 1; m.t = 1.1; }
+    } else if (m.phase === 1) {
+      m.bob.position.y = 0.1 - 0.1 * Math.abs(Math.sin(m.t * 14));
+      m.lean = -0.1;
+      if (m.t <= 0) {
+        m.phase = 2; m.t = 0.9;
+        m.fish.visible = true;
+      }
+    } else {
+      const u = 1 - Math.max(0, m.t) / 0.9;
+      m.lean = -0.22 * Math.sin(Math.min(1, u) * Math.PI);
+      m.fish.position.lerpVectors(m.water, m.bucket, u);
+      m.fish.position.y += 1.4 * Math.sin(u * Math.PI);
+      m.fish.rotation.set(0, Math.atan2(m.bucket.x - m.water.x, m.bucket.z - m.water.z), u * 6);
+      if (m.t <= 0) { m.phase = 0; m.t = 6 + Math.random() * 12; m.fish.visible = false; m.bob.position.y = 0.1; }
+    }
   }
 }

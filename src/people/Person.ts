@@ -80,6 +80,8 @@ export class Person {
   strafe: 1 | -1 = Math.random() < 0.5 ? 1 : -1;
   strafeT = 0;
   deadT = 0;
+  /** MELEE: seconds left lying knocked down (ghusi / lathi). He is not dead: he gets up when it runs out. */
+  downT = 0;
   /** Police only: seconds since nobody was wanted any more. */
   idleT = 0;
   /** MISSIONS (CrimeMissions.ts): never despawned when the player is far away, and a corpse is not cleared. */

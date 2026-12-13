@@ -1066,6 +1066,7 @@ export class Engine {
       player: (out) => this.focusWorld(out), playerModel: () => this.player.model.root, pressed: (c) => this.input.wasPressed(c),
       toast: (t, ms) => this.toast.show(t, ms ?? 3000), parent: container,
     });
+    this.combat.meleeExtra = (x, z, dx, dz, reach, power) => this.fishingZone.melee(x, z, dx, dz, reach, power);
     this.combat.onPlayerDamaged = (dmg) => this.crime.hurt(dmg, !!this.vehicles.driver);
     this.race = new RaceSystem({ parent: container, root: this.world.root, graph, toast: (t, ms) => this.toast.show(t, ms ?? 3400), begin: (c) => this.beginRace(c), go: () => { for (const v of this.raceCars) if (v.ai) v.ai.hold = false; }, clear: () => this.clearRacers() });
     // the parked fleet (see EVLAB_SLOTS): the helicopter stands on its pad in the EVLAB parking lot

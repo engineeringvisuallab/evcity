@@ -224,7 +224,11 @@ export class PeopleManager {
         this.dispose(p);
         continue;
       }
-      if (p.dead) {
+      if (p.dead && p.downT > 0) {
+        // knocked down by a punch / stick: he lies for a few seconds, then gets up
+        p.downT -= dt;
+        if (p.downT <= 0) this.getUp(p);
+      } else if (p.dead) {
         // mission gunmen count too (the ambulance takes them); other mission people stay
         p.deadT = p.keep && p.role !== 'thug' ? 0 : p.deadT + dt;
         if (p.deadT > 1e8 || (!p.keep && p.deadT > Config.combat.deadLinger)) {
@@ -1221,6 +1225,50 @@ export class PeopleManager {
     else this.startAttack(p);
     this.alarm(p.world, p);
     return false;
+  }
+
+  /**
+   * GHUSI / LATHI (2026-12-13): a blow knocks the person down but never kills. His strength goes down with every blow;
+   * when it is gone he falls (the way the blow pushed him), lies a few seconds, then gets up and runs away (armed people fight).
+   * Returns true if he fell.
+   */
+  meleeHit(p: Person, amount: number, dir: { x: number; z: number }): boolean {
+    if (p.dead || p.mission) return false;
+    const C = Config.combat;
+    p.health -= amount;
+    const w = this.combat?.wanted;
+    if (p.health > 0) {
+      const l = Math.hypot(dir.x, dir.z) || 1;
+      p.world.x += (dir.x / l) * 0.25;
+      p.world.z += (dir.z / l) * 0.25;
+      p.model.hit();
+      if (w) w.add(p.role === 'police' || p.role === 'soldier' ? C.wanted.shootPolice : p.role === 'thug' ? 0 : C.wanted.woundCivilian);
+      if (p.role === 'civilian') this.panic(p);
+      else this.startAttack(p);
+      this.alarm(p.world, p);
+      return false;
+    }
+    p.task = 'dead';
+    p.speed = 0;
+    p.mode = 'idle';
+    p.deadT = 0;
+    p.downT = 6 + Math.random() * 4;
+    p.health = 60;
+    p.model.setAiming(false);
+    p.model.setDeadFrom(dir.x, dir.z, false);
+    if (w) w.add(p.role === 'police' || p.role === 'soldier' ? C.wanted.shootPolice : p.role === 'thug' ? 0 : C.wanted.woundCivilian);
+    this.alarm(p.world, p);
+    return true;
+  }
+
+  private getUp(p: Person): void {
+    p.downT = 0;
+    p.model.setDead(false);
+    p.task = 'idle';
+    p.timer = 1;
+    p.health = 60;
+    if (p.role === 'civilian') this.panic(p);
+    else this.startAttack(p);
   }
 
   private kill(p: Person, dir?: { x: number; z: number }, head = false): void {
