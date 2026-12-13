@@ -21,6 +21,8 @@ const toasts: string[] = [];
 const persons: CrimePerson[] = [];
 let wounded = 0;
 const removed: CrimePerson[] = [];
+const gang: CrimePerson[] = [];
+const killGang = (): void => { for (const p of gang) p.dead = true; };
 const mkPerson = (x: number, z: number): CrimePerson => { const p: CrimePerson = { world: new THREE.Vector3(x, 0, z), dead: false, task: 'idle', heading: 0, timer: 0, onHit: null }; persons.push(p); return p; };
 interface FakeCar extends VipCar { x: number; z: number; spd: number; okv: boolean; drv: boolean; gone: boolean }
 let car: FakeCar | null = null;
@@ -42,6 +44,9 @@ const cm = new CrimeMissions({
     const c: FakeCar = { x, z, spd: 0, okv: true, drv: false, gone: false, pos: (o) => o.set(c.x, 0, c.z), speed: () => c.spd, ok: () => c.okv, alive: () => !c.gone, driven: () => c.drv };
     car = c; return c;
   },
+  spawnGunman: (x, z) => { const p = mkPerson(x, z); gang.push(p); persons.pop(); return p; },
+  rouse: (p) => { p.task = 'attack'; },
+  spawnGuardCar: () => () => {},
   removeVip: (c) => { (c as FakeCar).gone = true; carsRemoved++; },
 });
 const DT = 1 / 30;
@@ -84,6 +89,10 @@ ok((cm as any).hits === 9, 'hits by others (police, cars) do not count');
 crim.onHit!(10, true, true);
 ok((cm as any).wounded && wounded === 1 && crim.dead, 'the 10th hit wounds him (he lies on the ground)');
 ok(cm.pins().find((p) => p.id === 'crime-m1-target')!.x === crim.world.x, 'the minimap now points at him');
+ok(gang.length === CRIME.gang1, 'an armed gang is with him');
+me.set(crim.world.x + 2.5, 0, crim.world.z); pressE = true; run(0.2); pressE = false;
+ok(!(cm as any).cuffed, 'no handcuffs while his gang is alive');
+killGang();
 // go to him, press E
 me.set(crim.world.x + 20, 0, crim.world.z);
 run(1);
@@ -111,6 +120,7 @@ me.set(s1.x, 0, s1.z); run(0.5); (cm as any).inside.m1 = false; run(0.2); me.set
 (cm as any).openPanel('m1'); (cm as any).onAct('accept');
 const c2 = persons[0];
 for (let i = 0; i < 10; i++) c2.onHit!(10, false, true);
+killGang();
 me.set(c2.world.x + 5, 0, c2.world.z);
 run(CRIME.autoWait - 1); ok(!(cm as any).cuffed, 'staying near for a short time is not enough yet');
 run(2);
@@ -143,6 +153,9 @@ ok((cm as any).beam.visible, 'a green beam marks the car');
 run(1);
 ok((cm as any).stage === 'find', 'still looking for the car');
 c.drv = true; run(0.2);
+ok((cm as any).stage === 'find', 'the guards must die first');
+killGang();
+run(0.2);
 ok((cm as any).stage === 'deliver' && !(cm as any).beam.visible && (cm as any).yardMark.visible, 'driving it away: the police yard marker shows');
 const yard = (cm as any).yard as { x: number; z: number };
 ok(Math.hypot(yard.x - -400.8, yard.z - 950.7) < 90, `the yard is at the police station (${yard.x.toFixed(0)}, ${yard.z.toFixed(0)})`);
@@ -159,7 +172,11 @@ console.log('--- mission 2: wrecked car ---');
 rewards.length = 0;
 (cm as any).openPanel('m2'); (cm as any).onAct('accept');
 const w = car as unknown as FakeCar;
-w.drv = true; run(0.2); w.okv = false; run(0.2);
+killGang(); w.drv = true; run(0.2); w.okv = false; run(0.2);
 ok((cm as any).phase.m2 === 'idle' && rewards.length === 0 && toasts.some((t) => t.includes('destroyed')), 'a destroyed VIP car fails the mission');
+(cm as any).onAct('ok');
+(cm as any).openPanel('m2'); (cm as any).onAct('accept');
+for (let i = 0; i < 100; i++) cm.hurt(12, false);
+ok((cm as any).phase.m2 === 'idle' && toasts.some((t) => t.includes('shot down')), 'being shot down fails the mission');
 console.log(fails ? `\n${fails} FAILED` : '\nall ok');
 process.exit(fails ? 1 : 0);

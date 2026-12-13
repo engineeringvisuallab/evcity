@@ -37,6 +37,12 @@ export interface CrimeDeps {
   removePerson: (p: CrimePerson) => void;
   spawnVip: (x: number, z: number, yaw: number) => VipCar;
   removeVip: (c: VipCar) => void;
+  /** An armed thug guarding at (x, z). */
+  spawnGunman: (x: number, z: number, i: number) => CrimePerson;
+  /** He sees the player: attack. */
+  rouse: (p: CrimePerson) => void;
+  /** A parked guard car; returns its remover. */
+  spawnGuardCar: (x: number, z: number, yaw: number) => () => void;
 }
 
 export const CRIME = {
@@ -54,6 +60,12 @@ export const CRIME = {
   /** The VIP car must stop inside this many metres of the police yard marker. */
   yardRadius: 8, stopSpeed: 2,
   startRadius: 5,
+  /** Gang size with the criminal / guards and cars round the VIP car. */
+  gang1: 8, gang2: 12, guardCars: 4,
+  /** Gunmen attack when the player comes this close (m). */
+  alertRange: 75,
+  /** Player health in a mission: damage scale per hit, extra scale inside a vehicle, regeneration (/s) after `regenWait` s without a hit. */
+  hitScale: 0.35, carScale: 0.4, regen: 4, regenWait: 5,
 } as const;
 
 const GREEN = 0x22e06a;
@@ -91,6 +103,11 @@ export class CrimeMissions {
   private wounded = false;
   private cuffed = false;
   private police: CrimePerson[] = [];
+  private gang: CrimePerson[] = [];
+  private guardCars: (() => void)[] = [];
+  private hp = 100;
+  private calmT = 0;
+  private warnT = 0;
   private area = { x: 0, z: 0 };
   private nearT = 0;
   private policeT = 0;
@@ -179,6 +196,43 @@ export class CrimeMissions {
   get isOpen(): boolean { return this.panelFor !== null; }
   isActive(): boolean { return this.phase.m1 === 'active' || this.phase.m2 === 'active'; }
 
+  // ------------------------------------------------------------------ gunfight
+  private spawnGang(cx: number, cz: number, n: number, r0: number, r1: number): void {
+    this.clearGang();
+    for (let k = 0; k < n * 8 && this.gang.length < n; k++) {
+      const a = (this.gang.length / n) * Math.PI * 2 + Math.random() * 0.6 + (k >= n ? k : 0);
+      const r = r0 + Math.random() * (r1 - r0);
+      const x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
+      if (this.d.canStand(x, z)) this.gang.push(this.d.spawnGunman(x, z, this.gang.length));
+    }
+    this.hp = 100;
+  }
+  private enemies(): number { return this.gang.reduce((n, p) => n + (p.dead ? 0 : 1), 0); }
+  private clearGang(): void {
+    for (const p of this.gang) this.d.removePerson(p);
+    for (const remove of this.guardCars) remove();
+    this.gang = []; this.guardCars = [];
+  }
+  private updateGang(dt: number): void {
+    this.calmT += dt; this.warnT -= dt;
+    if (this.calmT > CRIME.regenWait) this.hp = Math.min(100, this.hp + CRIME.regen * dt);
+    for (const p of this.gang) {
+      if (p.dead || p.task === 'attack') continue;
+      if (this.dist(p.world.x, p.world.z) < CRIME.alertRange) this.d.rouse(p);
+      else if (p.task === 'idle') p.timer = 99999; // he stays at his post
+    }
+  }
+  /** A bullet hit the player. In a mission it costs health; at 0 the mission fails. */
+  hurt(damage: number, inVehicle: boolean): void {
+    if (!this.isActive() || this.endT >= 0 || this.carDelay >= 0) return;
+    this.calmT = 0;
+    this.hp -= damage * CRIME.hitScale * (inVehicle ? CRIME.carScale : 1);
+    if (this.hp > 0) return;
+    this.hp = 0;
+    const why = 'You were shot down! Mission failed.';
+    if (this.phase.m1 === 'active') this.failM1(why); else this.failM2(why);
+  }
+
   // ------------------------------------------------------------------ minimap
   pins(): MissionPin[] {
     const out: MissionPin[] = [];
@@ -217,6 +271,7 @@ export class CrimeMissions {
         if (!this.panelFor && !this.d.busy() && this.phase[s.id] === 'idle') this.openPanel(s.id);
       }
     }
+    if (this.isActive()) this.updateGang(dt);
     if (this.phase.m1 === 'active') this.updateM1(dt);
     if (this.phase.m2 === 'active') this.updateM2(dt);
     this.updateChip();
@@ -234,6 +289,7 @@ export class CrimeMissions {
     this.area = { x: sp.x + Math.cos(a) * r, z: sp.z + Math.sin(a) * r };
     c.onHit = (_amt, _head, byPlayer) => this.onCriminalHit(byPlayer);
     this.phase.m1 = 'active';
+    this.spawnGang(sp.x, sp.z, CRIME.gang1, 6, 24);
     this.d.toast('🚨 Mission started: find the criminal in the marked area. You have 8 minutes.', 5000);
   }
 
@@ -271,6 +327,11 @@ export class CrimeMissions {
     this.prompt.style.display = 'none';
     if (!this.wounded) return;
     if (!this.cuffed) {
+      if (this.enemies() > 0) {
+        if (dist <= CRIME.autoRange && this.warnT <= 0) { this.warnT = 4; this.d.toast(`Clear his gang first: ${this.enemies()} left.`, 2500); }
+        this.nearT = 0;
+        return;
+      }
       if (dist <= CRIME.cuffRange) {
         this.prompt.style.display = 'block';
         if (this.d.pressedE()) { this.cuff(); return; }
@@ -288,7 +349,7 @@ export class CrimeMissions {
 
   private cuff(): void {
     const c = this.crim;
-    if (!c || this.cuffed) return;
+    if (!c || this.cuffed || this.enemies() > 0) return;
     this.cuffed = true; this.policeT = 0;
     this.prompt.style.display = 'none';
     let n = 0;
@@ -313,6 +374,7 @@ export class CrimeMissions {
     const cops = this.police; this.police = [];
     window.setTimeout(() => { for (const p of cops) this.d.removePerson(p); }, 6000);
     this.arrow.visible = false;
+    this.clearGang();
     this.phase.m1 = 'idle';
     this.done.m1 = true; this.save();
     this.d.reward(CRIME.reward1, 'Mission: Catch the Criminal');
@@ -323,6 +385,7 @@ export class CrimeMissions {
     if (this.crim) { this.d.removePerson(this.crim); this.crim = null; }
     for (const p of this.police) this.d.removePerson(p);
     this.police = [];
+    this.clearGang();
     this.arrow.visible = false;
     this.prompt.style.display = 'none';
     this.phase.m1 = 'idle';
@@ -340,6 +403,12 @@ export class CrimeMissions {
     this.car = this.d.spawnVip(spot.x, spot.z, Math.random() * Math.PI * 2);
     this.stage = 'find';
     this.carDelay = -1;
+    this.spawnGang(spot.x, spot.z, CRIME.gang2, 8, 28);
+    for (let i = 0; i < CRIME.guardCars; i++) {
+      const a = (i / CRIME.guardCars) * Math.PI * 2 + 0.4;
+      const x = spot.x + Math.cos(a) * 15, z = spot.z + Math.sin(a) * 15;
+      if (this.d.canStand(x, z)) this.guardCars.push(this.d.spawnGuardCar(x, z, a));
+    }
     this.beam.position.set(spot.x, this.d.groundAt(spot.x, spot.z) + 60, spot.z);
     this.beam.visible = true;
     this.yardMark.visible = false;
@@ -357,7 +426,8 @@ export class CrimeMissions {
     if (!car || !car.alive()) { this.failM2('The VIP car is gone. Mission failed.'); return; }
     if (!car.ok()) { this.failM2('The VIP car was destroyed. Mission failed.'); return; }
     if (this.stage === 'find') {
-      if (car.driven()) {
+      if (car.driven() && this.enemies() > 0 && this.warnT <= 0) { this.warnT = 4; this.d.toast(`Kill all the guards first: ${this.enemies()} left.`, 2500); }
+      if (car.driven() && this.enemies() === 0) {
         this.stage = 'deliver';
         this.beam.visible = false;
         this.yardMark.visible = true;
@@ -375,6 +445,7 @@ export class CrimeMissions {
   private finishM2(): void {
     this.yardMark.visible = false;
     this.done.m2 = true; this.save();
+    this.clearGang();
     this.d.reward(CRIME.reward2, 'Mission: Recover the VIP Car');
     this.carDelay = 8;
     this.showResult(`MISSION COMPLETE\nThe VIP car is safe in the police yard.\nReward: ${CRIME.reward2.toLocaleString('en-US')} Gold`);
@@ -383,6 +454,7 @@ export class CrimeMissions {
   private failM2(why: string): void {
     if (this.car) { this.d.removeVip(this.car); this.car = null; }
     this.beam.visible = false; this.yardMark.visible = false;
+    this.clearGang();
     this.phase.m2 = 'idle';
     this.d.toast(`❌ ${why}`, 5000);
   }
@@ -492,6 +564,7 @@ export class CrimeMissions {
     } else if (this.phase.m2 === 'active' && this.carDelay < 0) {
       txt = this.stage === 'find' ? `🚗 RECOVER THE VIP CAR\nFind the car in ${this.carSpot.name} (green beam).` : '🚗 RECOVER THE VIP CAR\nPark the car on the green circle at the police station.';
     }
+    if (txt) txt += `\n❤ Health ${Math.ceil(this.hp)}   🔫 Enemies left ${this.enemies()}`;
     this.chip.style.display = txt ? 'block' : 'none';
     if (txt) this.chip.textContent = txt;
   }

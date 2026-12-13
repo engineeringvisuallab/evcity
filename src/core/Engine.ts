@@ -85,6 +85,7 @@ import { AmbientNature } from '../audio/AmbientNature';
 import { AnimalCallDriver } from '../audio/AnimalSounds';
 import type { TerrainSample } from '../terrain/Lakes';
 import { Fishing } from '../hunting/Fishing';
+import { RouteGuide } from '../missions/RouteGuide';
 import { CrimeMissions, CRIMINAL_LOOK, type CrimePerson, type VipCar } from '../missions/CrimeMissions';
 import { FishMarketUI } from '../hunting/FishingUI';
 import { HuntBag, carcassKg } from '../hunting/HuntBag';
@@ -232,6 +233,7 @@ export class Engine {
   /** The green cylinder at every mission place (drawing only). */
   private missionMarkers!: MissionMarkers;
   private missionPos = new THREE.Vector3();
+  private routeGuide: RouteGuide | null = null;
   /** EVLab Tower: the podium with the Presentation Hall and the lobby, and the 350 m glass tower with stairs and glass lifts (src/evlab). */
   private evlab!: EVLabManager;
   /** CAR RACE on the outer freeway (north -> west): the course, the circles and the rules (src/race). */
@@ -1041,6 +1043,13 @@ export class Engine {
         (car as VipCar & { v: Vehicle }).v = v;
         return car;
       },
+      spawnGunman: (x, z, i) => this.people.spawnGunman(x, z, { ...CRIMINAL_LOOK, shirt: [0x20242b, 0x2f3b22, 0x3a2a20][i % 3], headwearColor: 0x111111, beard: i % 2 === 0 }, i % 3 === 0 ? 'smg' : 'pistol') as unknown as CrimePerson,
+      rouse: (p) => this.people.rouse(p as unknown as import('../people/Person').Person),
+      spawnGuardCar: (x, z, yaw) => {
+        const base = SPECS.sedan;
+        const v = this.vehicles.park({ ...base, look: { ...base.look, body: 0x15161a } }, x, z, yaw);
+        return () => { if (this.vehicles.driver === v) v.persistent = false; else if (this.vehicles.vehicles.includes(v)) this.vehicles.remove(v); };
+      },
       removeVip: (car) => {
         const v = (car as VipCar & { v?: Vehicle }).v;
         if (!v) return;
@@ -1048,6 +1057,7 @@ export class Engine {
         this.vehicles.remove(v);
       },
     });
+    this.combat.onPlayerDamaged = (dmg) => this.crime.hurt(dmg, !!this.vehicles.driver);
     this.race = new RaceSystem({ parent: container, root: this.world.root, graph, toast: (t, ms) => this.toast.show(t, ms ?? 3400), begin: (c) => this.beginRace(c), go: () => { for (const v of this.raceCars) if (v.ai) v.ai.hold = false; }, clear: () => this.clearRacers() });
     // the parked fleet (see EVLAB_SLOTS): the helicopter stands on its pad in the EVLAB parking lot
     {
@@ -1527,6 +1537,8 @@ export class Engine {
       const ms = this.mapState(); // `me` = what you control (on foot, car, helicopter, boat): missions use the same position as the map
       this.missions.update(dt, ms.me.x, ms.me.z, this.player.getWorldPosition(this.missionPos).y - this.world.terrain.heightAt(ms.me.x, ms.me.z));
       ms.missions = [...this.missions.pins(), ...this.crime.pins(), ...this.race.pins()];
+      const goal = ms.missions.find((p) => p.active);
+      ms.route = goal ? (this.routeGuide ??= new RouteGuide(this.world.terrain.roads.roads)).update(dt, ms.me.x, ms.me.z, goal.x, goal.z) : undefined;
       this.missionMarkers.update(dt, ms.missions);
       {
         // CAR RACE: the race Jeep never runs out of fuel; the race needs to know where you are and whether you still sit in the Jeep

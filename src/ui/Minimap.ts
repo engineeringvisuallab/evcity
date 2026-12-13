@@ -54,6 +54,8 @@ export interface MapState {
   stations?: { x: number; z: number; kind: 'fuel' | 'charge' | 'both' }[];
   /** Missions (STAGE 13): every mission pin; the tracked one pulses and gets a dashed line, an edge arrow and the distance. */
   missions?: MissionPin[];
+  /** Road way to the tracked mission pin (world x, z pairs from the player). */
+  route?: [number, number][];
   /** The camera's world position: shown as numbers under the map. */
   camera?: { x: number; y: number; z: number };
   /** Time of day in hours (0 .. 24): shown as a faint clock next to the map. */
@@ -948,7 +950,7 @@ export class Minimap {
     }
 
     // MISSIONS (STAGE 13): a pin for every mission, always visible at every zoom. The tracked one is the tracker: dashed line, pulsing ring, edge arrow + distance.
-    if (s.missions && s.missions.length) this.drawMissions(c, S, X, Z, s.missions);
+    if (s.missions && s.missions.length) this.drawMissions(c, S, X, Z, s.missions, s.route);
 
     // other vehicles
     for (const o of s.others) if (MAP_CLUTTER || o.kind === 'train') this.drawMarker(c, X(o.x), Z(o.z), o, false);
@@ -988,8 +990,32 @@ export class Minimap {
     return 14 + this.px + 8 + 30;
   }
 
-  private drawMissions(c: CanvasRenderingContext2D, S: number, X: (x: number) => number, Z: (z: number) => number, pins: MissionPin[]): void {
+  private drawMissions(c: CanvasRenderingContext2D, S: number, X: (x: number) => number, Z: (z: number) => number, pins: MissionPin[], route?: [number, number][]): void {
     const d = this.dpr;
+    if (route && route.length > 1) {
+      c.save();
+      c.lineJoin = c.lineCap = 'round';
+      c.beginPath();
+      route.forEach(([x, z], i) => (i ? c.lineTo(X(x), Z(z)) : c.moveTo(X(x), Z(z))));
+      c.strokeStyle = 'rgba(0,0,0,0.75)'; c.lineWidth = 6 * d; c.stroke();
+      c.strokeStyle = '#22d3ee'; c.lineWidth = 3.5 * d; c.stroke();
+      // arrow heads: which way to go
+      c.fillStyle = '#fff';
+      let run = 14 * d;
+      for (let i = 1; i < route.length; i++) {
+        const ax = X(route[i - 1][0]), az = Z(route[i - 1][1]), bx = X(route[i][0]), bz = Z(route[i][1]);
+        const len = Math.hypot(bx - ax, bz - az);
+        for (; run <= len; run += 26 * d) {
+          c.save();
+          c.translate(ax + ((bx - ax) * run) / len, az + ((bz - az) * run) / len);
+          c.rotate(Math.atan2(bz - az, bx - ax));
+          c.beginPath(); c.moveTo(4 * d, 0); c.lineTo(-3 * d, -3.5 * d); c.lineTo(-3 * d, 3.5 * d); c.fill();
+          c.restore();
+        }
+        run -= len;
+      }
+      c.restore();
+    }
     const COLOR = { field: '#f97316', meeting: '#8b5cf6', presentation: '#ec4899', hall: '#14b8a6' } as const;
     const MARK = { field: '!', meeting: 'M', presentation: 'P', hall: 'H' } as const;
     const r0 = (this.zl === 0 ? 7.5 : this.zl === 1 ? 6.5 : 5.5) * d;
@@ -1000,7 +1026,7 @@ export class Minimap {
       const pz = Z(p.z);
       const r = p.active ? r0 * 1.35 : r0;
       const inside = px > -r && pz > -r && px < S + r && pz < S + r;
-      if (p.active) {
+      if (p.active && !route?.length) {
         // dashed line from you to the target
         c.save();
         c.strokeStyle = 'rgba(250,204,21,0.9)';

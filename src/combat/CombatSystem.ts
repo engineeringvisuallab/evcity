@@ -471,7 +471,11 @@ export class CombatSystem {
     if (anyHit) hud.hitMarker(anyKill);
   }
 
+  /** Missions: told about every bullet that hits the player. */
+  onPlayerDamaged: ((damage: number) => void) | null = null;
+
   private onPlayerHit(damage: number): void {
+    this.onPlayerDamaged?.(damage);
     // The player is immortal: only the screen flashes and a thud is heard.
     this.d.hud.flashDamage(Math.min(0.55, damage / 22));
     this.audio.thud();

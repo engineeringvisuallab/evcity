@@ -142,6 +142,22 @@ export class PeopleManager {
     return p;
   }
 
+  /** A gang member of a mission: an armed thug who waits at his post. */
+  spawnGunman(x: number, z: number, look: Appearance, gun: WeaponId): Person {
+    const p = new Person(look);
+    p.role = 'thug';
+    p.keep = true;
+    p.heading = Math.random() * Math.PI * 2;
+    this.tmpV.set(x, this.d.terrain.heightAt(x, z), z);
+    this.adopt(p, this.tmpV, 'idle');
+    p.timer = 99999;
+    this.giveGun(p, gun);
+    return p;
+  }
+
+  /** The gunman sees the player: attack. */
+  rouse(p: Person): void { this.startAttack(p); }
+
   /** An officer who runs from (x, z) to (tx, tz) and stands there (the team that takes the criminal away). */
   spawnPoliceRunner(x: number, z: number, tx: number, tz: number): Person {
     const p = new Person({ ...POLICE_LOOK, skin: Math.random() < 0.5 ? 0xb87a56 : 0x9a6642 });
