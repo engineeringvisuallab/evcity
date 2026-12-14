@@ -89,7 +89,7 @@ export class RingStructureLayer {
     parent.add(this.group);
   }
 
-  private readonly poolMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  private readonly poolMat = new THREE.MeshBasicMaterial({ polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
   /** Inside of the tunnel: unlit, so no sunlight and no outside shadow gets in (and it is cheaper to draw). */
   private readonly insideMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
   private readonly extra: { dispose(): void }[] = [];

@@ -92,18 +92,25 @@ const FRAG_COLOR = /* glsl */ `
   float au = abs(u);
   float n = evcRdNoise(vec2(u * 1.7, s * 0.9)) * 0.6 + evcRdNoise(vec2(u * 6.0, s * 3.5)) * 0.4;
   // ONE asphalt colour for every road type AND the junction pads (and the far-LOD terrain road, see TerrainMaterial): only the wear detail differs.
-  vec3 asphaltBase = ${BOG ? 'vec3(0.37, 0.37, 0.38) + n * 0.03' : 'vec3(0.46, 0.47, 0.48) + n * 0.025'};
+  vec3 asphaltBase = ${BOG ? 'vec3(0.205, 0.207, 0.215) + n * 0.014' : 'vec3(0.46, 0.47, 0.48) + n * 0.025'};
   ${BOG ? `{
     // REAL ASPHALT (Roktim 2026-12-07): stone aggregate grain up close, darker tar-sealed cracks, patched repairs, pale worn / dusty
     // stretches and oil stains. The fine detail fades with distance so nothing shimmers.
     float near = 1.0 - smoothstep(12.0, 45.0, vRdDist);
     float mid = 1.0 - smoothstep(60.0, 220.0, vRdDist);
-    float g1 = evcRdHash(floor(vec2(u, s) * 38.0));
-    float g2 = evcRdHash(floor(vec2(u, s) * 17.0) + 7.0);
-    asphaltBase *= 1.0 + ((g1 - 0.5) * 0.09 + (g2 - 0.5) * 0.04) * near;
-    asphaltBase += vec3(0.03) * step(0.975, g1) * near;
+    // BITUMEN GRAIN (2026-12-14): round stone chips on a jittered, rotated grid + soft noise (the old hashed squares looked like boxes up close).
+    // s is wrapped so the hash keeps its precision on long roads.
+    vec2 gp = mat2(0.8, 0.6, -0.6, 0.8) * vec2(u, mod(s, 256.0));
+    float soft = evcRdNoise(gp * 14.0) * 0.6 + evcRdNoise(mat2(0.6, -0.8, 0.8, 0.6) * gp * 31.0) * 0.4;
+    vec2 cell = gp * 34.0;
+    vec2 ci = floor(cell);
+    vec2 cj = vec2(evcRdHash(ci), evcRdHash(ci + 19.0)) * 0.5 + 0.25;
+    float chip = (1.0 - smoothstep(0.12, 0.26, length(fract(cell) - cj))) * step(0.55, evcRdHash(ci + 5.0));
+    float fine = 1.0 - smoothstep(4.0, 14.0, vRdDist);
+    asphaltBase *= 1.0 + (soft - 0.5) * 0.14 * near;
+    asphaltBase += vec3(0.055) * chip * fine;
     float wear = evcRdNoise(vec2(u * 0.35 + 3.0, s * 0.045));
-    asphaltBase = mix(asphaltBase, vec3(0.42, 0.42, 0.41), smoothstep(0.55, 0.9, wear) * 0.3);
+    asphaltBase = mix(asphaltBase, vec3(0.27, 0.27, 0.27), smoothstep(0.55, 0.9, wear) * 0.3);
     // (Roktim: the swirly crack lines and hard dark repair squares looked ugly -> removed; only soft, even tone stays)
     float tracks = 1.0 - smoothstep(0.25, 0.6, abs(abs(au - 1.75) - 0.85));
     asphaltBase *= 1.0 - tracks * 0.06 * mid;
@@ -312,6 +319,6 @@ export class RoadMaterial extends THREE.MeshLambertMaterial {
       // RAIN: wet asphalt (darker, shiny, puddles, rain rings)
       patchWet(shader, { darken: 0.4, gloss: 1.0, puddle: 1.0 });
     };
-    this.customProgramCacheKey = () => 'evc-road-v19-look2';
+    this.customProgramCacheKey = () => 'evc-road-v20-bitumen';
   }
 }

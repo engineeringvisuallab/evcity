@@ -4,6 +4,7 @@ import { Noise2D } from './Noise';
 import { RiverNetwork } from './RiverNetwork';
 import { HK_INFIELD_PONDS, HK_POND_WOBBLE, hkPadHeight, hkPadNear } from '../roads/ring/HkInfieldData';
 import { LakeSet, type TerrainSample } from './Lakes';
+import { MountainRoads } from './MountainRoads';
 import { RoadNetwork } from '../roads/RoadNetwork';
 import { RailNetwork } from '../rail/RailNetwork';
 import { RailFormation } from '../rail/RailFormation';
@@ -282,6 +283,7 @@ export class TerrainGenerator {
     this.padsReady = true;
     this.planBigWater(base);
     this.riverReconnect.plan((x, z, o) => this.sampleGround(x, z, o), (x, z, o) => this.sample(x, z, o), () => this.makeSample()); // RIVER R2b: after BigWater is planned
+    this.mountain = new MountainRoads(this.noise, this.roads.roads, (x, z) => this.bwBlocked?.(x, z) ?? false);
   }
 
   /** BIG WATER: plans the wider rivers once everything else exists. `blocked` = something exists here (road, rail, pad, building, farm, engineering area, power line, residential zone). */
@@ -334,6 +336,9 @@ export class TerrainGenerator {
     this.bigWater.plan(base, blocked, (x, z) => this.roads.nearLiftedDeck(x, z, 160));
   }
 
+  /** Cliffs beside the hilly roads (set at the very end of the constructor, so no road / rail / pad planning sees them). */
+  mountain: MountainRoads | null = null;
+
   makeSample(): TerrainSample {
     return { h: 0, water: NaN, fx: 0, fz: 0 };
   }
@@ -345,6 +350,12 @@ export class TerrainGenerator {
    *   out.fx/fz flow velocity of the water (m/s), 0 for lakes and sea
    */
   sample(x: number, z: number, out: TerrainSample): void {
+    this.sampleBuilt(x, z, out);
+    // MOUNTAIN ROADS: dry land only
+    if (this.mountain && Number.isNaN(out.water) && out.h > 2) out.h += this.mountain.raise(x, z);
+  }
+
+  private sampleBuilt(x: number, z: number, out: TerrainSample): void {
     this.sampleGround(x, z, out);
     this.residentialFlat.apply(x, z, out); // FLAT RESIDENTIAL STEP 2: before the road earthworks, so the embankments grade to the flat ground
     if (this.padsReady && this.farmPads.near(x, z)) out.h = this.farmPads.height(x, z, out.h); // agriculture areas: fully flat, also before the road earthworks

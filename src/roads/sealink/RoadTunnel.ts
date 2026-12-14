@@ -22,11 +22,11 @@ export const RT = {
 } as const;
 
 const C = {
-  wall: [0.36, 0.36, 0.34] as Rgb,
+  wall: [0.2, 0.2, 0.19] as Rgb,
   band: [0.6, 0.3, 0.03] as Rgb, // narrow safety stripe at the wall foot
   walk: [0.16, 0.16, 0.15] as Rgb,
   portal: [0.6, 0.59, 0.56] as Rgb, // outside (sun lit)
-  lamp: [1.8, 1.7, 1.4] as Rgb,
+  lamp: [0.95, 0.88, 0.7] as Rgb,
   frame: [0.03, 0.03, 0.035] as Rgb,
   sign: [0.1, 0.45, 0.2] as Rgb,
   bayFuel: [0.11, 0.075, 0.03] as Rgb,
@@ -204,10 +204,12 @@ export function roadTunnelLightPools(roads: RoadNetwork): { positions: number[];
     const d = { positions: [] as number[], colors: [] as number[], indices: [] as number[] };
     const vert = (x: number, y: number, z: number, b: number): number => { const n = d.positions.length / 3; d.positions.push(x, y, z); d.colors.push(b, b * 0.93, b * 0.72); return n; };
     const cross = [-1, -0.55, 0, 0.55, 1];
+    let prev = -1; // first vertex of the previous road cross-section (wall spots are added in between, so it is not simply first - 5)
     for (let k = t.i0; k <= t.i1; k++) {
       const first = d.positions.length / 3;
-      for (const c of cross) vert(r.xs[k] + r.nx[k] * c * r.halfWidth, r.ys[k] + 0.07, r.zs[k] + r.nz[k] * c * r.halfWidth, 0.07 + 0.05 * Math.abs(c));
-      if (k > t.i0) for (let c = 0; c + 1 < cross.length; c++) d.indices.push(first - 5 + c, first + c, first + c + 1, first - 5 + c, first + c + 1, first - 5 + c + 1);
+      for (const c of cross) vert(r.xs[k] + r.nx[k] * c * r.halfWidth, r.ys[k] + 0.07, r.zs[k] + r.nz[k] * c * r.halfWidth, 0.028 + 0.015 * Math.abs(c));
+      if (prev >= 0) for (let c = 0; c + 1 < cross.length; c++) d.indices.push(prev + c, first + c, first + c + 1, prev + c, first + c + 1, prev + c + 1);
+      prev = first;
       if (k === t.i1) continue;
       for (const sd of [1, -1] as const) {
         const i = sd === 1 ? 0 : 1;
@@ -217,8 +219,8 @@ export function roadTunnelLightPools(roads: RoadNetwork): { positions: number[];
           const bx = r.xs[k + 1] + r.nx[k + 1] * u1, bz = r.zs[k + 1] + r.nz[k + 1] * u1;
           return vert(ax + (bx - ax) * f, r.ys[k] + (r.ys[k + 1] - r.ys[k]) * f + y, az + (bz - az) * f, b);
         };
-        const centre = at(0.5, 3.2, 0.45);
-        const rim = Array.from({ length: 10 }, (_, q) => at(0.5 + 0.45 * Math.cos((q * Math.PI) / 5), 3.2 + 2.0 * Math.sin((q * Math.PI) / 5), 0));
+        const centre = at(0.5, 3.2, 0.1);
+        const rim = Array.from({ length: 10 }, (_, q) => at(0.5 + 0.34 * Math.cos((q * Math.PI) / 5), 3.2 + 1.0 * Math.sin((q * Math.PI) / 5), 0));
         for (let q = 0; q < 10; q++) d.indices.push(centre, rim[q], rim[(q + 1) % 10]);
       }
     }

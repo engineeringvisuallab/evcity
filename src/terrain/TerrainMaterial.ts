@@ -1,4 +1,4 @@
-import { PAHARI } from '../vegetation/PahariCorridor';
+import { mountainTexture, MOUNTAIN_MAP } from './MountainMap';
 import * as THREE from 'three';
 import { Config } from '../core/Config';
 import { getGroundTextures, type GroundTextures } from './GroundTextures';
@@ -58,6 +58,7 @@ uniform vec2 uOrigin;
 uniform float uDebugLod;
 uniform float uLod;
 uniform float uFade;
+uniform sampler2D uMtnTex;
 uniform sampler2D uGrassTex;
 uniform sampler2D uDirtTex;
 uniform sampler2D uRockTex;
@@ -228,17 +229,35 @@ const FRAG_COLOR = /* glsl */ `
     col = mix(col, seabed, seaAmt * (1.0 - rockAmt * 0.5));
   }
 
-  // PAHARI AREA (road R2-2): layered ochre / rust / dark rock on the slopes, fresh green grass on the gentle and high ground.
-  vec2 pa = vec2(-1400.0, -4380.0), pd = vec2(-400.0, 680.0);
-  float pm = ${PAHARI.enabled ? '1.0' : '0.0'} * (1.0 - smoothstep(600.0, 700.0, length(ap - pa - pd * clamp(dot(ap - pa, pd) / dot(pd, pd), 0.0, 1.0))));
-  float pBand = evcNoise(vec2(h * 0.09 + nLow * 3.0, (ap.x + ap.y) * 0.006));
-  vec3 pRock = mix(vec3(0.27, 0.20, 0.15), vec3(0.62, 0.42, 0.22), smoothstep(0.30, 0.70, pBand));
-  pRock = mix(pRock, vec3(0.66, 0.56, 0.42), smoothstep(0.66, 0.85, evcNoise(ap * 0.018 + 7.3)));
-  pRock *= 0.82 + 0.36 * nTri;
-  vec3 pGrass = mix(vec3(0.22, 0.38, 0.09), vec3(0.44, 0.56, 0.15), nMid * 0.6 + nHi * 0.4);
-  float pSteep = smoothstep(0.13, 0.24, slope + (nTri - 0.5) * 0.08);
-  col = mix(col, mix(pGrass, pRock, pSteep), pm);
-  rockAmt = mix(rockAmt, pSteep, pm);
+  // MOUNTAIN ROADS (MountainMap): dry mountain rock with vertical gullies, scree fans and shrubs, in five looks; green only on flat valley ground.
+  vec4 mt = texture2D(uMtnTex, ap / ${(MOUNTAIN_MAP.size * MOUNTAIN_MAP.texel).toFixed(1)} + 0.5);
+  float pm = mt.r;
+  if (pm > 0.001) {
+    float sty = floor(mt.g * 4.0 + 0.5);
+    vec3 c1 = vec3(0.24, 0.18, 0.14), c2 = vec3(0.56, 0.38, 0.22), c3 = vec3(0.70, 0.49, 0.24), c4 = vec3(0.50, 0.27, 0.17); // 0 golden ochre
+    if (sty == 1.0) { c1 = vec3(0.13, 0.14, 0.15); c2 = vec3(0.30, 0.31, 0.31); c3 = vec3(0.24, 0.40, 0.39); c4 = vec3(0.45, 0.30, 0.19); }      // slate + teal veins
+    else if (sty == 2.0) { c1 = vec3(0.22, 0.13, 0.11); c2 = vec3(0.45, 0.27, 0.19); c3 = vec3(0.62, 0.36, 0.22); c4 = vec3(0.40, 0.34, 0.31); } // rust brown
+    else if (sty == 3.0) { c1 = vec3(0.27, 0.23, 0.16); c2 = vec3(0.52, 0.43, 0.27); c3 = vec3(0.66, 0.55, 0.33); c4 = vec3(0.36, 0.34, 0.28); } // valley tan
+    else if (sty == 4.0) { c1 = vec3(0.42, 0.35, 0.27); c2 = vec3(0.70, 0.60, 0.44); c3 = vec3(0.83, 0.74, 0.56); c4 = vec3(0.60, 0.40, 0.24); } // limestone
+    float pBand = evcNoise(vec2(h * 0.07 + nLow * 3.0 + (ap.x - ap.y) * 0.012, (ap.x + ap.y) * 0.007));
+    vec3 pRock = mix(c1, c2, smoothstep(0.28, 0.66, pBand));
+    pRock = mix(pRock, c3, smoothstep(0.55, 0.80, evcNoise(ap * 0.011 + 2.3)));
+    pRock = mix(pRock, c4, smoothstep(0.62, 0.82, evcNoise(ap * 0.017 + 11.0)));
+    float streak = evcNoise(vec2((ap.x + ap.y * 0.7) * 0.11, h * 0.014)) * 0.65 + evcNoise(vec2((ap.x - ap.y) * 0.31, h * 0.04)) * 0.35;
+    pRock *= 0.66 + 0.62 * streak;                                             // gullies and ribs running down
+    float crack = evcNoise(vec2((ap.x - ap.y) * 0.12 + h * 0.05, h * 0.17));
+    pRock *= 1.0 - (1.0 - smoothstep(0.0, 0.07, abs(crack - 0.5))) * 0.22;     // ledges
+    float scree = smoothstep(0.62, 0.82, evcNoise(vec2((ap.x + ap.y * 0.7) * 0.028, h * 0.006) + 7.3)) * (1.0 - smoothstep(0.35, 0.55, slope));
+    pRock = mix(pRock, mix(c3, vec3(0.62), 0.45) * (0.92 + 0.16 * nHi), scree * 0.75);
+    pRock *= 0.86 + 0.28 * nTri;
+    float green = sty == 3.0 ? 1.0 : 0.0;
+    float shrub = smoothstep(0.66 - green * 0.18, 0.78 - green * 0.14, evcNoise(ap * 0.42)) * smoothstep(0.45 - green * 0.2, 0.70 - green * 0.2, evcNoise(ap * 0.02 + 5.0));
+    pRock = mix(pRock, vec3(0.22, 0.30, 0.12), shrub * (0.7 + 0.25 * green) * (1.0 - scree));
+    vec3 pGrass = mix(vec3(0.26, 0.34, 0.12), vec3(0.47, 0.46, 0.21), nMid * 0.6 + nHi * 0.4);
+    float pSteep = smoothstep(0.015 + green * 0.06, 0.075 + green * 0.14, slope + (nTri - 0.5) * 0.05);
+    col = mix(col, mix(pGrass, pRock, pSteep), pm);
+    rockAmt = mix(rockAmt, pSteep, pm);
+  }
 
   // REAL TEXTURE DETAIL: grass blades, soil with pebbles, layered rock, rippled sand (fades out with distance: far land stays calm)
   {
@@ -270,7 +289,7 @@ const FRAG_COLOR = /* glsl */ `
   // STAGE 6: concrete road surface and gravel shoulder. Far LODs use this colour; LOD0/1 also get detailed ribbons.
   // ROADS: inside a city the strip beside the road (outside the paved footpath) is lawn green, not brown gravel
   col = mix(col, mix(vec3(0.43, 0.40, 0.34), lawn, cityG), vRoad.y * 0.9);
-  col = mix(col, vec3(0.46, 0.47, 0.48) * 0.97 + nHi * 0.025, vRoad.x);
+  col = mix(col, vec3(0.205, 0.207, 0.215) + nHi * 0.012, vRoad.x);
 
   col = pow(col, vec3(2.2));              // authored in sRGB-ish values, shader works in linear
   if (causticAmt > 0.002) {
@@ -298,6 +317,7 @@ export class TerrainMaterials {
   private shared: THREE.MeshLambertMaterial[] = [];
   private all = new Set<THREE.MeshLambertMaterial>();
   private ground: GroundTextures = getGroundTextures();
+  private mtn = mountainTexture();
 
   constructor(lodCount: number) {
     for (let lod = 0; lod < lodCount; lod++) this.shared.push(this.make(lod, { value: 1 }));
@@ -364,6 +384,7 @@ export class TerrainMaterials {
       shader.uniforms.uLod = uLod;
       shader.uniforms.uFade = uFade;
       const G = this.ground;
+      shader.uniforms.uMtnTex = { value: this.mtn };
       shader.uniforms.uGrassTex = { value: G.grass };
       shader.uniforms.uDirtTex = { value: G.dirt };
       shader.uniforms.uRockTex = { value: G.rock };
@@ -382,7 +403,7 @@ export class TerrainMaterials {
       // RAIN: wet ground (darker, shiny, puddles) and storm foam on the beach
       patchWet(shader, { darken: 0.34, gloss: 0.55, puddle: 0.7, beach: true });
     };
-    m.customProgramCacheKey = () => 'evc-terrain-v10-city-green-wet';
+    m.customProgramCacheKey = () => 'evc-terrain-v12-mountain-roads';
     this.all.add(m);
     return m;
   }
