@@ -42,5 +42,6 @@ export function namedPlaces(): NamedPlace[] {
   for (const st of STATIONS) add(bn.rail.station[st.id] ?? st.id, st.x, st.z, '🚉 রেল স্টেশন', `rail railway station ${words(st.id)}`);
   for (const s of ROAD_STATION_SITES) add(s.nameBn, s.x, s.z, '⛽ ফুয়েল ও চার্জিং', s.kind === 'fuel' ? 'fuel petrol pump station' : 'ev charge charging point');
   for (const s of gameSites()) if (s.id === 'place-mall') add('সিটি মল', s.x, s.z, '🏬 অন্যান্য', 'city mall shopping');
+  add('পাহাড়ি রাস্তা (Pahari road)', -1408, -4381, '🏬 অন্যান্য', 'pahari mountain valley road R2-2');
   return out;
 }

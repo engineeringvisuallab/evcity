@@ -3,6 +3,7 @@ import { buildChunkMeshData } from '../terrain/TerrainMeshData';
 import { CityPlan } from '../city/CityPlan';
 import { Config } from '../core/Config';
 import { GrassPlacer } from '../vegetation/GrassPlacement';
+import { PahariCorridor } from '../vegetation/PahariCorridor';
 import { RockPlacer } from '../vegetation/RockPlacement';
 import { TreePlacer } from '../vegetation/TreePlacement';
 import type { ChunkRequest, ChunkResult, GrassRequest, GrassResult, WorldDensity } from './messages';
@@ -21,6 +22,7 @@ let generator: TerrainGenerator | null = null;
 let generatorSeed = NaN;
 let treePlacer: TreePlacer | null = null;
 let rockPlacer: RockPlacer | null = null;
+let pahari: PahariCorridor | null = null;
 let grassPlacer: GrassPlacer | null = null;
 
 /** J9-b: the 300 ft junction switch comes from the main thread (a worker has no ?j300=1 in its own URL). It must be set before the generator (road network) is built. */
@@ -34,6 +36,7 @@ function ensureGenerator(seed: number, j300 = false): TerrainGenerator {
     const plan = new CityPlan(generator.sites);
     treePlacer = new TreePlacer(generator, plan, seed);
     rockPlacer = new RockPlacer(generator, treePlacer, seed);
+    pahari = new PahariCorridor(generator, seed);
     grassPlacer = new GrassPlacer(generator, plan, seed, treePlacer);
   }
   return generator;
@@ -70,6 +73,7 @@ ctx.onmessage = (e: MessageEvent<ChunkRequest | GrassRequest>) => {
   const withPlants = req.lod <= maxLod;
   const trees = withPlants ? treePlacer!.place(req.cx, req.cz, req.lod) : null;
   const rocks = withPlants ? rockPlacer!.place(req.cx, req.cz) : null;
+  if (trees && rocks) pahari!.addTo(req.cx, req.cz, trees, rocks);
 
   const result: ChunkResult = {
     type: 'generated',
