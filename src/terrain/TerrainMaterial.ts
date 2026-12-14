@@ -1,3 +1,4 @@
+import { PAHARI } from '../vegetation/PahariCorridor';
 import * as THREE from 'three';
 import { Config } from '../core/Config';
 import { getGroundTextures, type GroundTextures } from './GroundTextures';
@@ -226,6 +227,18 @@ const FRAG_COLOR = /* glsl */ `
     seabed = mix(seabed, vec3(0.09, 0.2, 0.25), 1.0 - exp(-depthW * 0.045));
     col = mix(col, seabed, seaAmt * (1.0 - rockAmt * 0.5));
   }
+
+  // PAHARI AREA (road R2-2): layered ochre / rust / dark rock on the slopes, fresh green grass on the gentle and high ground.
+  vec2 pa = vec2(-1400.0, -4380.0), pd = vec2(-400.0, 680.0);
+  float pm = ${PAHARI.enabled ? '1.0' : '0.0'} * (1.0 - smoothstep(600.0, 700.0, length(ap - pa - pd * clamp(dot(ap - pa, pd) / dot(pd, pd), 0.0, 1.0))));
+  float pBand = evcNoise(vec2(h * 0.09 + nLow * 3.0, (ap.x + ap.y) * 0.006));
+  vec3 pRock = mix(vec3(0.27, 0.20, 0.15), vec3(0.62, 0.42, 0.22), smoothstep(0.30, 0.70, pBand));
+  pRock = mix(pRock, vec3(0.66, 0.56, 0.42), smoothstep(0.66, 0.85, evcNoise(ap * 0.018 + 7.3)));
+  pRock *= 0.82 + 0.36 * nTri;
+  vec3 pGrass = mix(vec3(0.22, 0.38, 0.09), vec3(0.44, 0.56, 0.15), nMid * 0.6 + nHi * 0.4);
+  float pSteep = smoothstep(0.13, 0.24, slope + (nTri - 0.5) * 0.08);
+  col = mix(col, mix(pGrass, pRock, pSteep), pm);
+  rockAmt = mix(rockAmt, pSteep, pm);
 
   // REAL TEXTURE DETAIL: grass blades, soil with pebbles, layered rock, rippled sand (fades out with distance: far land stays calm)
   {
