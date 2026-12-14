@@ -1,3 +1,4 @@
+import { PAHARI, SLIM_YAW } from './PahariCorridor';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { Config } from '../core/Config';
 import type { Bus } from '../core/EventBus';
@@ -111,7 +112,7 @@ export class TreePhysics {
         if (!b) buckets.set(id, (b = []));
         const scale = d[o + 3];
         const h = Math.min(spec.h * scale, 5);
-        const radius = spec.r * (isRock ? scale : treeWidth(k, scale));
+        const radius = spec.r * (isRock ? scale : treeWidth(k, scale) * (d[o + 4] >= SLIM_YAW ? PAHARI.width : 1));
         if (!isRock && (radius < Config.vegetation.passRadius || spec.h * scale < Config.vegetation.passHeight)) continue; // CRASH FEEL: young / thin trees are not solid
         // relative to the cell centre (x, z); y is the ground height (the body sits at y = 0)
         if (!isRock) pending.push({ id, off: b.length, key: treeKey(k, lx, lz) });

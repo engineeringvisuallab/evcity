@@ -220,6 +220,7 @@ export function truck(m: Mats, cab: THREE.Material, body: THREE.Material, len = 
   box(g, len - 2.4, 2.6, 2.5, body, -1.2, 0.6, 0);
   box(g, 1.6, 0.9, 2.3, m.glass, len / 2 - 0.3, 1.6, 0).scale.set(0.4, 1, 1);
   for (const dx of [len / 2 - 1.2, -len / 2 + 1.4, -len / 2 + 2.6]) for (const dz of [-1.1, 1.1]) cylH(g, 0.5, 0.35, m.concreteDark, dx, 0.5, dz, 'z', 10);
+  g.clear(); // no decorative vehicles (user)
   return g;
 }
 

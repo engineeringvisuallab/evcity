@@ -1,3 +1,4 @@
+import { NO_FAKE_VEHICLES } from '../../core/noFake';
 import * as THREE from 'three';
 import { Kit, pick, rng, type BuiltBuilding } from './BuildingKit';
 
@@ -34,6 +35,7 @@ function rickshaw(k: Kit, x: number, z: number, ry: number, hood: number): void 
 
 /** Flat-bed van-gari (cargo rickshaw van) loaded with sacks. */
 function vanGari(k: Kit, x: number, z: number, ry: number, load: number): void {
+  if (NO_FAKE_VEHICLES) return; // no decorative vehicles (user)
   k.local(x, 0, z, ry, () => {
     wheelX(k, -0.75, 0.33, -0.2, 0.33, 0.06);
     wheelX(k, 0.75, 0.33, -0.2, 0.33, 0.06);

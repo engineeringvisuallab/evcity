@@ -1,3 +1,4 @@
+import { NO_FAKE_VEHICLES } from '../../core/noFake';
 import * as THREE from 'three';
 import { FLOOR_H, Kit, pick, type BuiltBuilding } from './BuildingKit';
 import { flagPole, shaheedMinar } from './education';
@@ -24,6 +25,7 @@ function wheel(k: Kit, x: number, y: number, z: number, r: number): void {
 
 /** Vehicle facing +Z. kind: jeep / van / truck */
 function vehicle(k: Kit, x: number, z: number, ry: number, kind: 'jeep' | 'van' | 'truck' | 'ladder', body: number, stripe = 0xf4efe4): void {
+  if (NO_FAKE_VEHICLES) return; // no decorative vehicles (user)
   void [k, x, z, ry, kind, body, stripe]; // no fake cars: real parked vehicles come from buildings/EmergencyParking.ts
   return;
   k.local(x, 0, z, ry, () => {

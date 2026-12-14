@@ -1,3 +1,4 @@
+import { NO_FAKE_VEHICLES } from '../../core/noFake';
 import { FLOOR_H, Kit, pick, rng, type BuiltBuilding } from './BuildingKit';
 import { furnishBrickHouse } from './HouseInterior';
 
@@ -240,12 +241,12 @@ function buildApartmentMidDeco(seed = 0): BuiltBuilding {
   k.box(-7.5, 2.6, 3.0, 2.8, 0.12, 2.8, accent);
   k.glass(-7.5, 1.0, 4.22, 1.8, 1.0, 0.04, GLASS);
   // parked cars + parking bay lines + motorbikes
-  for (const [x, c] of [[-2.5, 0xb02a2a], [2.5, 0xd9d9d6], [7.5, 0x2f3b4a]] as const) {
+  if (!NO_FAKE_VEHICLES) for (const [x, c] of [[-2.5, 0xb02a2a], [2.5, 0xd9d9d6], [7.5, 0x2f3b4a]] as const) {
     k.box(x, 0.3, 3.4, 1.8, 0.7, 4.0, c);
     k.box(x, 1.0, 3.5, 1.6, 0.55, 2.0, 0x2f4f66);
   }
   for (const x of [-5, 0, 5, 10]) k.box(x, 0.2, 3.4, 0.08, 0.01, 4.6, 0xffffff);
-  for (const x of [-5.6, -5.0]) { k.box(x + 0.0, 0.25, 4.6, 0.25, 0.55, 1.5, 0x222831); k.box(x, 0.8, 4.4, 0.3, 0.12, 0.5, 0x555a60); }
+  if (!NO_FAKE_VEHICLES) for (const x of [-5.6, -5.0]) { k.box(x + 0.0, 0.25, 4.6, 0.25, 0.55, 1.5, 0x222831); k.box(x, 0.8, 4.4, 0.3, 0.12, 0.5, 0x555a60); }
 
   // typical floors
   const y0 = GF;
@@ -346,7 +347,7 @@ export function buildApartmentMid(seed = 0, outer = false): BuiltBuilding {
   k.box(-7.5, 0.2, 3.0, 2.4, 2.4, 2.4, 0xcfc7b6);
   k.glass(-7.5, 1.0, 4.22, 1.8, 1.0, 0.04, GLASS);
   // parked cars
-  for (const [x, c] of [[-2.5, 0xb02a2a], [2.5, 0xd9d9d6], [7.5, 0x2f3b4a]] as const) {
+  if (!NO_FAKE_VEHICLES) for (const [x, c] of [[-2.5, 0xb02a2a], [2.5, 0xd9d9d6], [7.5, 0x2f3b4a]] as const) {
     k.box(x, 0.3, 3.4, 1.8, 0.7, 4.0, c);
     k.box(x, 1.0, 3.5, 1.6, 0.55, 2.0, 0x2f4f66);
   }

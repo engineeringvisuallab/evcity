@@ -1,3 +1,5 @@
+/** false = no grass tufts anywhere (user: remove grass; may come back later). */
+const GRASS_ON: boolean = false;
 import * as THREE from 'three';
 import { Config } from '../core/Config';
 import type { Bus } from '../core/EventBus';
@@ -90,7 +92,7 @@ export class WorldManager {
     this.water.update(time, this.origin.origin.x, this.origin.origin.z);
     this.treeAssets.update(time);
     this.grassAssets.update(time);
-    this.grass.update(dt, this.playerWorld.x, this.playerWorld.y, this.playerWorld.z, (x, z) => this.terrain.heightAt(x, z));
+    if (GRASS_ON) this.grass.update(dt, this.playerWorld.x, this.playerWorld.y, this.playerWorld.z, (x, z) => this.terrain.heightAt(x, z));
     this.chunks.update(dt, this.playerWorld.x, this.playerWorld.z);
     this.terrainPhysics.update(dt, this.playerWorld.x, this.playerWorld.z);
     this.treePhysics.update(dt, this.playerWorld.x, this.playerWorld.z);

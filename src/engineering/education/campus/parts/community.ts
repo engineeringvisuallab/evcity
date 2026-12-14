@@ -15,6 +15,7 @@ function bus(m: Mats): THREE.Group {
   box(b, 2.64, 0.9, 8.6, m.glass, 0, 1.9, -0.2);
   box(b, 2.5, 1.0, 0.1, m.glass, 0, 1.6, 5.02);
   for (const z of [3.2, -3.2, -4.4]) for (const x of [-1.3, 1.3]) cyl(b, 0.55, 0.4, m.concreteDark, x, 0.55, z, 12).rotation.z = Math.PI / 2;
+  b.clear(); // no decorative vehicles (user)
   return b;
 }
 

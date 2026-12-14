@@ -75,6 +75,7 @@ export function makeTractor(): THREE.Group {
     add(new THREE.CylinderGeometry(0.38, 0.38, 0.25, 20), tyre, 0.85, 0.38, z * 0.85, Math.PI / 2);
   }
   add(new THREE.BoxGeometry(0.05, 0.14, 0.7), stdMat(0xffffff, 0, 0.3, 0xffffff), 1.12, 1.0);
+  g.clear(); // no decorative vehicles (user)
   return g;
 }
 function cow(): THREE.Group {

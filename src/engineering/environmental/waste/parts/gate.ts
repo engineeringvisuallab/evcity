@@ -15,6 +15,7 @@ export function truck(m: Mats): THREE.Group {
   box(t, 2.6, 2.4, 5, m.casing, 0, 1.0, -1.1);
   box(t, 2.6, 0.7, 1.4, m.yellow, 0, 3.2, -2.7);
   for (const z of [3, -1.6, -3.6]) for (const x of [-1.25, 1.25]) cyl(t, 0.5, 0.35, m.concreteDark, x, 0.5, z, 12).rotation.z = Math.PI / 2;
+  t.clear(); // no decorative vehicles (user)
   return t;
 }
 

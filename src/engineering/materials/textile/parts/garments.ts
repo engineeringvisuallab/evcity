@@ -34,6 +34,7 @@ function truck(parent: THREE.Object3D, t: TMats, cab: THREE.Material): THREE.Gro
   bx(g, 2.2, 1.0, 0.1, t.glass, 0, 2.5, 2.82);
   for (const z of [-7, -5.8, -4.6, 1.2]) for (const dx of [-1.2, 1.2]) cx(g, 0.5, 0.35, t.rubber, dx, 0.5, z, 14);
   parent.add(g);
+  g.clear(); // no decorative vehicles (user)
   return g;
 }
 

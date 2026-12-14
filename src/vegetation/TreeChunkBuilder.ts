@@ -1,3 +1,4 @@
+import { PAHARI, SLIM_YAW } from './PahariCorridor';
 import * as THREE from 'three';
 import { Config } from '../core/Config';
 import { Q } from '../core/Quality';
@@ -111,7 +112,8 @@ export class TreeChunkBuilder {
       dummy.position.set(data[o], data[o + 1], data[o + 2]);
       dummy.rotation.set(0, data[o + 4], 0);
       const sc = data[o + 3];
-      const wd = treeKind === TreeKind.bamboo ? treeWidth(treeKind, sc) : sc; // tall jungle bamboo: height scale sc, slimmer width
+      const slim = treeKind >= 0 && data[o + 4] >= SLIM_YAW ? PAHARI.width : 1;
+      const wd = (treeKind === TreeKind.bamboo ? treeWidth(treeKind, sc) : sc) * slim; // tall jungle bamboo: height scale sc, slimmer width
       dummy.scale.set(wd, sc, wd);
       dummy.updateMatrix();
       mesh.setMatrixAt(i, dummy.matrix);

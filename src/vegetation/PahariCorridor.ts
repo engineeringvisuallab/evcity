@@ -6,7 +6,9 @@ import type { TerrainGenerator } from '../terrain/TerrainGenerator';
 import { chunkOriginX, chunkOriginZ } from '../world/WorldGrid';
 import { TREE_STRIDE, type TreeChunkData } from './TreeTypes';
 
-export const PAHARI = { enabled: true, ax: -1400, az: -4380, bx: -1800, bz: -3700, radius: 700, bareHeight: 170, bareSlope: 0.45, keep: 0.3 };
+export const PAHARI = { enabled: true, ax: -1400, az: -4380, bx: -1800, bz: -3700, radius: 700, bareHeight: 170, bareSlope: 0.45, keep: 0.3, height: 0.9, width: 0.65 };
+/** Added to the yaw of a slim tree: 32 full turns, so the rotation is unchanged; TreeChunkBuilder / TreePhysics read it as 'slim'. */
+export const SLIM_YAW = 64 * Math.PI;
 
 export function inPahari(x: number, z: number): boolean {
   const P = PAHARI;
@@ -31,8 +33,10 @@ export function thinTrees(gen: TerrainGenerator, cx: number, cz: number, trees: 
         const h = height(x, z);
         if (Math.hypot(height(x + 3, z) - h, height(x, z + 3) - h) / 3 > PAHARI.bareSlope) continue;
       }
+      const start = out.length;
       for (let n = 0; n < TREE_STRIDE; n++) out.push(l[o + n]!);
+      if (inPahari(x, z)) { out[start + 3]! *= PAHARI.height; out[start + 4]! += SLIM_YAW; }
     }
-    if (out.length !== l.length) trees[k] = new Float32Array(out);
+    if (out.length) trees[k] = new Float32Array(out);
   }
 }

@@ -1,3 +1,4 @@
+import { NO_FAKE_VEHICLES } from '../../core/noFake';
 import * as THREE from 'three';
 import type { InfraPart } from '../core/types';
 import type { Mats } from '../core/materials';
@@ -54,7 +55,7 @@ export function buildNuclearSite(m: Mats): InfraPart {
   }
   const carCols = [m.red, m.steel, m.white, m.door, m.yellow];
   for (let i = -5; i < 5; i++) {
-    if ((i * 7 + 3) % 3 === 0) continue;
+    if (NO_FAKE_VEHICLES || (i * 7 + 3) % 3 === 0) continue;
     const mat = carCols[(i + 5) % carCols.length];
     const z = i % 2 ? P.z - 5.5 : P.z + 5.5;
     box(g, 1.8, 0.9, 4.2, mat, P.x + i * 4 + 2, 0.25, z);

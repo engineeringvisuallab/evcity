@@ -1,3 +1,4 @@
+import { NO_FAKE_VEHICLES } from '../../core/noFake';
 import * as THREE from 'three';
 import { FLOOR_H, Kit, pick, type BuiltBuilding, type Side } from './BuildingKit';
 
@@ -11,6 +12,7 @@ const GLASS_LIGHT = 0x4c7f9f;
 const SIGN = [0xc0392b, 0x2f6f9f, 0x3b8a55, 0xd49a2a, 0x7a4a9a, 0x2a8a8a];
 
 function car(k: Kit, x: number, z: number, ry: number, color: number): void {
+  if (NO_FAKE_VEHICLES) return; // no decorative vehicles (user)
   void [k, x, z, ry, color]; // no fake cars
   return;
   k.local(x, 0, z, ry, () => {

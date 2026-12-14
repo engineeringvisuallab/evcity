@@ -23,6 +23,7 @@ function car(m: Mats, c: number): THREE.Group {
   box(g, 4.2, 0.8, 1.8, col(c, 0.4, 0.3), 0, 0.35, 0);
   box(g, 2.2, 0.6, 1.6, m.glass, -0.2, 1.15, 0);
   for (const dx of [-1.3, 1.3]) for (const dz of [-0.85, 0.85]) cylH(g, 0.34, 0.25, m.concreteDark, dx, 0.34, dz, 'z', 10);
+  g.clear(); // no decorative vehicles (user)
   return g;
 }
 

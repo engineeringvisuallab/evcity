@@ -230,6 +230,7 @@ export function makeCar(t: VMats, paint: THREE.Material): THREE.Group & { stage:
     all.forEach((gr, j) => (gr.visible = j === i));
   };
   car.stage('biw');
+  car.clear(); // no decorative vehicles (user)
   return car;
 }
 
