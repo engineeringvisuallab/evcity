@@ -6,7 +6,7 @@ import { GoldConfig } from '../economy/Gold';
 import { UI_FONT } from '../ui/theme';
 import { BAITS, BAIT_ORDER, FISH_BY_ID, RODS, ROD_ORDER, type BaitId, type RodId } from './FishSpecies';
 import { BASKET_MAX, type FishProfile } from './FishBasket';
-import type { HuntBag } from './HuntBag';
+import { meatFresh, meatOffer, type HuntBag } from './HuntBag';
 import { FISH_MARKETS, HAGGLE_MAX, MarketLedger, dayRate, marketAt, nearestMarket, offerFor, sellFish, type Buyer, type FishMarketSpot } from './FishMarket';
 
 const N = (n: number): string => bnDigits(Math.round(n).toLocaleString('en-US'));
@@ -110,6 +110,7 @@ export class FishMarketUI {
   private ledger = new MarketLedger();
   private rounds = new Map<number, number>();
   private lastMarket: string | null = null;
+  private lastMeat: string | null = null;
   private scanT = 0;
 
   constructor(private d: FishMarketDeps) {
@@ -181,7 +182,9 @@ export class FishMarketUI {
     const m = this.here();
     if (m && m.id !== this.lastMarket && this.d.profile.basket.length > 0 && !this.isOpen) this.d.toast(`🐟 ${m.bn} — H চাপুন, মাছ বেচুন`);
     this.lastMarket = m ? m.id : null;
-    if (this.isOpen && this.tab !== 'basket' && !m) { this.tab = 'basket'; this.render(); }
+    if (this.isOpen && this.tab === 'shop' && !m) { this.tab = 'basket'; this.render(); }
+    if (m && m.id !== this.lastMeat && this.d.hunt.items.length > 0 && !this.isOpen) this.d.toast(`🥩 ${m.bn} — H চেপে শিকারের ঝুলিতে মাংস বেচুন`);
+    this.lastMeat = m ? m.id : null;
   }
 
   private act(a: string): void {
@@ -210,6 +213,17 @@ export class FishMarketUI {
       const id = v as BaitId, b = BAITS[id];
       if (this.d.balance() < b.price) this.say(`${bn.gold.unit} কম — ${b.bn} ${N(b.price)} ${bn.gold.unit}`, true);
       else { this.d.spend(b.price, b.bn); p.buyBait(id); this.say(`${b.bn} কিনলেন: +${N(b.pack)}টা`); this.d.changed(); }
+    } else if ((k === 'sellmeat' || k === 'sellmeatall') && m) {
+      const bag = this.d.hunt;
+      const items = k === 'sellmeat' ? bag.items.filter((q) => q.id === Number(v)) : [...bag.items];
+      let total = 0, kg = 0, refused = 0;
+      for (const it of items) {
+        const g = meatOffer(it, now, m.sweet);
+        if (g === null) { refused++; continue; }
+        total += g; kg += it.kg; bag.remove(it.id);
+      }
+      if (total > 0) { this.d.earn(total, 'শিকারের মাংস বিক্রি'); this.say(`মাংসের আড়তদার ${KG(kg)} মাংস কিনল: +${N(total)} ${bn.gold.unit}${refused ? ` (${bnDigits(String(refused))}টা কিনল না)` : ''}`); }
+      else if (refused) this.say('আড়তদার এই প্রাণী কেনে না — ফেলে দিন।', true);
     } else if (k === 'drop') { const it = this.d.hunt.remove(Number(v)); if (it) this.say(`${it.name} ফেলে দিলেন`); }
     else if (k === 'usebait') { p.bait = v as BaitId; this.d.changed(); }
     else if (k === 'rod') {
@@ -299,7 +313,14 @@ export class FishMarketUI {
     let h = `<div class="dim">⚠ শিকার বেআইনি — গুলি করে মারলে প্রতিটি প্রাণীর জন্য ${N(GoldConfig.huntFine)} ${bn.gold.unit} জরিমানা। মৃত প্রাণীর কাছে গিয়ে <b>F</b> চেপে ঝুলিতে তুলে নিন।</div>`;
     h += `<div class="row"><div style="flex:1">ঝুলিতে: <b>${bnDigits(String(b.items.length))}</b>টা · মোট ${KG(b.totalKg())}</div><div>এ পর্যন্ত শিকার: <b>${bnDigits(String(b.shot))}</b>টা · জরিমানা: <span class="g">${N(b.fined)} ${bn.gold.unit}</span></div></div>`;
     if (!b.items.length) return h + '<div style="padding:22px 0;text-align:center;opacity:.7">ঝুলি খালি।</div>';
-    for (const it of b.items) h += `<div class="row"><div style="flex:1"><b>${it.kind === 'bird' ? '🐦' : '🦌'} ${it.name}</b> · ${KG(it.kg)}</div><button data-act="drop:${it.id}">ফেলে দিন</button></div>`;
+    const m = this.here();
+    const now = this.d.now();
+    h += m ? `<div class="dim" style="margin:6px 0">🥩 <b>${m.bn}</b> এর মাংসের আড়তদার — শিকারের মাংস এখানে বিক্রি করুন (টাটকা মাংসে বেশি দাম, ৩০ মিনিটে প্রায় অর্ধেক)।<button data-act="sellmeatall" style="margin-left:8px">সব বিক্রি</button></div>` : '<div class="dim" style="margin:6px 0">🥩 মাংস বেচতে যেকোনো মাছের আড়ত / বাজারে যান (আড়ত: ' + FISH_MARKETS.map((x) => x.bn).join(' · ') + ')।</div>';
+    for (const it of b.items) {
+      const offer = m ? meatOffer(it, now, m.sweet) : null;
+      const price = m ? (offer === null ? '<span class="dim">কেনে না</span>' : `<span class="g">${N(offer)} ${bn.gold.unit}</span> · টাটকা ${PCT(meatFresh(it, now))}`) : '';
+      h += `<div class="row"><div style="flex:1"><b>${it.kind === 'bird' ? '🐦' : '🦌'} ${it.name}</b> · ${KG(it.kg)}${price ? ` · ${price}` : ''}</div>${m && offer !== null ? `<button data-act="sellmeat:${it.id}">বিক্রি</button>` : ''}<button data-act="drop:${it.id}">ফেলে দিন</button></div>`;
+    }
     return h;
   }
 

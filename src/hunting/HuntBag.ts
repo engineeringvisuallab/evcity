@@ -17,7 +17,30 @@ export function carcassKg(sp: string, scale: number): number {
   return Math.max(0.3, Math.round(base * Math.pow(Math.max(0.3, scale), 2.4) * 10) / 10);
 }
 
-export interface HuntItem { id: number; name: string; kg: number; kind: 'animal' | 'bird'; t: number }
+export interface HuntItem { id: number; name: string; kg: number; kind: 'animal' | 'bird'; t: number; /** species id (cow, deer ...) when known */ sp?: string }
+
+// ---- MEAT MARKET (2026-12-13): the hunted animals are sold at the same markets as the fish (a meat arot / kosai there) ----
+/** Gold per kg of meat (before freshness) by species. Birds without a species fetch BIRD_KG, other animals ANIMAL_KG. */
+const MEAT_KG: Record<string, number> = { cow: 90, buffalo: 85, goat: 130, sheep: 125, deer: 140, boar: 70, rabbit: 100, chicken: 55, duck: 60, peacock: 90 };
+const BIRD_KG = 55;
+const ANIMAL_KG = 65;
+/** The arotdar does not buy these (pets, working animals, protected / dangerous animals). */
+export const NOT_BOUGHT = new Set(['dog', 'cat', 'horse', 'elephant', 'rhino', 'hippo', 'giraffe', 'zebra', 'tiger', 'lion', 'leopard', 'wolf', 'bear', 'dolphin', 'crocodile']);
+/** Fresh meat loses this much quality per minute (no ice), down to MEAT_FRESH_MIN. */
+const MEAT_SPOIL_PER_MIN = 0.05;
+const MEAT_FRESH_MIN = 0.4;
+/** The meat arotdar pays this share of the price. */
+const MEAT_PAY = 0.9;
+
+export function meatFresh(it: HuntItem, now: number): number {
+  return Math.max(MEAT_FRESH_MIN, 1 - (Math.max(0, now - it.t) / 60) * MEAT_SPOIL_PER_MIN);
+}
+/** Gold the meat arotdar pays for one carcass at a market (`sweet` = the market's price level), or null when he does not buy it. */
+export function meatOffer(it: HuntItem, now: number, sweet: number): number | null {
+  if (it.sp && NOT_BOUGHT.has(it.sp)) return null;
+  const perKg = (it.sp ? MEAT_KG[it.sp] : undefined) ?? (it.kind === 'bird' ? BIRD_KG : ANIMAL_KG);
+  return Math.max(1, Math.round(perKg * it.kg * meatFresh(it, now) * MEAT_PAY * sweet));
+}
 
 export class HuntBag {
   readonly items: HuntItem[] = [];
@@ -26,8 +49,8 @@ export class HuntBag {
   shot = 0;
   private nextId = 1;
 
-  add(name: string, kg: number, kind: 'animal' | 'bird', t: number): HuntItem {
-    const it: HuntItem = { id: this.nextId++, name, kg, kind, t };
+  add(name: string, kg: number, kind: 'animal' | 'bird', t: number, sp?: string): HuntItem {
+    const it: HuntItem = { id: this.nextId++, name, kg, kind, t, sp };
     this.items.push(it);
     return it;
   }

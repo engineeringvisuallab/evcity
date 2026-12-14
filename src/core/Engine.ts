@@ -89,6 +89,7 @@ import { Fishing } from '../hunting/Fishing';
 import type { SavePoint } from '../save/SaveStore';
 import { FishingZone } from '../fishing/FishingZone';
 import { RouteGuide } from '../missions/RouteGuide';
+import { FishTrade } from '../economy/FishTrade';
 import { CrimeMissions, CRIMINAL_LOOK, type CrimePerson, type VipCar } from '../missions/CrimeMissions';
 import { FishMarketUI } from '../hunting/FishingUI';
 import { HuntBag, carcassKg } from '../hunting/HuntBag';
@@ -238,6 +239,8 @@ export class Engine {
   private missionPos = new THREE.Vector3();
   private routeGuide: RouteGuide | null = null;
   private fishingZone!: FishingZone;
+  /** Fish trade (2026-12-13): fishermen at the landings, AI fish vans to the markets, and the player's repeating fish-carrying mission (src/economy/FishTrade.ts). */
+  private fishTrade!: FishTrade;
   /** EVLab Tower: the podium with the Presentation Hall and the lobby, and the 350 m glass tower with stairs and glass lifts (src/evlab). */
   private evlab!: EVLabManager;
   /** CAR RACE on the outer freeway (north -> west): the course, the circles and the rules (src/race). */
@@ -1066,6 +1069,11 @@ export class Engine {
       player: (out) => this.focusWorld(out), playerModel: () => this.player.model.root, pressed: (c) => this.input.wasPressed(c),
       toast: (t, ms) => this.toast.show(t, ms ?? 3000), parent: container,
     });
+    this.fishTrade = new FishTrade({
+      parent: container, root: this.world.root, economy: this.economy, vehicles: this.vehicles, roads: this.world.terrain.roads.roads,
+      route: (ax, az, bx, bz) => (this.routeGuide ??= new RouteGuide(this.world.terrain.roads.roads)).find(ax, az, bx, bz),
+      heightAt: (x, z) => this.world.terrain.heightAt(x, z), now: () => this.time.elapsed,
+    });
     this.combat.meleeExtra = (x, z, dx, dz, reach, power) => this.fishingZone.melee(x, z, dx, dz, reach, power);
     this.combat.onPlayerDamaged = (dmg) => this.crime.hurt(dmg, !!this.vehicles.driver);
     this.race = new RaceSystem({ parent: container, root: this.world.root, graph, toast: (t, ms) => this.toast.show(t, ms ?? 3400), begin: (c) => this.beginRace(c), go: () => { for (const v of this.raceCars) if (v.ai) v.ai.hold = false; }, clear: () => this.clearRacers() });
@@ -1471,6 +1479,7 @@ export class Engine {
     this.checkRedLight();
     this.economy.update(this.time.elapsed);
     this.jobs.update(dt);
+    this.fishTrade.update(dt);
     this.extras.update(dt, this.world.playerWorld);
     this.people.update(dt, this.world.playerWorld);
     this.traffic.update(dt, this.world.playerWorld);
@@ -2171,7 +2180,7 @@ export class Engine {
     if (this.input.wasPressed('KeyF')) {
       if (this.animals.takeCarcass(c.id)) {
         const kg = carcassKg(c.sp, c.scale);
-        this.huntBag.add(c.bn, kg, 'animal', this.time.elapsed);
+        this.huntBag.add(c.bn, kg, 'animal', this.time.elapsed, c.sp);
         this.toast?.show(`🎒 ${c.bn} (~${kg} কেজি) ঝুলিতে তুলে নিলেন · ঝুলিতে ${this.huntBag.items.length}টা (H)`, 3000);
       }
       this.huntNear = null;
@@ -2373,6 +2382,7 @@ export class Engine {
     this.buildingInteract.dispose();
     this.toast.dispose();
     this.jobs.dispose();
+    this.fishTrade.dispose();
     this.extras.dispose();
     this.economy.dispose();
     this.birds.dispose();

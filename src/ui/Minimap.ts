@@ -94,7 +94,7 @@ const seaAllMap = (): boolean => Config.world.seaAll.enabled && Config.world.sou
 const ZOOM_SPANS = [600, 1000, 6000, 10600]; // metres across: close (300 m each side of you) / 1000 m (500 m each side) / medium / whole world
 
 /**
- * The site map: always on screen (top-right), north is up, centred on you.
+ * The site map: always on screen (top-right), centred on you. The small minimap TURNS with you (2026-12-13): you always face the top of the screen and the map rotates round you, the N shows where north is. The full map (U) stays north-up.
  * The terrain picture is painted once in a Web Worker. The U key cycles close / medium / whole world.
  * Shows rivers, lakes, sea, the city zones, you (with view cone) and the parked vehicles.
  */
@@ -595,6 +595,16 @@ export class Minimap {
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.fillStyle = '#0c1a2a';
     c.fillRect(0, 0, S, S);
+    // the small minimap turns with the player (what he looks at is up); the full map stays north-up
+    const rot = !this.big;
+    const rotA = rot ? (((s.viewHeading ?? s.me.heading) * Math.PI) / 180) : 0;
+    const rpad = rot ? S * 0.22 : 0; // the turned square needs a wider drawing area in its corners
+    if (rot) {
+      c.save();
+      c.translate(S / 2, S / 2);
+      c.rotate(-rotA);
+      c.translate(-S / 2, -S / 2);
+    }
 
     if (this.base) {
       // S5-4: whole-map backdrop (new sea + islands) under the sharper pictures
@@ -695,7 +705,7 @@ export class Minimap {
         }
       }
       // real roads as sharp vector lines (the baked picture is ~10 m per pixel: too blurry when zoomed in)
-      if (this.zl < 3) this.drawRoads(c, X, Z, ppm, cx, cz, span);
+      if (this.zl < 3) this.drawRoads(c, X, Z, ppm, cx, cz, span * (rot ? 1.45 : 1));
       // railway network (Stage 11B): dark line + white dashes, station areas as rings
       {
         const line = (): void => {
@@ -752,7 +762,7 @@ export class Minimap {
       for (const b of s.stops) {
         const bx = X(b.x);
         const bz = Z(b.z);
-        if (bx < -r || bz < -r || bx > S + r || bz > S + r) continue;
+        if (bx < -r - rpad || bz < -r - rpad || bx > S + r + rpad || bz > S + r + rpad) continue;
         c.fillStyle = '#1456a8';
         c.strokeStyle = '#fff';
         c.lineWidth = 1.2 * d;
@@ -853,7 +863,7 @@ export class Minimap {
       for (const st of s.stations) {
         const sx = X(st.x);
         const sz = Z(st.z);
-        if (sx < -3 * r || sz < -r || sx > S + 3 * r || sz > S + r) continue;
+        if (sx < -3 * r - rpad || sz < -r - rpad || sx > S + 3 * r + rpad || sz > S + r + rpad) continue;
         if (st.kind === 'both') {
           badge(sx - r * 1.1, sz, '#e8590c', 'pump');
           badge(sx + r * 1.1, sz, '#2f9e44', 'bolt');
@@ -890,7 +900,7 @@ export class Minimap {
       for (const b of s.buildings) {
         const bx = X(b.x);
         const bz = Z(b.z);
-        if (bx < -r || bz < -r || bx > S + r || bz > S + r) continue;
+        if (bx < -r - rpad || bz < -r - rpad || bx > S + r + rpad || bz > S + r + rpad) continue;
         c.fillStyle = b.color;
         c.beginPath();
         c.arc(bx, bz, r, 0, Math.PI * 2);
@@ -973,16 +983,19 @@ export class Minimap {
       c.restore();
     }
     this.drawMarker(c, S / 2, S / 2, s.me, true);
+    if (rot) c.restore();
 
-    // north marker (the only letter on the map)
+    // north marker (the only letter on the map): on the small minimap it moves round the edge to where north is
     c.fillStyle = '#fff';
     c.strokeStyle = 'rgba(0,0,0,0.7)';
     c.lineWidth = 3 * this.dpr;
     c.font = `700 ${12 * this.dpr}px ${UI_FONT}`;
     c.textAlign = 'center';
-    c.textBaseline = 'top';
-    c.strokeText(bn.map.north, S / 2, 5 * this.dpr);
-    c.fillText(bn.map.north, S / 2, 5 * this.dpr);
+    c.textBaseline = 'middle';
+    const rad = S / 2 - 11 * this.dpr;
+    const nx = S / 2 - Math.sin(rotA) * rad, nz = S / 2 - Math.cos(rotA) * rad;
+    c.strokeText(bn.map.north, nx, nz);
+    c.fillText(bn.map.north, nx, nz);
   }
 
   /** Where the camera chip / mission chip may start (px from the top), so other UI can sit under the map. */
