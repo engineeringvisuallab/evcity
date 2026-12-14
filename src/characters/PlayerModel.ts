@@ -5,6 +5,7 @@ import { ENGINEER_LOOK } from '../people/PersonModel';
 import { buildHuman, kneeFlex, ELBOW_REST, HAND_GRIP_Y, type HumanRig } from '../people/HumanBody';
 import { blink, gait, relax } from '../people/HumanMotion';
 import { AimController } from '../people/HumanAim';
+import { reachArms, releaseArms } from '../people/HumanRod';
 import { Umbrella, holdArm } from '../weather/Umbrella';
 import { HEAD_LIFT, J } from '../people/SkinMath';
 
@@ -122,6 +123,19 @@ export class PlayerModel {
     }
     this.stick = g;
     if (this.fpOn) this.fpSweep();
+  }
+
+  /** FISHING: both hands on the rod (targets in root space). Call every frame after update(); the gun / lathi are put away meanwhile. */
+  holdRod(right: THREE.Vector3, left: THREE.Vector3): void {
+    if (this.gun) this.gun.visible = false;
+    if (this.stick) this.stick.visible = false;
+    reachArms(this.rig, this.root, right, left);
+  }
+
+  releaseRod(): void {
+    if (this.gun) this.gun.visible = true;
+    if (this.stick) this.stick.visible = true;
+    releaseArms(this.rig);
   }
 
   /** MELEE: one swing (lathi) or one punch (ghusi). */

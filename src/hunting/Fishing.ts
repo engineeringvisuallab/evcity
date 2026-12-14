@@ -15,6 +15,7 @@ import { BAITS, FISH_BY_ID, RODS, pickSpecies, rollKg, waitSeconds, type FishSpe
 import { FishProfile } from './FishBasket';
 import { LAND_DIST, fightParams, fightStep, newFight, type FightParams, type FightState } from './FishFight';
 import { FishingHUD } from './FishingUI';
+import { RodModel } from './RodModel';
 
 export interface FishingDeps {
   /** world.root: children use ABSOLUTE world coordinates. */
@@ -22,6 +23,9 @@ export interface FishingDeps {
   terrain: TerrainGenerator;
   /** The player's body (its model root is in scene-local coordinates; it follows the player). */
   playerModelRoot: THREE.Object3D;
+  /** Put the player's hands on the rod (root space) / let go of it. */
+  holdRod: (right: THREE.Vector3, left: THREE.Vector3) => void;
+  releaseRod: () => void;
   /** Local -> world offset (floating origin). */
   origin: () => THREE.Vector3;
   lure: (x: number, z: number) => number;
@@ -82,10 +86,13 @@ export class Fishing {
   private waitFor = 0;
   private waitAcc = 0;
   private noFish = 0;
-  private rod: THREE.Group;
-  private rodMat!: THREE.MeshStandardMaterial;
-  private reelMesh!: THREE.Mesh;
-  private tip: THREE.Object3D;
+  private rod = new RodModel();
+  private grip = new THREE.Vector3();
+  private knob = new THREE.Vector3();
+  private pull = new THREE.Vector3();
+  private elev = 0.7;
+  private rodYaw = 0;
+  private dragT = 0;
   private float: THREE.Group;
   private line: THREE.Line;
   private linePos: Float32Array;
@@ -123,37 +130,9 @@ export class Fishing {
 
   constructor(private d: FishingDeps) {
     this.s = d.terrain.makeSample();
-    // ---- bamboo rod: tapered segments with darker nodes, a cork grip and a little reel ----
-    this.rod = new THREE.Group();
-    const bamboo = this.rodMat = new THREE.MeshStandardMaterial({ color: 0xc9b072, roughness: 0.6 });
-    const node = new THREE.MeshStandardMaterial({ color: 0x8a7240, roughness: 0.7 });
-    const grip = new THREE.MeshStandardMaterial({ color: 0x5a3c22, roughness: 0.9 });
-    const L = 3.2;
-    const segs = 5;
-    for (let i = 0; i < segs; i++) {
-      const r0 = 0.016 - (0.012 * i) / segs, r1 = 0.016 - (0.012 * (i + 1)) / segs;
-      const seg = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, L / segs, 8), bamboo);
-      seg.position.y = (L / segs) * (i + 0.5);
-      this.rod.add(seg);
-      const ring = new THREE.Mesh(new THREE.CylinderGeometry(r1 * 1.25, r1 * 1.25, 0.018, 8), node);
-      ring.position.y = (L / segs) * (i + 1);
-      this.rod.add(ring);
-    }
-    const g = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.022, 0.34, 10), grip);
-    g.position.y = 0.17;
-    this.rod.add(g);
-    const reel = this.reelMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.03, 14), new THREE.MeshStandardMaterial({ color: 0x30353a, metalness: 0.6, roughness: 0.4 }));
-    reel.rotation.z = Math.PI / 2;
-    reel.position.set(0.04, 0.38, 0);
-    this.rod.add(reel);
-    this.tip = new THREE.Object3D();
-    this.tip.position.y = L;
-    this.rod.add(this.tip);
-    // held in the right hand in front of the body, pointing forward and up
-    this.rod.position.set(-0.22, 0.95, 0.28);
-    this.rod.rotation.set(0.95, 0, 0);
-    this.rod.visible = false;
-    d.playerModelRoot.add(this.rod);
+    // ---- the rod (held in both hands, see animateRod) ----
+    this.rod.root.visible = false;
+    d.playerModelRoot.add(this.rod.root);
 
     // ---- float: red top, white body, a thin antenna ----
     this.float = new THREE.Group();
@@ -230,7 +209,8 @@ export class Fishing {
 
   stop(): void {
     this.state = 'off';
-    this.rod.visible = this.float.visible = this.line.visible = this.fish.visible = false;
+    this.d.releaseRod();
+    this.rod.root.visible = this.float.visible = this.line.visible = this.fish.visible = false;
     this.fs = null;
     this.hud.hideAll();
     this.lastChip = '';
@@ -261,15 +241,15 @@ export class Fishing {
     this.applyRodLook();
     this.state = 'charge';
     this.t = 0; this.chargeT = 0; this.power = 0;
-    this.rod.visible = true;
+    this.rod.root.visible = true;
+    this.elev = 0.7; this.rodYaw = 0;
     this.chip(true);
   }
 
   private applyRodLook(): void {
     const id = this.profile.rod;
-    this.rodMat.color.setHex(id === 'bamboo' ? 0xc9b072 : id === 'spin' ? 0x1d2630 : 0x24352a);
-    this.reelMesh.scale.setScalar(id === 'sea' ? 1.7 : id === 'spin' ? 1.2 : 1);
-    this.rod.scale.y = id === 'sea' ? 1.15 : id === 'spin' ? 0.95 : 1;
+    this.rod.blankMat.color.setHex(id === 'bamboo' ? 0xc9b072 : id === 'spin' ? 0x1d2630 : 0x24352a);
+    this.rod.setLength(id === 'sea' ? 3.6 : id === 'spin' ? 2.9 : 3.2);
   }
 
   private doCast(power: number): void {
@@ -391,10 +371,9 @@ export class Fishing {
     this.t += dt;
     this.updateFx(dt);
     const o = this.d.origin();
-    this.tip.getWorldPosition(this.tipW);
+    this.rod.tip(this.tipW);
     this.tipW.add(o);
     const fl = this.float.position;
-    let bend = 0;
     let slackLine = false;
     switch (this.state) {
       case 'charge': {
@@ -402,7 +381,6 @@ export class Fishing {
         this.power = 0.5 - 0.5 * Math.cos((this.chargeT * Math.PI * 2) / 1.7);
         this.hud.showPower(this.power);
         this.hud.setHint('K ছাড়লেই ছিপ ফেলা হবে');
-        bend = -0.55 * this.power; // the rod swings back
         if (!held) { const pw = this.chargeT < 0.18 ? 0.55 : this.power; this.hud.showPower(null); this.hud.setHint(null); this.doCast(pw); }
         fl.copy(this.tipW);
         this.line.visible = false;
@@ -412,7 +390,6 @@ export class Fishing {
         const k = Math.min(1, this.t / this.castDur);
         fl.set(this.from.x + (this.fx - this.from.x) * k, 0, this.from.z + (this.fz - this.from.z) * k);
         fl.y = this.from.y + (this.water - this.from.y) * k + Math.sin(k * Math.PI) * (1.2 + this.castDist * 0.12);
-        bend = 0.25 * (1 - k);
         if (k >= 1) { this.state = 'wait'; this.t = 0; this.ripple(this.fx, this.water, this.fz, 1); this.splash(this.fx, this.water, this.fz, 8, 0.8); this.sfx.plop(); }
         break;
       }
@@ -448,7 +425,6 @@ export class Fishing {
           if (this.t > 1.3) { this.d.notify('দেরি হয়ে গেল, মাছ টোপ খেয়ে পালিয়েছে'); this.reelIn(); break; }
         }
         fl.set(this.fx, this.water + dip, this.fz);
-        bend = this.state === 'bite' ? 0.25 + Math.sin(time * 20) * 0.05 : 0;
         slackLine = this.state !== 'bite';
         break;
       }
@@ -490,7 +466,6 @@ export class Fishing {
         else if (fs.phase === 'run') hint = held ? 'মাছ ছুটছে…' : 'মাছ ছুটছে — সুতা ছেড়ে দিন';
         else hint = held ? 'গুটাচ্ছেন…' : 'মাছ থেমেছে — K চেপে গুটান!';
         this.hud.showFight({ tension: fs.tension, stamina: fs.stamina, dist: fs.dist, hint, danger });
-        bend = 0.15 + fs.tension * 0.55;
         if (res === 'snapped') {
           this.sfx.snap(); this.d.notify(`💥 সুতা ছিঁড়ে গেল! ${ci.sp.bn} আর টোপ দুটোই গেল${ci.kg > R.maxKg ? ' (মাছটা ছিপের তুলনায় অনেক ভারী ছিল — ভালো ছিপ কিনুন)' : ' (টান বেশি হলে K ছাড়তে হয়)'}`);
           this.stop(); return;
@@ -523,7 +498,6 @@ export class Fishing {
         this.fish.position.set(x, y, z);
         this.fish.rotation.set(-Math.PI / 2 + Math.sin(time * 22) * 0.4, Math.atan2(to.x - this.from.x, to.z - this.from.z), Math.sin(time * 15) * 0.5);
         fl.set(x, y + 0.12 * this.fish.scale.x, z);
-        bend = 0.5;
         if (k >= 1) this.finishLanding();
         break;
       }
@@ -542,11 +516,53 @@ export class Fishing {
       this.linePos[i * 3 + 2] = this.tipW.z + (fl.z - this.tipW.z) * k;
     }
     (this.line.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
-    // the rod bends towards a pulling fish (and swings back while the throw is charged)
-    this.rod.rotation.x = 0.95 + bend;
+    this.animateRod(dt, time, held, o);
     this.chip();
     void LAND_DIST; void FISH_BY_ID;
   }
 
-  dispose(): void { this.hud.dispose(); }
+  /** The hands, the rod angle, the bend towards the fish and the turning reel. */
+  private animateRod(dt: number, time: number, held: boolean, o: THREE.Vector3): void {
+    const root = this.d.playerModelRoot, fs = this.fs;
+    let elev = 0.65, yaw = 0, load = 0.04, spin = 0;
+    switch (this.state) {
+      case 'charge': elev = 0.7 + 1.5 * this.power; load = 0.2 * this.power; break; // back over the shoulder
+      case 'cast': { const k = Math.min(1, this.t / this.castDur); elev = k < 0.3 ? 2.2 - (k / 0.3) * 1.85 : 0.35 + (k - 0.3) * 0.4; load = 0.4 * (1 - k); spin = -34 * (1 - k); break; }
+      case 'nibble': load = 0.04 + Math.max(0, Math.sin(time * 18)) * 0.08; break;
+      case 'bite': load = 0.4 + Math.sin(time * 20) * 0.15; elev = 0.55; break;
+      case 'fight': {
+        if (!fs) break;
+        const run = fs.phase === 'run';
+        // the fish jerks the tip; while it rests the angler "pumps": lifts the rod, then winds as he lowers it
+        load = 0.2 + fs.tension * 0.85 + (run ? Math.sin(time * 13) * 0.12 + Math.sin(time * 31) * 0.05 : Math.sin(time * 6) * 0.03);
+        elev = 0.85 + fs.tension * 0.25 + (held && !run ? Math.sin(time * 2.4) * 0.28 : 0);
+        if (this.leap > 0) load *= 0.6;
+        spin = run ? (held ? -7 : -26 * (0.5 + fs.stamina * 0.5)) : held ? 13 : 0;
+        break;
+      }
+      case 'reel': spin = 18; load = 0.12; break;
+      case 'land': elev = 1.3; load = 0.6 + Math.sin(time * 22) * 0.15; break;
+    }
+    // where the fish / float is, seen from the angler (root space): the rod points that way and bends to it
+    const dx = this.float.position.x - this.tipW.x, dz = this.float.position.z - this.tipW.z;
+    const c = Math.cos(root.rotation.y), s = Math.sin(root.rotation.y);
+    this.pull.set(dx * c - dz * s, this.float.position.y - this.tipW.y, dx * s + dz * c);
+    if (this.state === 'charge') this.pull.set(0, -1, 0.1);
+    else if (this.state !== 'land' && this.state !== 'reel') {
+      const rx = this.float.position.x - (root.position.x + o.x), rz = this.float.position.z - (root.position.z + o.z);
+      yaw = Math.max(-0.8, Math.min(0.8, Math.atan2(rx * c - rz * s, rx * s + rz * c)));
+    }
+    const k = Math.min(1, (this.state === 'cast' ? 25 : 9) * dt);
+    this.elev += (elev - this.elev) * k;
+    this.rodYaw += (yaw - this.rodYaw) * Math.min(1, 6 * dt);
+    this.grip.set(0.08, 1.11 + (this.state === 'fight' ? 0.04 : 0), 0.23);
+    this.rod.place(this.grip, this.elev, this.rodYaw);
+    this.rod.spin(spin, dt);
+    this.rod.bend(this.pull, load, dt);
+    this.d.holdRod(this.grip, this.rod.knob(this.knob));
+    // the drag clicks while the fish takes line
+    if (this.state === 'fight' && spin < 0) { this.dragT -= dt; if (this.dragT <= 0) { this.dragT = 1.6 / -spin; this.sfx.tick(); } }
+  }
+
+  dispose(): void { this.hud.dispose(); this.rod.dispose(); }
 }

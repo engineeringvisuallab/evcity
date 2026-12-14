@@ -5,6 +5,7 @@ import { PersonModel, randomAppearance } from '../people/PersonModel';
 import type { PhysicsWorld } from '../physics/PhysicsWorld';
 import { speakBangla } from '../audio/speakBangla';
 import { SITE } from './site';
+import { RodModel } from '../hunting/RodModel';
 
 export interface FishingDeps {
   root: THREE.Object3D; // world.root (absolute world coordinates)
@@ -19,9 +20,11 @@ export interface FishingDeps {
 }
 interface Man {
   m: PersonModel; x: number; y: number; z: number; yaw: number; hp: number; down: number; hitBack: number; lunge: number; kick: boolean;
-  /** FISHING (2026-12-13): wait -> bite (the float dips) -> haul (a fish flies from the water into the bucket) -> wait. */
-  phase: 0 | 1 | 2; t: number; lean: number; bob: THREE.Mesh; fish: THREE.Mesh; water: THREE.Vector3; bucket: THREE.Vector3;
+  /** FISHING: wait -> bite (the float dips) -> fight (the rod bends, the reel turns) -> haul (the fish flies into the bucket) -> wait. */
+  rod: RodModel; line: THREE.Line; home: THREE.Vector3; dur: number; elev: number;
+  phase: 0 | 1 | 2 | 3; t: number; lean: number; bob: THREE.Mesh; fish: THREE.Mesh; water: THREE.Vector3; bucket: THREE.Vector3;
 }
+const GRIP = new THREE.Vector3(0.08, 1.11, 0.23);
 const FISH_COLORS = [0xc9d3da, 0xd8b56a, 0x8fa7b3, 0xb5651d];
 
 const COMPLAINTS = ['ভাই, আমি আপনার কী করছি? মারেন কেন?', 'আরে ভাই! মাছ ধরতেছি, মারেন কেন?', 'আমি গরিব মানুষ ভাই, আমাকে মারবেন না।'];
@@ -41,6 +44,10 @@ export class FishingZone {
   private profile: number[] = [];
   private bar = document.createElement('div');
   private tmp = new THREE.Vector3();
+  private knob = new THREE.Vector3();
+  private pull = new THREE.Vector3();
+  private tip = new THREE.Vector3();
+  private clock = 0;
   private lunge = 0;
   private cool = 0;
   private want: 'KeyJ' | 'KeyK' | null = null;
@@ -152,14 +159,18 @@ export class FishingZone {
   /** People exist only while the player is in the area. */
   private populate(): void {
     const { x, cross, half, tip, seaDeck: sea } = SITE;
-    const lines: number[] = [];
     const fisher = (px: number, pz: number, dx: number, dz: number): void => {
       const y = this.deck(pz), yaw = Math.atan2(dx, dz);
       const man: Partial<Man> = { m: this.person(px, y, pz, yaw), x: px, y, z: pz, yaw, hp: 6, down: 0, hitBack: 0, lunge: 0, kick: false, phase: 0, t: 2 + Math.random() * 12, lean: 0 };
-      // rod and line down to the water
-      const hand = new THREE.Vector3(px + dx * 0.35, y + 1.05, pz + dz * 0.35), end = new THREE.Vector3(px + dx * 2.4, y + 2.1, pz + dz * 2.4);
-      const water = new THREE.Vector3(px + dx * 4.2, 0.1, pz + dz * 4.2);
-      lines.push(...hand.toArray(), ...end.toArray(), ...end.toArray(), ...water.toArray());
+      // the rod in his hands, and the line from its tip to the float
+      const water = new THREE.Vector3(px + dx * 4.6, 0.1, pz + dz * 4.6);
+      const rod = new RodModel();
+      rod.setLength(2.8);
+      man.m!.root.add(rod.root);
+      const lg = new THREE.BufferGeometry();
+      lg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
+      const line = new THREE.Line(lg, new THREE.LineBasicMaterial({ color: 0x222222 }));
+      line.frustumCulled = false;
       const bob = new THREE.Mesh(new THREE.SphereGeometry(0.12, 6, 5), new THREE.MeshBasicMaterial({ color: 0xff5a1f }));
       bob.position.copy(water);
       const bucket = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.17, 0.35, 8), new THREE.MeshLambertMaterial({ color: 0x2456a6 }));
@@ -167,18 +178,16 @@ export class FishingZone {
       const fish = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 6), new THREE.MeshLambertMaterial({ color: FISH_COLORS[Math.floor(Math.random() * FISH_COLORS.length)] }));
       fish.scale.set(0.8, 0.8, 2.4);
       fish.visible = false;
+      man.rod = rod; man.line = line; man.home = water.clone(); man.dur = 1; man.elev = 0.6;
       man.bob = bob; man.fish = fish; man.water = water; man.bucket = new THREE.Vector3(bucket.position.x, y + 0.5, bucket.position.z);
       this.men.push(man as Man);
-      this.people.add(bob, bucket, fish);
+      this.people.add(bob, bucket, fish, line);
     };
     for (const ox of [-100, -82, -66, -36, -10, 12, 34, 62, 80]) fisher(x + ox, cross + half - 0.7, 0, 1);
     for (const ox of [-92, -58, -34, 36, 70]) fisher(x + ox, cross - half + 0.7, 0, -1);
     for (const z of [2935, 2968, 3000]) { fisher(x - half + 0.7, z, -1, 0); fisher(x + half - 0.7, z + 9, 1, 0); }
     for (const z of [3062, 3080]) fisher(x + (z % 4 ? 1 : -1) * (half - 0.7), z, z % 4 ? 1 : -1, 0);
     fisher(x, tip - 0.8, 0, 1);
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(lines, 3));
-    this.people.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x222222 })));
     for (const [ox, z] of STALLS) {
       this.person(x + ox, sea, z - 0.9, 0); // the seller
       for (const bx of [-1.6, 0.9]) {
@@ -190,6 +199,7 @@ export class FishingZone {
   }
 
   private clearPeople(): void {
+    for (const m of this.men) m.rod.dispose(); // the rods hang on the people's roots
     this.people.traverse((o) => { if (o instanceof THREE.Line || (o instanceof THREE.Mesh && o.parent === this.people)) o.geometry.dispose(); });
     this.people.clear();
     this.men = []; this.sitters = [];
@@ -216,12 +226,13 @@ export class FishingZone {
     else if (dist > 560 && this.men.length) this.clearPeople();
     this.group.visible = this.people.visible = dist < 1800;
     this.cool -= dt;
+    this.clock += dt;
     if (this.lunge > 0) { this.lunge -= dt; this.d.playerModel().rotation.x = this.lunge > 0 ? 0.35 : 0; }
     let near: Man | null = null, nd = 2;
     for (const m of this.men) {
       const d = Math.hypot(m.x - p.x, m.z - p.z);
       if (d < 150) m.m.update(dt, 0, 'idle');
-      if (m.down > 0) { m.fish.visible = false; m.down -= dt; if (m.down <= 0) { m.m.setDead(false); m.hp = 6; m.phase = 0; m.t = 3 + Math.random() * 8; } continue; }
+      if (m.down > 0) { this.putDown(m); m.down -= dt; if (m.down <= 0) { m.m.setDead(false); m.hp = 6; m.phase = 0; m.t = 3 + Math.random() * 8; } continue; }
       if (d < nd && Math.abs(p.y - m.y) < 2.5) { nd = d; near = m; }
       // he hits back
       if (m.hitBack > 0 && (m.hitBack -= dt) <= 0 && d < 2.2) {
@@ -230,9 +241,11 @@ export class FishingZone {
       }
       m.lunge = Math.max(0, m.lunge - dt);
       if (m.hp >= 6 && d < 150) this.fishing(m, dt);
-      else { m.lean = 0; m.fish.visible = false; m.phase = 0; }
+      else { m.lean = 0; m.phase = 0; this.putDown(m); }
       m.m.root.rotation.x = m.lunge > 0 ? 0.35 : m.lean;
       m.m.root.rotation.y = d < 2.5 && m.hp < 6 ? Math.atan2(p.x - m.x, p.z - m.z) : m.yaw;
+      if (m.hp >= 6 && d < 90) this.holdRod(m, dt);
+      else this.putDown(m);
     }
     this.bar.style.display = near ? 'flex' : 'none';
     const code = this.want ?? (this.d.pressed('KeyJ') ? 'KeyJ' : this.d.pressed('KeyK') ? 'KeyK' : null);
@@ -275,18 +288,34 @@ export class FishingZone {
     return true;
   }
 
-  /** A fisherman catches a fish every so often: the float dips, he leans back, the fish flies into the bucket. */
+  /** The rod goes away while he is down or fighting the player. */
+  private putDown(m: Man): void {
+    m.fish.visible = false;
+    if (!m.rod.root.visible) return;
+    m.rod.root.visible = m.line.visible = m.bob.visible = false;
+    m.m.releaseRod();
+  }
+
+  /** A fisherman catches a fish every so often: the float dips, the fish pulls left and right while he reels, then it flies into the bucket. */
   private fishing(m: Man, dt: number): void {
     m.t -= dt;
     if (m.phase === 0) {
       m.lean = 0;
-      m.bob.position.y = 0.1;
+      m.bob.position.copy(m.home);
       if (m.t <= 0) { m.phase = 1; m.t = 1.1; }
     } else if (m.phase === 1) {
       m.bob.position.y = 0.1 - 0.1 * Math.abs(Math.sin(m.t * 14));
-      m.lean = -0.1;
+      m.lean = -0.05;
+      if (m.t <= 0) { m.phase = 2; m.t = m.dur = 4 + Math.random() * 4; }
+    } else if (m.phase === 2) {
+      // the fish darts about and comes closer
+      const u = 1 - Math.max(0, m.t) / m.dur, side = Math.sin(m.t * 2.6) * 1.6 * (1 - u * 0.6);
+      const dx = Math.sin(m.yaw), dz = Math.cos(m.yaw);
+      m.bob.position.set(m.home.x - dx * u * 2 + dz * side, 0.08 + Math.abs(Math.sin(m.t * 11)) * 0.12, m.home.z - dz * u * 2 - dx * side);
+      m.lean = -0.14;
       if (m.t <= 0) {
-        m.phase = 2; m.t = 0.9;
+        m.phase = 3; m.t = 0.9;
+        m.water.copy(m.bob.position);
         m.fish.visible = true;
       }
     } else {
@@ -295,7 +324,38 @@ export class FishingZone {
       m.fish.position.lerpVectors(m.water, m.bucket, u);
       m.fish.position.y += 1.4 * Math.sin(u * Math.PI);
       m.fish.rotation.set(0, Math.atan2(m.bucket.x - m.water.x, m.bucket.z - m.water.z), u * 6);
-      if (m.t <= 0) { m.phase = 0; m.t = 6 + Math.random() * 12; m.fish.visible = false; m.bob.position.y = 0.1; }
+      m.bob.position.copy(m.fish.position);
+      if (m.t <= 0) { m.phase = 0; m.t = 6 + Math.random() * 12; m.fish.visible = false; m.bob.position.copy(m.home); }
     }
+  }
+
+  /** Both hands on the rod; it bends to the float / fish and the reel turns. */
+  private holdRod(m: Man, dt: number): void {
+    m.rod.root.visible = m.line.visible = m.bob.visible = true;
+    const t = this.clock + m.x;
+    let elev = 0.55, load = 0.05, spin = 0;
+    if (m.phase === 1) load = 0.1 + Math.max(0, Math.sin(t * 16)) * 0.15;
+    else if (m.phase === 2) {
+      const run = Math.sin(t * 1.9) > 0.2; // pulls, then rests while he winds
+      load = run ? 0.9 + Math.sin(t * 13) * 0.15 : 0.55;
+      elev = 0.95 + (run ? 0 : Math.sin(t * 2.4) * 0.25);
+      spin = run ? -20 : 12;
+    } else if (m.phase === 3) { elev = 1.3; load = 0.6; spin = 14; }
+    m.elev += (elev - m.elev) * Math.min(1, 8 * dt);
+    // the float, seen from the man (root space)
+    const rx = m.bob.position.x - m.x, rz = m.bob.position.z - m.z, c = Math.cos(m.yaw), s = Math.sin(m.yaw);
+    const lx = rx * c - rz * s, lz = rx * s + rz * c;
+    m.rod.place(GRIP, m.elev, Math.max(-0.7, Math.min(0.7, Math.atan2(lx, lz))));
+    m.rod.spin(spin, dt);
+    m.m.holdRod(GRIP, m.rod.knob(this.knob));
+    m.rod.tip(this.tip);
+    m.rod.root.parent!.parent!.parent!.worldToLocal(this.tip); // scene -> the zone's absolute coordinates
+    const tx = m.bob.position.x - this.tip.x, tz = m.bob.position.z - this.tip.z;
+    this.pull.set(tx * c - tz * s, m.bob.position.y - this.tip.y, tx * s + tz * c);
+    m.rod.bend(this.pull, load, dt);
+    const pos = m.line.geometry.attributes.position as THREE.BufferAttribute;
+    pos.setXYZ(0, this.tip.x, this.tip.y, this.tip.z);
+    pos.setXYZ(1, m.bob.position.x, m.bob.position.y, m.bob.position.z);
+    pos.needsUpdate = true;
   }
 }

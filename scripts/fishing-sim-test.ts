@@ -26,7 +26,7 @@ const model = new THREE.Group();
 model.rotation.y = Math.PI / 2;
 const notes: string[] = [];
 const fi = new Fishing({
-  root, terrain, playerModelRoot: model, origin: () => new THREE.Vector3(), lure: () => 3, catchFish: () => ({ theme: [1, 1, 1], size: 0.4, pat: 0 }),
+  root, terrain, playerModelRoot: model, origin: () => new THREE.Vector3(), holdRod: () => {}, releaseRod: () => {}, lure: () => 3, catchFish: () => ({ theme: [1, 1, 1], size: 0.4, pat: 0 }),
   notify: (t) => notes.push(t), parent: el(), hours: () => 12, rain: () => 0, now: () => clock,
 });
 let clock = 0;

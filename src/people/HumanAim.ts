@@ -37,13 +37,13 @@ const _p2 = new THREE.Vector3();
 const _belt = new THREE.Vector3(-0.06, -0.2, 0.2);
 const _ax = new THREE.Vector3(1, 0, 0);
 
-interface ArmSolution {
+export interface ArmSolution {
   q: THREE.Quaternion;
   bend: number;
 }
 
 /** Two-bone IK in the chest's local space: the arm bone's orientation + the elbow bend for the palm to reach `target`. */
-function solveArm(shoulder: THREE.Vector3, sx: number, target: THREE.Vector3, out: ArmSolution): void {
+export function solveArm(shoulder: THREE.Vector3, sx: number, target: THREE.Vector3, out: ArmSolution): void {
   const dv = _p1.copy(target).sub(shoulder);
   const dist = clamp(dv.length(), Math.abs(L1 - L2) + 0.03, (L1 + L2) * 0.995);
   const dir = dv.normalize();

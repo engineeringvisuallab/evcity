@@ -4,6 +4,7 @@ import type { WeaponId } from '../combat/Weapons';
 import { buildHuman, kneeFlex, ELBOW_REST, HAND_GRIP_Y, type HumanRig } from './HumanBody';
 import { blink, closeEyes, gait, relax, resetPose } from './HumanMotion';
 import { AimController } from './HumanAim';
+import { reachArms, releaseArms } from './HumanRod';
 import { Umbrella, holdArm } from '../weather/Umbrella';
 
 /** Everything that makes one person look different from another. */
@@ -290,6 +291,15 @@ export class PersonModel {
       }
     }
     this.aimer.setGun(id, this.rig.handR ? this.gun : null);
+  }
+
+  /** FISHING: both hands on a rod (targets in root space). Call after update(). */
+  holdRod(right: THREE.Vector3, left: THREE.Vector3): void {
+    reachArms(this.rig, this.root, right, left);
+  }
+
+  releaseRod(): void {
+    releaseArms(this.rig);
   }
 
   /** One shot was fired: the gun kicks up. */

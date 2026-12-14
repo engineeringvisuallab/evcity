@@ -1104,6 +1104,7 @@ export class Engine {
     this.garrison = new ArmyGarrison({ terrain: this.world.terrain, people: this.people, vehicles: this.vehicles, helis: this.helis, playerWorld: (out) => this.controlledWorld(out) });
     this.fishing = new Fishing({
       root: this.world.root, terrain: this.world.terrain, playerModelRoot: this.player.model.root, origin: () => this.world.origin.origin,
+      holdRod: (r, l) => this.player.model.holdRod(r, l), releaseRod: () => this.player.model.releaseRod(),
       lure: (x, z) => this.animals.lureAt(x, z), catchFish: (x, z) => this.animals.catchFish(x, z), notify: (t) => this.toast?.show(t, 3600),
       parent: container, hours: () => this.environment.hours, rain: () => this.weather?.intensity ?? 0, now: () => this.time.elapsed,
     });

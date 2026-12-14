@@ -642,3 +642,8 @@ See HANDOFF_JUNCTION_300FT.md section 26. Switch: Config.roads.junctionJ300.enab
 - The WAVs are generated, not recorded: noise shaped by smooth band envelopes fitted to reference shots (clean pistol / 1911 / sniper clips) and to auto-fire burst spectra (AK-47, M16, Auto 9, micro SMG), plus a sharp blast layer for the attack. No video audio was copied. Shotgun has no reference clip (designed from the heavy-pistol shape).
 - Distance, volume, brass tink and hit sounds are unchanged.
 - Not run: `npm run typecheck` / build of the whole project (GunAudio.ts alone passes `tsc --strict --noUnusedLocals`); not yet heard in the running game.
+
+## Fishing rod in the hands (14 Dec 2026)
+- `src/hunting/RodModel.ts` (new): blank that bends towards the fish (damped spring), reel + crank that turn (in = winding, backwards = line running out), line along the rod. `src/people/HumanRod.ts` (new): both hands by two-bone IK (right = grip, left = crank).
+- Player (`Fishing.ts`): throw back / cast / nibble / fight (tip jerks, rod pumping) / landing; drag clicks; gun and lathi hidden while fishing. Bridge fishermen (`FishingZone.ts`): same rod, new 4-8 s fight stage before the fish flies to the bucket; rods only within 90 m.
+- Checks: `npm run build` OK, `npm run test:fishing` OK, `npx tsx scripts/rod-pose-test.ts` (right hand gap 0, left max 5.5 cm; tip bends). NOT seen in the running game.
