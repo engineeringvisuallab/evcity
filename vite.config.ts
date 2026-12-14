@@ -56,7 +56,6 @@ export default defineConfig({
         mall: fileURLToPath(new URL('./mall.html', import.meta.url)),
         agro: fileURLToPath(new URL('./agro.html', import.meta.url)),
         farm: fileURLToPath(new URL('./farm.html', import.meta.url)),
-        valley: fileURLToPath(new URL('./valley.html', import.meta.url)),
       },
     },
   },
