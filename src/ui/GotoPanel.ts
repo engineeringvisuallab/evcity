@@ -5,6 +5,10 @@ export interface GotoPlace {
   label: string;
   x: number;
   z: number;
+  /** ground height there (shown as Z) */
+  elev?: number;
+  /** hidden until something is typed in the search box */
+  searchOnly?: boolean;
   /** buttons with the same group name stand together under one heading */
   group?: string;
   /** runs after a successful jump (the Real Site Visit buttons open the tour menu here) */
@@ -17,7 +21,8 @@ export interface GotoPlace {
 const norm = (s: string): string => s.toLowerCase().replace(/[^a-z0-9\u0980-\u09ff]+/g, '');
 
 /**
- * "0" key: a small box asks for X and Z (world metres, x = east, z = south) and `onGo(x, z)` takes the player there.
+ * "0" key: a search box for every named place + X / Y / Z boxes. On screen the civil-engineering names are used: X = east, Y = south
+ * (the game's world z), Z = height (the game's world y, optional). `onGo(x, z, elev)` takes world x, z and the height.
  * `onGo` returns null when it worked (the box closes) or a Bangla message when it could not (the box stays open and shows it).
  * `blocked()` = true while the player is not walking (vehicle, boat, helicopter, train, plane, inside a building ...): the key is then left alone.
  * The UI owns no game logic.
@@ -26,6 +31,7 @@ export class GotoPanel {
   private overlay = document.createElement('div');
   private panel = document.createElement('div');
   private inX = document.createElement('input');
+  private inY = document.createElement('input');
   private inZ = document.createElement('input');
   private note = document.createElement('div');
   private inQ = document.createElement('input');
@@ -33,12 +39,12 @@ export class GotoPanel {
 
   constructor(
     parent: HTMLElement,
-    private onGo: (x: number, z: number) => string | null,
+    private onGo: (x: number, z: number, elev?: number) => string | null,
     /** The canvas: pointer lock is requested again on it after a successful jump, so the game goes on without an extra click. */
     private lockTarget: HTMLElement | undefined,
     private blocked: () => boolean,
     /** Where the player stands now (shown as the hint inside the boxes). */
-    private here: () => { x: number; z: number },
+    private here: () => { x: number; y: number; z: number },
     /** The text shown when the key is pressed while the player is not walking. */
     private blockedText: string,
     private toast: (text: string) => void,
@@ -59,14 +65,14 @@ export class GotoPanel {
     title.textContent = '📍 কোথায় যেতে চান?';
     Object.assign(title.style, { fontSize: '22px', fontWeight: '800', marginBottom: '6px' });
     const sub = document.createElement('div');
-    sub.textContent = 'X (পূর্ব) আর Z (দক্ষিণ) লিখুন, তারপর Enter বা "যান" চাপুন। বন্ধ করতে 0 বা Esc।';
+    sub.textContent = 'জায়গার নাম বা X Y লিখে খুঁজুন। X = পূর্ব, Y = দক্ষিণ, Z = উচ্চতা (না দিলে মাটিতে)। বন্ধ করতে 0 বা Esc।';
     Object.assign(sub.style, { fontSize: '14px', color: 'rgba(255,255,255,.7)', lineHeight: '1.65', marginBottom: '16px' });
 
     const row = document.createElement('div');
     row.style.cssText = 'display:flex;gap:10px;';
-    for (const [el, label] of [[this.inX, 'X'], [this.inZ, 'Z']] as const) {
+    for (const [el, label] of [[this.inX, 'X (পূর্ব)'], [this.inY, 'Y (দক্ষিণ)'], [this.inZ, 'Z (উচ্চতা)']] as const) {
       const wrap = document.createElement('label');
-      wrap.style.cssText = 'flex:1;display:block;font-size:13px;color:rgba(255,255,255,.75);';
+      wrap.style.cssText = 'flex:1;min-width:0;display:block;font-size:13px;color:rgba(255,255,255,.75);';
       wrap.textContent = label;
       el.type = 'text';
       el.inputMode = 'decimal';
@@ -113,13 +119,15 @@ export class GotoPanel {
     this.inQ.type = 'text';
     this.inQ.autocomplete = 'off';
     this.inQ.spellcheck = false;
-    this.inQ.placeholder = '🔍 জায়গা খুঁজুন: স্টেশন, hospital, airport, mall...';
+    this.inQ.placeholder = '🔍 নাম বা X Y: fish hub, airport, mall, 160 192';
     this.inQ.addEventListener('keydown', (e) => {
       e.stopPropagation();
       if (e.code === 'Enter' || e.code === 'NumpadEnter') {
         e.preventDefault();
+        const xy = this.coords(this.inQ.value);
         const first = this.entries.find((q) => q.btn.style.display !== 'none');
-        if (first) first.btn.click();
+        if (xy) this.jump(xy);
+        else if (first) first.btn.click();
         else this.fail('এই নামে কোনো জায়গা পাওয়া যায়নি।');
       } else if (e.code === 'Escape') { e.preventDefault(); this.close(); }
     });
@@ -127,8 +135,8 @@ export class GotoPanel {
     this.inQ.addEventListener('input', () => this.filter());
     this.panel.appendChild(this.inQ);
 
-    // thanas + unions are search-only entries (they stay hidden until something is typed)
-    const all: (GotoPlace & { searchOnly?: boolean })[] = [...this.places];
+    // searchOnly entries (the map's named places) stay hidden until something is typed
+    const all: GotoPlace[] = [...this.places];
     if (all.length) {
       const quick = document.createElement('div');
       quick.style.cssText = 'display:flex;flex-direction:column;gap:6px;margin-bottom:16px;max-height:42vh;overflow-y:auto;padding-right:4px;';
@@ -148,6 +156,10 @@ export class GotoPanel {
           const b = document.createElement('button');
           b.type = 'button';
           b.textContent = p.label;
+          const at = document.createElement('div');
+          at.textContent = `X ${Math.round(p.x)} · Y ${Math.round(p.z)}${p.elev === undefined ? '' : ` · Z ${Math.round(p.elev)}`}`;
+          at.style.cssText = 'font-size:12px;font-weight:500;color:rgba(255,255,255,.65);margin-top:3px;';
+          b.appendChild(at);
           Object.assign(b.style, {
             border: '1px solid rgba(0,229,255,.6)', borderRadius: '10px', padding: '10px 12px', textAlign: 'left',
             background: 'rgba(0,229,255,.14)', color: '#fff', font: `700 14px ${UI_FONT}`, cursor: 'pointer',
@@ -185,11 +197,13 @@ export class GotoPanel {
   open(): void {
     const h = this.here();
     this.inX.placeholder = String(Math.round(h.x));
-    this.inZ.placeholder = String(Math.round(h.z));
+    this.inY.placeholder = String(Math.round(h.z));
+    this.inZ.placeholder = String(Math.round(h.y));
     this.note.style.display = 'none';
     this.overlay.style.display = 'flex';
     if (document.pointerLockElement) document.exitPointerLock(); // the mouse is needed for the boxes
     this.inX.value = '';
+    this.inY.value = '';
     this.inZ.value = '';
     this.inQ.value = '';
     this.filter();
@@ -203,6 +217,7 @@ export class GotoPanel {
   close(relock = false): void {
     this.overlay.style.display = 'none';
     this.inX.blur();
+    this.inY.blur();
     this.inZ.blur();
     this.inQ.blur();
     if (relock) this.relock();
@@ -217,19 +232,29 @@ export class GotoPanel {
     }
   }
 
-  /** Numbers from the two boxes. "160 192" typed into the first box alone works too. */
-  private parse(): [number, number] | null {
-    const num = (s: string): number[] => (s.replace(/,/g, ' ').match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number);
-    const a = num(this.inX.value), b = num(this.inZ.value);
-    if (a.length >= 2 && b.length === 0) return [a[0]!, a[1]!];
-    if (a.length === 1 && b.length === 1) return [a[0]!, b[0]!];
-    return null;
+  /** "160 192" or "160, 192, 30" (X Y and optionally Z), nothing else; "X 160 Y 192 Z 30" works too. */
+  private coords(text: string): number[] | null {
+    const t = text.replace(/[xyz]\s*[=:]?/gi, ' ').replace(/,/g, ' ').trim();
+    if (!/^-?\d+(\.\d+)?(\s+-?\d+(\.\d+)?){1,2}$/.test(t)) return null;
+    return t.split(/\s+/).map(Number);
+  }
+
+  /** Numbers from the three boxes (all of them may also be typed into the first box alone). */
+  private parse(): number[] | null {
+    const x = this.inX.value.trim(), y = this.inY.value.trim(), z = this.inZ.value.trim();
+    if (!y) return this.coords(z ? `${x} ${z}` : x);
+    const v = this.coords(`${x} ${y} ${z}`);
+    return x && v ? v : null;
   }
 
   private go(): void {
     const v = this.parse();
-    if (!v) return this.fail('X আর Z দুটোই সংখ্যায় লিখুন (যেমন X = 160, Z = 192)।');
-    const err = this.onGo(v[0], v[1]);
+    if (!v) return this.fail('X আর Y সংখ্যায় লিখুন (যেমন X = 160, Y = 192)।');
+    this.jump(v);
+  }
+
+  private jump(v: number[]): void {
+    const err = this.onGo(v[0]!, v[1]!, v[2]);
     if (err) return this.fail(err);
     this.close(true);
   }

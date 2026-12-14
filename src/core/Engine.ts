@@ -70,7 +70,8 @@ import { BuildingInteract } from '../buildings/BuildingInteract';
 import { LazyInfra } from '../engineering/LazyInfra';
 import { Minimap, type MapMarker, type MapState } from '../ui/Minimap';
 import { VehicleMenu } from '../ui/VehicleMenu';
-import { GotoPanel } from '../ui/GotoPanel';
+import { GotoPanel, type GotoPlace } from '../ui/GotoPanel';
+import { namedPlaces } from '../ui/gotoIndex';
 import { VehicleHUD } from '../ui/VehicleHUD';
 import { type Vehicle, VehicleManager, NightLamps, CabinState, SEDAN, JEEP, HYPERCAR, EVHYPAR, RICKSHAW, AUTO, BUS, SPECS } from '../vehicles';
 import { VehicleModel } from '../vehicles/VehicleModel';
@@ -989,7 +990,7 @@ export class Engine {
     // --- 0 key: type X and Z, the player (on foot only) is taken there. Made AFTER the N menu: while that menu is open it keeps the 0 key ---
     this.gotoPanel = new GotoPanel(
       container,
-      (x, z) => this.gotoPosition(x, z),
+      (x, z, elev) => this.gotoPosition(x, z, elev),
       this.renderer.domElement,
       () =>
         !this.player.active || this.player.inVehicle || this.cameraController.isFreeFly || !!this.vehicles.driver || !!this.helis.pilot || !!this.boats.skipper ||
@@ -997,7 +998,7 @@ export class Engine {
         this.settingsMenu.isOpen || this.exportPanel.isOpen || this.missions.isOpen || this.vehicleMenu.isOpen || this.fishMarket?.isOpen,
       () => {
         const p = this.player.getWorldPosition(new THREE.Vector3());
-        return { x: p.x, z: p.z };
+        return { x: p.x, y: p.y, z: p.z };
       },
       '📍 এই সুবিধা শুধু হেঁটে চলার সময় কাজ করে — আগে যানবাহন/ভবন থেকে বেরিয়ে আসুন।',
       (t) => this.toast.show(t, 3400),
@@ -2011,9 +2012,9 @@ export class Engine {
   }
 
   /** Quick buttons of the 0-key box: the Engineering Institute campus (arrive inside its gate) and a "Real Site Visit" button for every engineering site (arrive on dry ground just outside its pad). */
-  private gotoPlaces(): { label: string; x: number; z: number; group?: string; after?: () => void }[] {
+  private gotoPlaces(): GotoPlace[] {
     const t = this.world.terrain;
-    const out: { label: string; x: number; z: number; group?: string; after?: () => void }[] = [];
+    const out: GotoPlace[] = [];
     // after the jump the engineering tour menu opens by itself, the site just visited on top
     const openTours = (id: string) => (): void => {
       window.setTimeout(() => this.tour.openMenu(id), 600);
@@ -2035,6 +2036,24 @@ export class Engine {
       const p = infraArrival(site, free);
       out.push({ label: '🏭 ' + site.nameBn, x: p.x, z: p.z, group: '🏭 বাস্তব সাইট ভিজিট (Real Site Visit)', after: openTours(site.id) });
     }
+    // every named place (search only): a point in water is moved to the nearest dry ground
+    const dry = (x: number, z: number): boolean => {
+      t.sample(x, z, s);
+      return Number.isNaN(s.water) || s.h > s.water + 0.5;
+    };
+    for (const n of namedPlaces()) {
+      let x = n.x, z = n.z;
+      // the harbour points stand on the port deck (built over the water): they are kept as they are
+      const onDeck = n.keys.startsWith('fish processing') || n.keys.includes('harbour');
+      search: for (let r = 0; r <= 600 && !onDeck; r += 15) {
+        for (let k = 0; k < (r ? 16 : 1); k++) {
+          const a = (k / 16) * Math.PI * 2, px = n.x + Math.cos(a) * r, pz = n.z + Math.sin(a) * r;
+          if (dry(px, pz)) { x = px; z = pz; break search; }
+        }
+      }
+      out.push({ ...n, x, z, searchOnly: true });
+    }
+    for (const p of out) p.elev = t.heightAt(p.x, p.z);
     return out;
   }
 
@@ -2044,14 +2063,16 @@ export class Engine {
    * when it cannot be done (inside a building, driving, swimming...), null when the vehicle now stands there.
    */
   /** 0 key: take the walking player to world (x, z). Returns null when done, or a Bangla message. */
-  private gotoPosition(x: number, z: number): string | null {
+  private gotoPosition(x: number, z: number, elev?: number): string | null {
     const half = Config.world.size / 2;
-    if (!Number.isFinite(x) || !Number.isFinite(z) || !insidePlayable(x, z)) return Config.world.southSea.enabled ? `X আর Z মানচিত্রের ভেতরে হতে হবে (X ${PLAY_BOX.x0}..${PLAY_BOX.x1}, Z ${PLAY_BOX.z0}..${PLAY_BOX.z1}; দক্ষিণ সাগর Z ${Config.world.southSea.z0} থেকে)।` : `X আর Z দুটোই -${half} থেকে ${half}-এর মধ্যে হতে হবে।`;
+    if (!Number.isFinite(x) || !Number.isFinite(z) || !insidePlayable(x, z)) return Config.world.southSea.enabled ? `X আর Y মানচিত্রের ভেতরে হতে হবে (X ${PLAY_BOX.x0}..${PLAY_BOX.x1}, Y ${PLAY_BOX.z0}..${PLAY_BOX.z1}; দক্ষিণ সাগর Y ${Config.world.southSea.z0} থেকে)।` : `X আর Y দুটোই -${half} থেকে ${half}-এর মধ্যে হতে হবে।`;
     if (!this.player.ready) return 'একটু অপেক্ষা করুন — জায়গাটা এখনো লোড হচ্ছে।';
     // a little above the ground: the player drops down once the ground there has loaded (Player.teleportTo)
-    const y = this.world.terrain.heightAt(x, z) + 3;
+    // a given height (Z on screen) above the ground is used as it is (a bridge deck, a roof); else the ground
+    const ground = this.world.terrain.heightAt(x, z) + 3;
+    const y = elev !== undefined && Number.isFinite(elev) ? Math.min(1500, Math.max(ground, elev + 1.5)) : ground;
     this.player.teleportTo(new THREE.Vector3(x, y, z));
-    this.toast.show(`📍 X ${Math.round(x)}, Z ${Math.round(z)} এ পৌঁছে গেছেন`, 3000);
+    this.toast.show(`📍 X ${Math.round(x)}, Y ${Math.round(z)}, Z ${Math.round(elev ?? ground - 3)} এ পৌঁছে গেছেন`, 3000);
     return null;
   }
 

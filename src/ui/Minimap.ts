@@ -548,7 +548,7 @@ export class Minimap {
   update(dt: number, s: MapState): void {
     this.t += dt;
     if (s.camera) {
-      const txt = `📷 X ${bnSigned(s.camera.x, 0)} · Y ${bnSigned(s.camera.y, 0)} · Z ${bnSigned(s.camera.z, 0)}`;
+      const txt = `📷 X ${bnSigned(s.camera.x, 0)} · Y ${bnSigned(s.camera.z, 0)} · Z ${bnSigned(s.camera.y, 0)}`;
       if (txt !== this.coordText) this.coords.textContent = this.coordText = txt;
     }
     if (s.hours !== undefined) {
