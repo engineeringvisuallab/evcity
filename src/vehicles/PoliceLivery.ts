@@ -23,9 +23,10 @@ export function addPoliceLivery(vehicle: Vehicle): void {
   const blue = new THREE.Mesh(G_LAMP, BLUE);
   blue.position.set(-0.17, roofY + 0.07, -0.24);
   const stripeL = new THREE.Mesh(G_STRIPE, NAVY);
-  stripeL.position.set(0.91, 0.08, 0);
+  const sideX = vehicle.spec.id === 'jeep' ? 0.815 : 0.91; // the jeep tub is narrower than the sedan body
+  stripeL.position.set(sideX, 0.08, 0);
   const stripeR = new THREE.Mesh(G_STRIPE, NAVY);
-  stripeR.position.set(-0.91, 0.08, 0);
+  stripeR.position.set(-sideX, 0.08, 0);
   g.add(bar, red, blue, stripeL, stripeR);
   for (const m of [bar, red, blue]) m.castShadow = true;
   vehicle.model.root.add(g);

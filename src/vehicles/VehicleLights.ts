@@ -29,7 +29,7 @@ interface LampDef {
 
 const DEF: Record<VehicleId, LampDef> = {
   sedan: { x: 0.62, h: 0.66, tailH: 0.82, beamW: 12, beamL: 34 },
-  jeep: { x: 0.66, h: 0.86, tailH: 0.95, beamW: 12, beamL: 34 },
+  jeep: { x: 0.39, h: 0.9, tailH: 0.9, beamW: 12, beamL: 34 },
   hypercar: { x: 0.66, h: 0.5, tailH: 0.62, beamW: 12, beamL: 36 },
   evhypar: { x: 0.68, h: 0.55, tailH: 0.7, beamW: 12, beamL: 36 },
   suprim: { x: 0.66, h: 0.52, tailH: 0.66, beamW: 12, beamL: 36 },
@@ -231,8 +231,8 @@ export class VehicleLights {
     const S = getShared();
     const D = DEF[spec.id] ?? DEF.sedan;
     const gy = groundY(spec);
-    const zf = spec.half.z - 0.05;
-    const zb = -spec.half.z + 0.05;
+    const zf = spec.id === 'jeep' ? 1.95 : spec.half.z - 0.05; // jeep: 4-door body is not centred on the chassis
+    const zb = spec.id === 'jeep' ? -2.37 : -spec.half.z + 0.05;
     const xs = D.x > 0 ? [-D.x, D.x] : [0];
 
     // glow points: headlamps first, then tail lamps
