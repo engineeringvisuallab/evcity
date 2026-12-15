@@ -283,7 +283,7 @@ export class TerrainGenerator {
     this.padsReady = true;
     this.planBigWater(base);
     this.riverReconnect.plan((x, z, o) => this.sampleGround(x, z, o), (x, z, o) => this.sample(x, z, o), () => this.makeSample()); // RIVER R2b: after BigWater is planned
-    this.mountain = new MountainRoads(this.noise, this.roads.roads, (x, z) => this.bwBlocked?.(x, z) ?? false);
+    this.mountain = new MountainRoads(this.noise, this.roads.roads, (x, z) => this.bwBlocked?.(x, z) ?? false, (x, z) => { const o = this.makeSample(); this.sampleBuilt(x, z, o); return o.h; });
   }
 
   /** BIG WATER: plans the wider rivers once everything else exists. `blocked` = something exists here (road, rail, pad, building, farm, engineering area, power line, residential zone). */
@@ -352,7 +352,7 @@ export class TerrainGenerator {
   sample(x: number, z: number, out: TerrainSample): void {
     this.sampleBuilt(x, z, out);
     // MOUNTAIN ROADS: dry land only
-    if (this.mountain && Number.isNaN(out.water) && out.h > 2) out.h += this.mountain.raise(x, z);
+    if (this.mountain && Number.isNaN(out.water) && out.h > 2) out.h += this.mountain.raise(x, z, out.h);
   }
 
   private sampleBuilt(x: number, z: number, out: TerrainSample): void {

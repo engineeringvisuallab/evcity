@@ -5,3 +5,4 @@
 - Road texture: box-box বাদ, কালচে bitumen
 - বন্ধ করতে: src/terrain/MountainRoads.ts → MOUNTAIN.enabled = false
 - Tunnel: আলো কম (wall, lamp, glow), road এর উপর সাদা ত্রিভুজ দাগ fix (RoadTunnel.ts, RingStructureLayer.ts)
+- সংশোধন: শুধু আগে থেকে থাকা পাহাড় বদলায়; সমতল জায়গায় নতুন পাহাড় বা গাছ কমানো নেই

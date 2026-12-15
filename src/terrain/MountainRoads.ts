@@ -40,9 +40,10 @@ export class MountainRoads {
   private road: Grid = new Map();
   private rsegs: number[] = []; // x0, z0, x1, z1, half
   private free = new Map<number, number>();
+  private floor = new Map<number, number>();
   private best = { d: Infinity, side: 1, style: 0 };
 
-  constructor(private noise: Noise2D, roads: readonly MountainRoadSource[], private blocked: (x: number, z: number) => boolean) {
+  constructor(private noise: Noise2D, roads: readonly MountainRoadSource[], private blocked: (x: number, z: number) => boolean, private ground: (x: number, z: number) => number) {
     for (const row of MOUNTAIN_STRETCHES) {
       for (let k = 1; k + 3 < row.length; k += 2) {
         const id = this.segs.length;
@@ -89,6 +90,9 @@ export class MountainRoads {
   }
 
   /** 0..1 free land, from a cached 48 m grid (bilinear), so the hills fade smoothly round buildings, rail, farms, power lines and water. */
+  /** 0..1: how much hilly, free land is here (0 on flat land and around anything built). */
+  hillAt(x: number, z: number): number { return this.freeAt(x, z); }
+
   private freeAt(x: number, z: number): number {
     const S = 48, i = Math.floor(x / S), j = Math.floor(z / S), fx = x / S - i, fz = z / S - j;
     const node = (a: number, b: number): number => {
@@ -96,25 +100,39 @@ export class MountainRoads {
       let v = this.free.get(k);
       if (v === undefined) {
         v = 1;
+        let lo = Infinity, hi = -Infinity;
         // the node's surroundings (not the road strip itself: roadGap handles roads precisely)
-        for (const [ox, oz] of [[0, 0], [40, 0], [-40, 0], [0, 40], [0, -40]]) {
-          const px = a * S + ox, pz = b * S + oz;
-          if (this.roadGap(px, pz) > 30 && this.blocked(px, pz)) { v = 0; break; }
+        for (const [ox, oz] of [[0, 0], [40, 0], [-40, 0], [0, 40], [0, -40], [30, 30], [-30, -30], [30, -30], [-30, 30]]) {
+          const px = a * S + ox, pz = b * S + oz, gh = this.ground(px, pz);
+          lo = Math.min(lo, gh); hi = Math.max(hi, gh);
+          if (v > 0 && this.roadGap(px, pz) > 30 && this.blocked(px, pz)) v = 0;
         }
+        // NO NEW HILLS: only where the land is already hilly (flat land has no relief, so nothing is added there)
+        v *= smooth(9, 26, hi - lo);
         this.free.set(k, v);
+        this.floor.set(k, lo);
       }
       return v;
     };
     return (node(i, j) * (1 - fx) + node(i + 1, j) * fx) * (1 - fz) + (node(i, j + 1) * (1 - fx) + node(i + 1, j + 1) * fx) * fz;
   }
 
-  /** Extra ground height (m) at (x, z). */
-  raise(x: number, z: number): number {
+  private floorAt(x: number, z: number): number {
+    const S = 48, i = Math.floor(x / S), j = Math.floor(z / S), fx = x / S - i, fz = z / S - j;
+    this.freeAt(x, z); // fills the cache
+    const f = (a: number, b: number): number => this.floor.get(key(a, b)) ?? 0;
+    return (f(i, j) * (1 - fx) + f(i + 1, j) * fx) * (1 - fz) + (f(i, j + 1) * (1 - fx) + f(i + 1, j + 1) * fx) * fz;
+  }
+
+  /** Extra ground height (m) at (x, z); h0 = the ground height already there. Only existing hills get taller. */
+  raise(x: number, z: number, h0: number): number {
     const n = this.near(x, z);
     if (!n) return 0;
     const { d, side, style } = n;
     const gap = this.roadGap(x, z);
     if (gap <= MOUNTAIN.clear) return 0;
+    const up = smooth(3, 14, h0 - this.floorAt(x, z)); // how far up an existing hill we are
+    if (up <= 0) return 0;
     const N = this.noise;
     // one side is a tall cliff, the other lower; which side changes slowly along the road; some parts open out into a wide view
     const lean = N.fbm(x * 0.0021 + 41, z * 0.0021 - 13, 2) * 3;
@@ -124,6 +142,6 @@ export class MountainRoads {
     const rib = N.ridged(x * 0.034 - 2, z * 0.034 + 5, 3);
     const band = smooth(MOUNTAIN.clear, MOUNTAIN.clear + MOUNTAIN.rise, gap) * (1 - smooth(MOUNTAIN.full, MOUNTAIN.reach, d));
     if (band <= 0) return 0;
-    return MOUNTAIN_STYLES[style].amp * band * sideK * open * (0.45 + 0.8 * crag + 0.18 * rib) * this.freeAt(x, z);
+    return MOUNTAIN_STYLES[style].amp * band * sideK * open * (0.45 + 0.8 * crag + 0.18 * rib) * this.freeAt(x, z) * up;
   }
 }

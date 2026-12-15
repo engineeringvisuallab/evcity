@@ -30,7 +30,7 @@ export function thinTrees(gen: TerrainGenerator, cx: number, cz: number, trees: 
       const x = ox + l[o]!, z = oz + l[o + 2]!;
       const r = Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1;
       const m = gen.mountain?.near(x, z);
-      const style = m && m.d < MOUNTAIN.full ? MOUNTAIN_STYLES[m.style]! : null; // only beside the hilly roads; every other forest stays as it is
+      const style = m && m.d < MOUNTAIN.full && gen.mountain!.hillAt(x, z) > 0.35 ? MOUNTAIN_STYLES[m.style]! : null; // only beside the hilly roads; every other forest stays as it is
       if (style) {
         if (r >= style.keep) continue;
         const h = height(x, z);
