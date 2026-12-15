@@ -988,13 +988,15 @@ export class VehicleModel {
       3,
     ); // roof
     // flat steel bumpers: front one stands proud of the grille on the chassis horns
-    this.rbox(1.66, 0.15, 0.17, 0.025, trim, 0, 0.56, 2.08, 1);
+    this.rbox(1.84, 0.17, 0.2, 0.03, trim, 0, 0.57, 2.08, 1); // wide black front bumper (Roxx)
+    this.rbox(0.82, 0.1, 0.15, 0.02, steel, 0, 0.43, 2.06, 1); // silver skid plate under it
     this.rbox(1.72, 0.17, 0.2, 0.035, trim, 0, 0.53, -2.08, 2);
     for (const sx of [1, -1]) this.box(0.09, 0.1, 0.2, dark, sx * 0.42, H(0.54), 1.95, 1);
 
+    const lensM = this.pbr(0x16212c, { emissive: 0x2a4666, emissiveIntensity: 0.6, roughness: 0.05, metalness: 0 }); // projector lens
     const lampG = new THREE.CylinderGeometry(0.115, 0.115, 0.05, 20);
     const lensG = new THREE.CylinderGeometry(0.09, 0.09, 0.06, 20);
-    const ringG = new THREE.TorusGeometry(0.105, 0.016, 8, 22);
+    const ringG = new THREE.TorusGeometry(0.1, 0.02, 8, 28); // LED ring (DRL)
     this.geos.push(lampG, lensG, ringG);
     for (const sx of [1, -1]) {
       // windscreen frame (raked with the glass), roof posts, door and tailgate seams, hinges, handles
@@ -1007,29 +1009,30 @@ export class VehicleModel {
       for (const z of [0.47, -0.49]) this.box(0.006, 0.6, 0.012, dark, sx * 0.867, H(0.8), z, 0);
       for (const h of [0.72, 0.98]) this.box(0.03, 0.045, 0.14, dark, sx * 0.873, H(h), 0.53, 3); // exposed door hinges
       // round headlamps set in the flat grille face, amber marker on the fender nose, square tail lamps
-      const bez = this.mesh(lampG, chrome, sx * 0.39, H(0.9), 1.91);
+      const bez = this.mesh(lampG, dark, sx * 0.43, H(0.9), 1.91);
       bez.rotation.x = Math.PI / 2;
-      const lens = this.mesh(lensG, lamp, sx * 0.39, H(0.9), 1.925);
+      const lens = this.mesh(lensG, lensM, sx * 0.43, H(0.9), 1.925);
       lens.rotation.x = Math.PI / 2;
-      const rg = this.mesh(ringG, chrome, sx * 0.39, H(0.9), 1.945);
+      const rg = this.mesh(ringG, lamp, sx * 0.43, H(0.9), 1.945);
       this.parts.push({ obj: bez, stage: 2 }, { obj: lens, stage: 2 }, { obj: rg, stage: 2 });
       this.box(0.03, 0.07, 0.16, amber, sx * 0.868, H(0.9), 1.82, 2); // side marker on the fender
       this.box(0.13, 0.26, 0.05, tail, sx * 0.66, H(0.9), -1.975, 2);
       // bonnet latches on the sides, tow shackles, side step
       this.box(0.03, 0.09, 0.07, dark, sx * 0.6, H(1.125), 1.45, 3);
-      this.box(0.06, 0.11, 0.08, amber, sx * 0.5, H(0.56), 2.21, 1);
+      this.box(0.06, 0.11, 0.08, steel, sx * 0.5, H(0.56), 2.22, 1); // tow hook
       this.box(0.19, 0.05, 1.12, trim, sx * 0.9, H(0.44), -0.02, 3);
     }
     this.tube([-0.855, H(1.862), 0.388], [0.855, H(1.862), 0.388], 0.042, paint, 4); // windscreen header
     this.tube([-0.855, H(1.13), 0.655], [0.855, H(1.13), 0.655], 0.03, paint, 4); // windscreen base
-    // EVCity grille: rounded face leaning back a little, seven upright openings (like the real Jeep)
+    // EVCity grille: black panel with six upright slots (Thar Roxx)
     const grille = new THREE.Group();
     grille.position.set(0, H(0.82), 1.895);
     grille.rotation.x = -0.07;
     this.root.add(grille);
     this.parts.push({ obj: grille, stage: 2 });
-    for (let k = -3; k <= 3; k++) this.rbox(0.042, 0.34, 0.02, 0.009, dark, k * 0.072, 0.01, 0.024, 2, grille);
-    this.logo('mark', false, 0.09, 0.09, 0, 0.215, 0.032, 0, 2, grille);
+    this.rbox(0.56, 0.4, 0.014, 0.01, dark, 0, 0.005, 0.014, 2, grille); // black grille panel
+    for (let k = -2; k <= 2; k++) this.rbox(0.022, 0.34, 0.02, 0.008, paint, k * 0.085, 0.005, 0.028, 2, grille); // 5 fins -> 6 black slots, black frame round them
+    this.logo('mark', false, 0.09, 0.09, 0, 0.255, 0.032, 0, 2, grille);
     this.box(0.34, 0.1, 0.012, plate, 0, H(0.53), -2.19, 2); // rear plate
 
     this.shapedDoor(JEEP_SHELL, -0.48, 0.45, paint, trim, paint, glass, JEEP_CABIN); // driver's door (right-hand drive)
