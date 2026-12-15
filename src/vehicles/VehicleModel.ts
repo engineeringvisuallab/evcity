@@ -963,7 +963,8 @@ export class VehicleModel {
     // flat steel bumpers: front one stands proud of the grille on the chassis horns
     this.rbox(1.84, 0.17, 0.2, 0.03, trim, 0, 0.57, 2.08, 1); // wide black front bumper (Roxx)
     this.rbox(0.82, 0.1, 0.15, 0.02, steel, 0, 0.43, 2.06, 1); // silver skid plate under it
-    this.rbox(1.72, 0.17, 0.2, 0.035, trim, 0, 0.53, -2.08, 2);
+    this.rbox(1.72, 0.17, 0.17, 0.035, trim, 0, 0.53, -2.065, 2); // rear bumper: rear face -2.25 (final), total length 4.43
+    this.rbox(0.96, 0.016, 0.11, 0.008, dark, 0, 0.617, -2.075, 2); // rubber step pad on top
     for (const sx of [1, -1]) this.box(0.09, 0.1, 0.2, dark, sx * 0.42, H(0.54), 1.95, 1);
 
     const lensM = this.pbr(0x16212c, { emissive: 0x2a4666, emissiveIntensity: 0.6, roughness: 0.05, metalness: 0 }); // projector lens
@@ -989,7 +990,6 @@ export class VehicleModel {
       const rg = this.mesh(ringG, lamp, sx * 0.43, H(0.9), 1.945);
       this.parts.push({ obj: bez, stage: 2 }, { obj: lens, stage: 2 }, { obj: rg, stage: 2 });
       this.box(0.03, 0.07, 0.16, amber, sx * 0.868, H(0.9), 1.82, 2); // side marker on the fender
-      this.box(0.13, 0.26, 0.05, tail, sx * 0.66, H(0.9), -1.975, 2);
       // bonnet latches on the sides, tow shackles (the side step is built after the stretch: jeepSideSteps)
       this.box(0.03, 0.09, 0.07, dark, sx * 0.6, H(1.125), 1.45, 3);
       this.box(0.06, 0.11, 0.08, steel, sx * 0.5, H(0.56), 2.22, 1); // tow hook
@@ -1005,7 +1005,7 @@ export class VehicleModel {
     this.rbox(0.56, 0.4, 0.014, 0.01, dark, 0, 0.005, 0.014, 2, grille); // black grille panel
     for (let k = -2; k <= 2; k++) this.rbox(0.022, 0.34, 0.02, 0.008, paint, k * 0.085, 0.005, 0.028, 2, grille); // 5 fins -> 6 black slots, black frame round them
     this.logo('mark', false, 0.09, 0.09, 0, 0.255, 0.032, 0, 2, grille);
-    this.box(0.34, 0.1, 0.012, plate, 0, H(0.53), -2.19, 2); // rear plate
+    this.box(0.34, 0.1, 0.012, plate, 0, H(0.53), -2.156, 2); // rear plate
 
     // ---- rear recovery plate, fog lamps on the bumper ----
     this.box(0.5, 0.05, 0.2, steel, 0, H(0.42), -2.06, 2); // rear recovery plate
@@ -1069,11 +1069,9 @@ export class VehicleModel {
     this.box(1.0, 0.02, 0.1, dark, 0, H(1.135), 0.72, 3); // cowl vent
     for (const sx of [1, -1]) {
       this.box(0.1, 0.03, 0.06, dark, sx * 0.3, H(1.14), 0.68, 3); // bonnet hinge
-      this.box(0.17, 0.42, 0.04, dark, sx * 0.66, H(0.9), -1.955, 2); // tail lamp housing
-      this.box(0.13, 0.05, 0.04, amber, sx * 0.66, H(1.07), -1.98, 2); // rear indicator
-      this.box(0.13, 0.05, 0.04, lamp, sx * 0.66, H(0.73), -1.98, 2); // reverse lamp
-      this.box(0.1, 0.05, 0.02, tail, sx * 0.72, H(0.54), -2.19, 2); // bumper reflector
-      this.box(0.05, 0.09, 0.1, steel, sx * 0.45, H(0.54), -2.19, 2); // rear D-ring
+      this.tailLamp(sx, tail, amber, lamp, dark);
+      this.box(0.1, 0.05, 0.02, tail, sx * 0.72, H(0.54), -2.16, 2); // bumper reflector
+      this.box(0.05, 0.09, 0.1, steel, sx * 0.45, H(0.54), -2.165, 2); // rear D-ring
       this.box(0.05, 0.65, 0.05, dark, sx * 0.835, H(1.43), -1.92, 3); // rear window frame side
     }
     this.box(1.69, 0.09, 0.05, dark, 0, H(1.745), -1.92, 3); // rear window frame top
@@ -1091,13 +1089,10 @@ export class VehicleModel {
     const spare = new THREE.Group();
     spare.position.set(0.56, H(0.97), -0.12);
     spare.rotation.x = Math.PI / 2; // tyre axis Y -> Z
-    const st = this.mesh(this.makeTyre(0.43, 0.22, true), rubber, 0, 0, 0, spare);
+    const st = this.mesh(this.makeTyre(0.394, 0.255, true), rubber, 0, 0, 0, spare); // same 255/65 R18 as the road wheels
     st.castShadow = true;
-    const hubG = new THREE.CylinderGeometry(0.24, 0.24, 0.23, 20);
-    this.geos.push(hubG);
-    this.mesh(hubG, trim, 0, 0, 0, spare);
     gate.add(spare);
-    this.logo('badge', true, 0.46, 0.46, 0.56, H(0.97), -0.238, Math.PI, 3, gate); // EVCity cover on the spare wheel
+    this.hexCover(gate, paint, dark, steel, 0.56, H(0.97), -0.12 - 0.1275); // hexagon cover on the tyre's rear face
 
     const flap = new THREE.Group();
     flap.position.set(0, H(1.76), -1.92);
@@ -1540,6 +1535,49 @@ export class VehicleModel {
       if (sx < 0) this.driverDoor = hinge;
       else this.passengerDoor = hinge;
     }
+  }
+
+  /**
+   * Thar Roxx tail lamp (Step 7): dark bezel, amber indicator on top, red lens with the C-shaped LED signature (open towards the middle of the car),
+   * white reverse lamp at the bottom. Pre-stretch coordinates (like the rest of the jeep body), the lens faces -Z.
+   */
+  private tailLamp(sx: number, tail: THREE.Material, amber: THREE.Material, lamp: THREE.Material, dark: THREE.Material): void {
+    const led = this.pbr(0xff4a3a, { emissive: 0xff2010, emissiveIntensity: 1, roughness: 0.2, metalness: 0 });
+    const x = sx * 0.66;
+    this.rbox(0.17, 0.42, 0.03, 0.03, dark, x, 0.9, -1.985, 2); // bezel
+    this.rbox(0.135, 0.07, 0.016, 0.012, amber, x, 1.06, -1.998, 2); // indicator
+    this.rbox(0.135, 0.22, 0.016, 0.014, tail, x, 0.905, -1.998, 2); // tail / brake lens
+    this.rbox(0.135, 0.07, 0.016, 0.012, lamp, x, 0.75, -1.998, 2); // reverse
+    this.rbox(0.014, 0.17, 0.008, 0.003, led, x + sx * 0.048, 0.905, -2.0045, 2); // C: outer bar
+    for (const dh of [0.078, -0.078]) this.rbox(0.09, 0.014, 0.008, 0.003, led, x + sx * 0.01, 0.905 + dh, -2.0045, 2); // C: top and bottom arms
+  }
+
+  /**
+   * Spare-wheel cover (Step 6): hexagon, points left and right. Body-colour frame, dark inner panel, six bolts at the corners and the EVCity badge.
+   * Built into the tailgate group `g`; `z0` = rear face of the spare tyre; the cover faces -Z.
+   */
+  private hexCover(g: THREE.Group, paint: THREE.Material, dark: THREE.Material, bolt: THREE.Material, x: number, y: number, z0: number): void {
+    const hex = (R: number, depth: number, bevel: number): THREE.BufferGeometry => {
+      const sh = new THREE.Shape();
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI / 3) * i;
+        if (i) sh.lineTo(R * Math.cos(a), R * Math.sin(a));
+        else sh.moveTo(R * Math.cos(a), R * Math.sin(a));
+      }
+      sh.closePath();
+      const e = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2 });
+      e.rotateY(Math.PI); // extrusion towards -Z
+      return e;
+    };
+    this.mesh(hex(0.28, 0.016, 0.006), paint, x, y, z0, g); // frame
+    this.mesh(hex(0.222, 0.008, 0.004), dark, x, y, z0 - 0.018, g); // inner panel
+    const boltG = new THREE.CylinderGeometry(0.012, 0.012, 0.008, 8);
+    boltG.rotateX(Math.PI / 2);
+    for (let i = 0; i < 6; i++) {
+      const a = (Math.PI / 3) * i;
+      this.mesh(boltG, bolt, x + 0.254 * Math.cos(a), y + 0.254 * Math.sin(a), z0 - 0.026, g);
+    }
+    this.logo('badge', true, 0.3, 0.3, x, y, z0 - 0.032, Math.PI, 3, g);
   }
 
   /** Jeep rear side door: single-layer skin whose lower back corner is cut round the rear wheel flare (circle round the axle); hinged at the front edge. */
