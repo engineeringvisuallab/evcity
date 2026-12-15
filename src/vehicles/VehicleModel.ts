@@ -998,7 +998,10 @@ export class VehicleModel {
           const c = Math.cos(a);
           return [zc + Math.sign(c) * Math.abs(c) ** 0.72 * Rz, spec.wheelRadius + Math.sin(a) ** 0.72 * Rh];
         });
-      this.profile([...arc(0.65, 0.595), ...arc(0.6, 0.55).reverse()], sx > 0 ? x0 : -x1, sx > 0 ? x1 : -x0, 0.02, rubber, 2);
+      const lip = 0.05; // thin black flare lip on the outer edge; the rest of the fender is body paint
+      const poly: [number, number][] = [...arc(0.6, 0.57), ...arc(0.555, 0.53).reverse()];
+      this.profile(poly, sx > 0 ? x0 : -(x1 - lip), sx > 0 ? x1 - lip : -x0, 0.02, paint, 2);
+      this.profile(poly, sx > 0 ? x1 - lip : -x1, sx > 0 ? x1 : -(x1 - lip), 0.02, rubber, 2);
     };
     for (const sx of [1, -1]) {
       fender(1.2, 0.6, 1.14, sx); // front: stands apart from the narrow nose
@@ -1027,14 +1030,14 @@ export class VehicleModel {
     }
     this.tube([-0.79, H(1.825), 0.4], [0.79, H(1.825), 0.4], 0.035, paint, 4); // windscreen header
     this.tube([-0.79, H(1.13), 0.655], [0.79, H(1.13), 0.655], 0.03, paint, 4); // windscreen base
-    // EVCity grille: rounded face leaning back a little, five upright openings
+    // EVCity grille: rounded face leaning back a little, seven upright openings (like the real Jeep)
     const grille = new THREE.Group();
     grille.position.set(0, H(0.82), 1.895);
     grille.rotation.x = -0.07;
     this.root.add(grille);
     this.parts.push({ obj: grille, stage: 2 });
     this.rbox(1.06, 0.48, 0.05, 0.022, paint, 0, 0, 0, 2, grille);
-    for (let k = -2; k <= 2; k++) this.rbox(0.062, 0.34, 0.02, 0.009, dark, k * 0.1, 0.01, 0.024, 2, grille);
+    for (let k = -3; k <= 3; k++) this.rbox(0.042, 0.34, 0.02, 0.009, dark, k * 0.072, 0.01, 0.024, 2, grille);
     this.logo('mark', false, 0.09, 0.09, 0, 0.215, 0.032, 0, 2, grille);
     // bonnet centre bulge (soft edges)
     this.loft(smoothSections([{ z: 0.72, w: 0.36, hb: 1.1, ht: 1.165, r: 0.06 }, { z: 1.3, w: 0.32, hb: 1.09, ht: 1.15, r: 0.06 }, { z: 1.8, w: 0.25, hb: 1.05, ht: 1.108, r: 0.05 }], 14), paint, 3);
@@ -1045,7 +1048,7 @@ export class VehicleModel {
     this.box(0.42, 0.11, 0.14, dark, 0, H(0.66), 2.08, 1); // winch on the bumper
     this.box(0.34, 0.1, 0.012, plate, 0, H(0.53), -2.19, 2); // rear plate
 
-    this.shapedDoor(JEEP_SHELL, -0.48, 0.45, paint, trim, dark, glass, JEEP_CABIN); // driver's door (right-hand drive)
+    this.shapedDoor(JEEP_SHELL, -0.48, 0.45, paint, trim, paint, glass, JEEP_CABIN); // driver's door (right-hand drive)
     for (const [sx, door] of [[-1, this.driverDoor!], [1, this.passengerDoor!]] as const) {
       const hx = door.position.x;
       const P = (x: number, h: number, z: number): [number, number, number] => [sx * x - hx, H(h), z - 0.45];
@@ -1056,6 +1059,10 @@ export class VehicleModel {
       this.utube(P(0.8, 1.16, 0.38), P(0.96, 1.28, 0.38), 0.018, trim, 0, door); // mirror arm
       this.rbox(0.09, 0.2, 0.13, 0.035, trim, sx * 1.0 - hx, H(1.33), -0.07, 0, door); // mirror
       this.logo('wordmark', false, 0.66, 0.165, sx * 0.808 - hx, H(0.79), -0.48, sx * (Math.PI / 2), 0, door);
+      // inside of the door: armrest, map pocket and a pull strap (the inner panel is body paint, like a real Jeep)
+      this.rbox(0.09, 0.06, 0.5, 0.02, dark, ...P(0.665, 0.88, -0.05), 0, door);
+      this.rbox(0.06, 0.15, 0.5, 0.02, dark, ...P(0.675, 0.68, -0.03), 0, door);
+      this.rbox(0.03, 0.03, 0.2, 0.01, chrome, ...P(0.7, 0.99, -0.12), 0, door);
     }
 
     // ---- snorkel, skid plate, rear recovery plate, fog lamps on the bumper ----
@@ -1115,7 +1122,7 @@ export class VehicleModel {
       const dsc = this.mesh(discG, castM, sx * 0.7, H(0.42), z); dsc.rotation.z = Math.PI / 2;
       const hb = this.mesh(hubG2, castM, sx * 0.72, H(0.42), z); hb.rotation.z = Math.PI / 2;
       this.parts.push({ obj: dsc, stage: 0 }, { obj: hb, stage: 0 });
-      this.box(0.07, 0.13, 0.12, amber, sx * 0.66, H(0.6), z + 0.13, 0); // caliper
+      this.box(0.07, 0.13, 0.12, amber, sx * 0.66, H(0.3), z + 0.13, 0); // caliper (low on the disc, under the body)
     }
     this.tube(PT(-0.68, 0.36, 1.45), PT(0.68, 0.36, 1.45), 0.018, castM, 0); // tie rod
     this.tube(PT(0.5, 0.36, 1.45), PT(0.3, 0.33, 0.9), 0.018, castM, 0); // drag link
@@ -1175,11 +1182,15 @@ export class VehicleModel {
       this.box(0.008, 0.6, 0.86, glass, sx * 0.782, H(1.43), -1.86, 4);
       this.box(0.07, 0.72, 0.09, paint, sx * 0.775, H(1.43), -1.41, 4); // C pillar
     }
+    for (const sx of [1, -1]) {
+      // fixed quarter panel filling the gap between the rear door's wheel-arch cut and the rear shell
+      this.profile([[-1.36, 1.08], [-1.24, 1.05], [-1.1, 0.98], [-1.0, 0.86], [-0.95, 0.72], [-0.93, 0.58], [-0.93, 0.48], [-1.36, 0.48]], sx > 0 ? 0.772 : -0.808, sx > 0 ? 0.808 : -0.772, 0.006, paint, 0);
+    }
     this.rearDoor(-1, paint, dark);
     this.rearDoor(1, paint, dark);
 
     // ---- interior seen through the glass ----
-    this.box(1.5, 0.02, 2.3, interior, 0, H(0.52), -0.7, 4); // floor carpet
+    this.box(1.38, 0.012, 2.7, interior, 0, H(0.586), -0.75, 4); // floor carpet (on top of the body floor)
     this.buildCockpit(); // dash, live speedometer, steering wheel, seats, windscreen, wipers, headliner, mirror
   }
 
@@ -1233,6 +1244,8 @@ export class VehicleModel {
     this.utube(P(0.8, 1.14, zb), P(0.8, 1.14, zf), 0.018, dark, 0, hinge);
     this.rbox(0.008, 0.56, zf - zb - 0.05, 0.003, this.carGlass(), sx * -0.015, this.gy + 1.42, (zb - zf) / 2, 0, hinge);
     this.rbox(0.02, 0.035, 0.13, 0.008, dark, sx * 0.016, this.gy + 0.99, -0.68, 0, hinge); // handle
+    this.rbox(0.09, 0.06, 0.34, 0.02, dark, ...P(0.737, 0.93, -0.76), 0, hinge); // inside armrest
+    this.rbox(0.06, 0.13, 0.3, 0.02, dark, ...P(0.745, 0.7, -0.72), 0, hinge); // inside map pocket
     this.parts.push({ obj: hinge, stage: 2 });
     this.rearDoors.push(hinge);
   }
