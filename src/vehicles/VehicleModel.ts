@@ -1078,15 +1078,7 @@ export class VehicleModel {
     const steelM = this.pbr(0x3a3f45, { metalness: 0.5, roughness: 0.55 });
     const castM = this.pbr(0x6d737a, { metalness: 0.85, roughness: 0.4 });
     const tankM = this.pbr(0x1f2226, { metalness: 0.2, roughness: 0.8 });
-    const springM = this.pbr(0xd8a21a, { metalness: 0.5, roughness: 0.4 });
     const underM = this.pbr(0x2a2d31, { metalness: 0.1, roughness: 0.9 });
-    const coil = (x: number, z: number): void => {
-      const pts: THREE.Vector3[] = [];
-      for (let i = 0; i <= 60; i++) { const t = i / 60; const an = t * Math.PI * 2 * 6; pts.push(new THREE.Vector3(x + Math.cos(an) * 0.055, H(0.46 + t * 0.2), z + Math.sin(an) * 0.055)); }
-      const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 90, 0.012, 5);
-      this.geos.push(g);
-      this.parts.push({ obj: this.mesh(g, springM, 0, 0, 0), stage: 0 });
-    };
     for (const sx of [1, -1]) {
       this.tube(PT(sx * 0.42, 0.3, -1.95), PT(sx * 0.42, 0.3, 1.95), 0.05, steelM, 0); // ladder rail
       this.tube(PT(sx * 0.65, 0.68, 1.2), PT(sx * 0.65, 0.42, 1.2), 0.02, dark, 0); // front damper
