@@ -87,7 +87,7 @@ import { AmbientNature } from '../audio/AmbientNature';
 import { AnimalCallDriver } from '../audio/AnimalSounds';
 import type { TerrainSample } from '../terrain/Lakes';
 import { Fishing } from '../hunting/Fishing';
-import type { SavePoint } from '../save/SaveStore';
+import { registerProgress, storedProgress, type SavePoint } from '../save/SaveStore';
 import { FishingZone } from '../fishing/FishingZone';
 import { RouteGuide } from '../missions/RouteGuide';
 import { FishTrade } from '../economy/FishTrade';
@@ -1121,6 +1121,11 @@ export class Engine {
       changed: () => this.fishing.refresh(),
       hunt: this.huntBag,
     });
+    // Save game: the hunting bag and the fishing kit (rod, baits, basket, records) come back from the save and go into the next one.
+    this.huntBag.restore(storedProgress('evc.hunt.v1'), this.time.elapsed);
+    this.fishing.profile.restore(storedProgress('evc.fish.v1'), this.time.elapsed);
+    registerProgress('evc.hunt.v1', () => this.huntBag.serialize(this.time.elapsed));
+    registerProgress('evc.fish.v1', () => this.fishing.profile.serialize(this.time.elapsed));
     this.voice = new VoiceManager(new Subtitles(container));
     this.streetVoices = new StreetVoices({
       people: () => this.people.onFoot,

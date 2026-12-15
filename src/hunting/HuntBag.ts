@@ -59,4 +59,28 @@ export class HuntBag {
     return i < 0 ? null : this.items.splice(i, 1)[0];
   }
   totalKg(): number { return Math.round(this.items.reduce((a, q) => a + q.kg, 0) * 10) / 10; }
+
+  // ---- SAVE GAME: the bag is kept with the other progress. The age of a carcass is saved in whole minutes (a steady text = no useless saves). ----
+  serialize(now: number): string {
+    return JSON.stringify({ fined: this.fined, shot: this.shot, next: this.nextId, items: this.items.map(({ t, ...rest }) => ({ ...rest, age: Math.round(Math.max(0, now - t) / 60) * 60 })) });
+  }
+
+  /** Puts a saved bag back (a bad or missing text changes nothing). `now` = the game clock at load time. */
+  restore(raw: string | null, now: number): void {
+    if (!raw) return;
+    try {
+      const j = JSON.parse(raw) as { fined?: unknown; shot?: unknown; next?: unknown; items?: unknown };
+      const num = (v: unknown, d = 0): number => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+      const list: HuntItem[] = [];
+      for (const q of Array.isArray(j.items) ? (j.items as Record<string, unknown>[]) : []) {
+        if (typeof q?.name !== 'string' || (q.kind !== 'animal' && q.kind !== 'bird')) continue;
+        list.push({ id: num(q.id, list.length + 1), name: q.name, kg: Math.max(0, num(q.kg)), kind: q.kind, t: now - Math.max(0, num(q.age)), sp: typeof q.sp === 'string' ? q.sp : undefined });
+      }
+      this.items.length = 0;
+      this.items.push(...list);
+      this.fined = Math.max(0, num(j.fined));
+      this.shot = Math.max(0, num(j.shot));
+      this.nextId = Math.max(num(j.next, 1), ...list.map((q) => q.id + 1), 1);
+    } catch { /* damaged text: start with an empty bag */ }
+  }
 }

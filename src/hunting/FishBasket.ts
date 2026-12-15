@@ -73,6 +73,42 @@ export class FishProfile {
 
   bestRod(): RodId { return [...ROD_ORDER].reverse().find((r) => this.ownedRods.has(r)) ?? 'bamboo'; }
 
+  // ---- SAVE GAME: rod, baits, ice box, basket and the record book are kept with the other progress (fish age in whole minutes). ----
+  serialize(now: number): string {
+    return JSON.stringify({
+      rod: this.rod, rods: [...this.ownedRods], bait: this.bait, baits: this.baits, ice: this.hasIce, caught: this.caught, earned: this.earned, best: this.best, next: this.nextId,
+      basket: this.basket.map((f) => ({ id: f.id, sp: f.sp, kg: f.kg, age: Math.round(Math.max(0, now - f.t) / 60) * 60 })),
+    });
+  }
+
+  /** Puts a saved profile back (a bad or missing text changes nothing). `now` = the game clock at load time. */
+  restore(raw: string | null, now: number): void {
+    if (!raw) return;
+    try {
+      const j = JSON.parse(raw) as Record<string, unknown>;
+      const num = (v: unknown, d = 0): number => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+      const rods = (Array.isArray(j.rods) ? j.rods : []).filter((r): r is RodId => ROD_ORDER.includes(r as RodId));
+      const basket: CaughtFish[] = [];
+      for (const q of (Array.isArray(j.basket) ? j.basket : []) as Record<string, unknown>[]) {
+        if (typeof q?.sp !== 'string' || !FISH_BY_ID[q.sp] || basket.length >= BASKET_MAX) continue;
+        basket.push({ id: num(q.id, basket.length + 1), sp: q.sp, kg: Math.max(0, num(q.kg)), t: now - Math.max(0, num(q.age)) });
+      }
+      this.ownedRods.clear();
+      for (const r of ['bamboo', ...rods] as RodId[]) this.ownedRods.add(r);
+      this.rod = this.ownedRods.has(j.rod as RodId) ? (j.rod as RodId) : 'bamboo';
+      for (const b of BAIT_ORDER) this.baits[b] = Math.max(0, Math.floor(num((j.baits as Record<string, unknown> | undefined)?.[b], this.baits[b])));
+      this.bait = BAIT_ORDER.includes(j.bait as BaitId) ? (j.bait as BaitId) : this.bait;
+      this.hasIce = j.ice === true;
+      this.caught = Math.max(0, Math.floor(num(j.caught)));
+      this.earned = Math.max(0, num(j.earned));
+      for (const k of Object.keys(this.best)) delete this.best[k];
+      for (const [sp, kg] of Object.entries((j.best ?? {}) as Record<string, unknown>)) if (FISH_BY_ID[sp]) this.best[sp] = Math.max(0, num(kg));
+      this.basket.length = 0;
+      this.basket.push(...basket);
+      this.nextId = Math.max(num(j.next, 1), ...basket.map((f) => f.id + 1), 1);
+    } catch { /* damaged text: keep what is there */ }
+  }
+
   describe(f: CaughtFish): string { return `${FISH_BY_ID[f.sp]?.bn ?? f.sp} ${f.kg.toFixed(2)} কেজি`; }
   rodName(): string { return RODS[this.rod].bn; }
 }

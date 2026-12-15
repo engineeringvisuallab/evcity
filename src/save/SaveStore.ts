@@ -7,7 +7,13 @@ const LOCAL = 'evcity.save.v1';
 const URL_ = '/__evcity/save';
 const HEADERS = { 'x-evcity-save': '1', 'content-type': 'application/json' };
 /** Progress records; graphics and other settings are not part of a game and are never reset. */
-export const PROGRESS_KEYS = ['evcity.gold.v2', 'evc.missions.v1', 'evc.crime.v1', 'spokenEnglish.done', 'spokenEnglish.visits'];
+export const PROGRESS_KEYS = ['evcity.gold.v2', 'evc.missions.v1', 'evc.crime.v1', 'spokenEnglish.done', 'spokenEnglish.visits', 'evc.hunt.v1', 'evc.fish.v1'];
+
+/** Things that live in memory while playing (hunting bag, fish basket ...): they hand over their text here when the game saves. */
+const providers = new Map<string, () => string | null>();
+export function registerProgress(key: string, get: () => string | null): void { providers.set(key, get); }
+/** The text that applyProgress() put in place for this key (null = a new game or nothing saved yet). */
+export function storedProgress(key: string): string | null { try { return localStorage.getItem(key); } catch { return null; } }
 
 const valid = (s: unknown): s is SaveData => !!s && typeof (s as SaveData).name === 'string' && typeof (s as SaveData).time === 'number' && typeof (s as SaveData).progress === 'object';
 
@@ -34,6 +40,7 @@ export async function loadSaves(): Promise<SaveData[]> {
 export function readProgress(): Record<string, string> {
   const out: Record<string, string> = {};
   for (const k of PROGRESS_KEYS) { const v = localStorage.getItem(k); if (v !== null) out[k] = v; }
+  for (const [k, get] of providers) { try { const v = get(); if (v !== null) out[k] = v; } catch { /* keep the older text */ } }
   return out;
 }
 

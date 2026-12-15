@@ -6,8 +6,8 @@ import type { VehicleId } from '../vehicles/VehicleSpec';
 export const GoldConfig = {
   /** Gold the player owns at the start of every game. */
   startBalance: 10000,
-  /** true = the purse is kept in the browser between reloads; false = every new game starts with `startBalance`. */
-  persist: false,
+  /** true = the purse is kept between reloads (and goes into the save file with the other progress); false = every game starts with `startBalance`. */
+  persist: true,
 
   // ---- FINES ----
   /** Fine for crossing the stop line of a RED traffic light (the player's vehicle). */
