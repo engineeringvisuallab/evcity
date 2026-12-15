@@ -193,33 +193,6 @@ const JEEP_SILL = 0.58;
 const JEEP_ARCH_GAP = 0.105; // wheel arch opening = tyre radius + this
 const JEEP_FLARE_BAND = 0.085; // width of the flat flare face around the arch
 const JEEP_FLARE_OUT = 0.125; // flare + skirt reach this far (radially) beyond the arch opening
-const JEEP_SHELL: Section[] = [
-  { z: -1.97, w: 0.7, hb: 0.54, ht: 1.08, r: 0.1 },
-  { z: -1.9, w: 0.78, hb: 0.49, ht: 1.11, r: 0.1 },
-  { z: -1.76, w: 0.865, hb: 0.48, ht: 1.12, r: 0.09 },
-  { z: 0.5, w: 0.865, hb: 0.48, ht: 1.12, r: 0.09 },
-  { z: 0.64, w: 0.84, hb: 0.48, ht: 1.12, r: 0.09 },
-  { z: 0.7, w: 0.68, hb: 0.52, ht: 1.14, r: 0.15, rb: 0.05 },
-  { z: 1.3, w: 0.63, hb: 0.54, ht: 1.125, r: 0.16, rb: 0.05 },
-  { z: 1.82, w: 0.57, hb: 0.54, ht: 1.09, r: 0.16, rb: 0.05 },
-  { z: 1.9, w: 0.53, hb: 0.57, ht: 1.05, r: 0.13, rb: 0.05 },
-];
-
-/** Jeep: boxy greenhouse (glass), nearly upright windscreen. Rounded roof edges, softly raked screen. */
-const JEEP_CABIN: Section[] = smoothSections(
-  [
-    { z: -1.9, w: 0.855, hb: 1.05, ht: 1.3, r: 0.03, rb: 0.02 },
-    { z: -1.86, w: 0.855, hb: 1.05, ht: 1.84, r: 0.18, rb: 0.02 },
-    { z: -1.7, w: 0.855, hb: 1.05, ht: 1.86, r: 0.2, rb: 0.02 },
-    { z: 0.2, w: 0.855, hb: 1.05, ht: 1.86, r: 0.2, rb: 0.02 },
-    { z: 0.38, w: 0.855, hb: 1.05, ht: 1.84, r: 0.19, rb: 0.02 },
-    { z: 0.48, w: 0.855, hb: 1.05, ht: 1.64, r: 0.1, rb: 0.02 },
-    { z: 0.57, w: 0.855, hb: 1.05, ht: 1.36, r: 0.06, rb: 0.02 },
-    { z: 0.64, w: 0.855, hb: 1.05, ht: 1.12, r: 0.02, rb: 0.02 },
-  ],
-  30,
-);
-
 let busSignTex: THREE.CanvasTexture | null = null;
 let busSignMat: THREE.MeshBasicMaterial | null = null;
 /** Lit destination board on the front of the bus (one shared texture). */
@@ -1017,10 +990,9 @@ export class VehicleModel {
       this.parts.push({ obj: bez, stage: 2 }, { obj: lens, stage: 2 }, { obj: rg, stage: 2 });
       this.box(0.03, 0.07, 0.16, amber, sx * 0.868, H(0.9), 1.82, 2); // side marker on the fender
       this.box(0.13, 0.26, 0.05, tail, sx * 0.66, H(0.9), -1.975, 2);
-      // bonnet latches on the sides, tow shackles, side step
+      // bonnet latches on the sides, tow shackles (the side step is built after the stretch: jeepSideSteps)
       this.box(0.03, 0.09, 0.07, dark, sx * 0.6, H(1.125), 1.45, 3);
       this.box(0.06, 0.11, 0.08, steel, sx * 0.5, H(0.56), 2.22, 1); // tow hook
-      this.box(0.19, 0.05, 1.12, trim, sx * 0.9, H(0.44), -0.02, 3);
     }
     this.tube([-0.855, H(1.862), 0.388], [0.855, H(1.862), 0.388], 0.042, paint, 4); // windscreen header
     this.tube([-0.855, H(1.13), 0.655], [0.855, H(1.13), 0.655], 0.03, paint, 4); // windscreen base
@@ -1034,23 +1006,6 @@ export class VehicleModel {
     for (let k = -2; k <= 2; k++) this.rbox(0.022, 0.34, 0.02, 0.008, paint, k * 0.085, 0.005, 0.028, 2, grille); // 5 fins -> 6 black slots, black frame round them
     this.logo('mark', false, 0.09, 0.09, 0, 0.255, 0.032, 0, 2, grille);
     this.box(0.34, 0.1, 0.012, plate, 0, H(0.53), -2.19, 2); // rear plate
-
-    this.shapedDoor(JEEP_SHELL, -0.48, 0.45, paint, trim, paint, glass, JEEP_CABIN); // driver's door (right-hand drive)
-    for (const [sx, door] of [[-1, this.driverDoor!], [1, this.passengerDoor!]] as const) {
-      const hx = door.position.x;
-      const P = (x: number, h: number, z: number): [number, number, number] => [sx * x - hx, H(h), z - 0.45];
-      // window frame that opens with the door
-      const frame = [P(0.852, 1.13, -0.46), P(0.852, 1.70, -0.46), P(0.852, 1.74, -0.41), P(0.852, 1.74, 0.36), P(0.852, 1.70, 0.41), P(0.855, 1.13, 0.45)];
-      for (let i = 0; i < frame.length - 1; i++) this.utube(frame[i], frame[i + 1], 0.034, paint, 0, door);
-      this.utube(P(0.865, 1.14, -0.46), P(0.865, 1.14, 0.45), 0.018, dark, 0, door);
-      this.utube(P(0.865, 1.16, 0.38), P(1.025, 1.28, 0.38), 0.018, trim, 0, door); // mirror arm
-      this.rbox(0.09, 0.2, 0.13, 0.035, trim, sx * 1.065 - hx, H(1.33), -0.07, 0, door); // mirror
-      this.logo('wordmark', false, 0.66, 0.165, sx * 0.873 - hx, H(0.79), -0.48, sx * (Math.PI / 2), 0, door);
-      // inside of the door: armrest, map pocket and a pull strap (the inner panel is body paint, like a real Jeep)
-      this.rbox(0.09, 0.06, 0.5, 0.02, dark, ...P(0.73, 0.88, -0.05), 0, door);
-      this.rbox(0.06, 0.15, 0.5, 0.02, dark, ...P(0.74, 0.68, -0.03), 0, door);
-      this.rbox(0.03, 0.03, 0.2, 0.01, chrome, ...P(0.765, 0.99, -0.12), 0, door);
-    }
 
     // ---- rear recovery plate, fog lamps on the bumper ----
     this.box(0.5, 0.05, 0.2, steel, 0, H(0.42), -2.06, 2); // rear recovery plate
@@ -1166,8 +1121,10 @@ export class VehicleModel {
       this.box(0.006, 0.012, 0.5, dark, sx * 0.867, H(1.04), -1.7, 0); // shoulder groove (rear quarter only, not across the door opening)
     }
     this.jeepSkin();
+    this.jeepFrontDoors(paint, trim, dark, chrome);
     this.rearDoor(-1, paint, dark);
     this.rearDoor(1, paint, dark);
+    this.jeepSideSteps(trim, dark, steel);
 
     // ---- interior seen through the glass ----
     this.box(1.38, 0.012, 2.5, interior, 0, H(0.586), -0.78, 4); // floor carpet (on top of the body floor)
@@ -1422,34 +1379,216 @@ export class VehicleModel {
     }
   }
 
-  /** Jeep rear side door: its lower back corner is cut round the rear wheel flare (circle round the axle); hinged at the front edge. */
+  /**
+   * ONE door panel as a single-layer skin (Roktim 2026-12-15, Step 5: "door ekhono mota box-moto, ek layer skin kora hoy ni").
+   * Outer face (gentle crown + one shoulder crease), rolled edge, short flange and a flat inner panel are ONE continuous surface:
+   * no stacked outer slab / inner slab / box. Built into `hinge` (hinge axis at x = sx * W, z = zHinge); `top` and `bot(z)` are heights above the ground.
+   * rad = silhouette corner radii [rear-bottom, front-bottom, front-top, rear-top] (0 = only the edge roll).
+   */
+  private jeepDoorSkin(sx: 1 | -1, zRear: number, zHinge: number, bot: (z: number) => number, top: number, rad: [number, number, number, number], mat: THREE.Material, hinge: THREE.Group): void {
+    const r1 = 0.03; // outer edge roll
+    const r2 = 0.02; // inner edge roll
+    const D = 0.07; // door thickness (real doors are about 7-9 cm)
+    const zA = zRear + 0.004; // small shut-line gap at the rear edge
+    const zB = zHinge - 0.004; // and at the hinge edge
+    const Hd = top - JEEP_SILL;
+    const Wf = zB - zA - 2 * r1; // the flat face is the silhouette shrunk by the edge roll
+    const Hf = Hd - 2 * r1;
+    const nz = 34;
+    const nh = 24;
+    const P: number[] = [];
+    const I: number[] = [];
+    const Xs: number[] = []; // door space: X = outward distance from the body wall plane, kept per vertex for the inner-face test
+    const Ys: number[] = [];
+    const Zs: number[] = [];
+    const add = (X: number, h: number, z: number): number => {
+      P.push(sx * X, this.gy + h, z - zHinge);
+      Xs.push(X);
+      Ys.push(h);
+      Zs.push(z);
+      return Xs.length - 1;
+    };
+    const tri = (a: number, b: number, c: number): void => {
+      if (sx > 0) I.push(a, b, c);
+      else I.push(a, c, b); // mirrored side: keep the same outward facing
+    };
+    const corner: [number, number, number][] = [[0, 0, rad[0]], [Wf, 0, rad[1]], [Wf, Hf, rad[2]], [0, Hf, rad[3]]];
+    const round = (a: number, b: number): [number, number] => {
+      for (const [ca, cb, r] of corner) {
+        if (r <= 0) continue;
+        const sa = ca === 0 ? 1 : -1;
+        const sb = cb === 0 ? 1 : -1;
+        const ex = r - (a - ca) * sa; // vector from the arc centre towards the corner
+        const ey = r - (b - cb) * sb;
+        if (ex > 0 && ey > 0) {
+          const len = Math.hypot(ex, ey);
+          const k = Math.max(ex, ey) / len; // concentric squares -> concentric circles: a quarter disc
+          return [ca + sa * (r - ex * k), cb + sb * (r - ey * k)];
+        }
+      }
+      return [a, b];
+    };
+    const offAt = (v: number, h: number): number => 0.003 + 0.003 * Math.sin(Math.PI * v) + 0.006 * Math.exp(-(((h - 0.95) / 0.03) ** 2)); // crown + shoulder crease
+
+    // outer face
+    const ids: number[][] = [];
+    for (let i = 0; i < nz; i++) {
+      const col: number[] = [];
+      for (let j = 0; j < nh; j++) {
+        const [pa, pb] = round((Wf * i) / (nz - 1), (Hf * j) / (nh - 1));
+        const z = zA + r1 + pa;
+        const v = (r1 + pb) / Hd;
+        const bz = bot(z);
+        const h = bz + v * (top - bz);
+        col.push(add(offAt(v, h), h, z));
+      }
+      ids.push(col);
+    }
+    for (let i = 0; i < nz - 1; i++) {
+      for (let j = 0; j < nh - 1; j++) {
+        const A = ids[i][j], B = ids[i + 1][j], C = ids[i + 1][j + 1], Dd = ids[i][j + 1];
+        tri(A, C, B);
+        tri(A, Dd, C);
+      }
+    }
+
+    // perimeter of the face, counter-clockwise seen in (z, height)
+    const loop: number[] = [];
+    for (let i = 0; i < nz; i++) loop.push(ids[i][0]);
+    for (let j = 1; j < nh; j++) loop.push(ids[nz - 1][j]);
+    for (let i = nz - 2; i >= 0; i--) loop.push(ids[i][nh - 1]);
+    for (let j = nh - 2; j >= 1; j--) loop.push(ids[0][j]);
+    const L = loop.length;
+    const out: [number, number][] = loop.map((_, k) => {
+      const a = loop[(k + L - 1) % L], b = loop[(k + 1) % L];
+      const tz = Zs[b] - Zs[a], th = Ys[b] - Ys[a];
+      const len = Math.hypot(tz, th) || 1;
+      return [th / len, -tz / len]; // outward normal in the (z, height) plane
+    });
+    const prof: [number, number][] = []; // [outward, depth]
+    for (let j = 1; j <= 3; j++) { const a = (Math.PI / 2) * (j / 3); prof.push([r1 * Math.sin(a), r1 * (1 - Math.cos(a))]); } // outer roll (convex)
+    prof.push([r1, D - r2]); // flange
+    for (let j = 1; j <= 3; j++) { const b = (Math.PI / 2) * (j / 3); prof.push([r1 - r2 * (1 - Math.cos(b)), D - r2 + r2 * Math.sin(b)]); } // inner roll
+    let prev = loop;
+    for (const [o, d] of prof) {
+      const ring = loop.map((id, k) => add(Xs[id] - d, Ys[id] + o * out[k][1], Zs[id] + o * out[k][0]));
+      for (let k = 0; k < L; k++) {
+        const k1 = (k + 1) % L;
+        tri(prev[k], prev[k1], ring[k1]);
+        tri(prev[k], ring[k1], ring[k]);
+      }
+      prev = ring;
+    }
+    // inner panel: flat, one polygon from the last ring
+    const poly = prev.map((id) => new THREE.Vector2(Zs[id], Ys[id]));
+    for (const t of THREE.ShapeUtils.triangulateShape(poly, [])) {
+      const [a, b, c] = t.map((q) => prev[q]);
+      const nx = (Ys[b] - Ys[a]) * (Zs[c] - Zs[a]) - (Zs[b] - Zs[a]) * (Ys[c] - Ys[a]);
+      if (nx > 0) tri(a, c, b); // inner panel faces the cabin (-X)
+      else tri(a, b, c);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+    g.setIndex(I);
+    g.computeVertexNormals();
+    this.mesh(g, mat, 0, 0, 0, hinge);
+  }
+
+  /** Flat window glass: ONE sheet (no thickness) polygon `poly` of [z, height] at door-space X, in a hinge group. */
+  private jeepDoorGlass(sx: 1 | -1, zHinge: number, poly: [number, number][], X: number, hinge: THREE.Group): void {
+    const m = this.carGlass();
+    m.side = THREE.DoubleSide;
+    const P: number[] = [];
+    for (const [z, h] of poly) P.push(sx * X, this.gy + h, z - zHinge);
+    const I: number[] = [];
+    for (let k = 1; k < poly.length - 1; k++) I.push(0, k, k + 1);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+    g.setIndex(I);
+    g.computeVertexNormals();
+    this.mesh(g, m, 0, 0, 0, hinge).castShadow = false;
+  }
+
+  /** Jeep front doors (driver's on the right, passenger's on the left): single-layer skin, one glass sheet, window frame, handles, hinged at the front edge. */
+  private jeepFrontDoors(paint: THREE.Material, trim: THREE.Material, dark: THREE.Material, chrome: THREE.Material): void {
+    const W = JEEP_W;
+    const zb = -0.48;
+    const zf = 0.45;
+    const H = (h: number): number => this.gy + h;
+    for (const sx of [-1, 1] as const) {
+      const hinge = new THREE.Group();
+      hinge.position.set(sx * W, 0, zf);
+      this.root.add(hinge);
+      this.jeepDoorSkin(sx, zb, zf, () => JEEP_SILL, JEEP_HT, [0.03, 0.03, 0.03, 0.03], paint, hinge);
+      const hx = sx * W;
+      const P = (x: number, h: number, z: number): [number, number, number] => [sx * x - hx, H(h), z - zf];
+      // window frame that opens with the door
+      const frame = [P(0.852, 1.13, -0.46), P(0.852, 1.70, -0.46), P(0.852, 1.74, -0.41), P(0.852, 1.74, 0.36), P(0.852, 1.70, 0.41), P(0.855, 1.13, 0.45)];
+      for (let i = 0; i < frame.length - 1; i++) this.utube(frame[i], frame[i + 1], 0.034, paint, 0, hinge);
+      this.utube(P(0.865, 1.14, -0.46), P(0.865, 1.14, 0.45), 0.018, dark, 0, hinge); // window sill rubber
+      this.jeepDoorGlass(sx, zf, [[-0.43, 1.12], [-0.43, 1.675], [-0.385, 1.71], [0.345, 1.71], [0.385, 1.675], [0.415, 1.12]], -0.013, hinge);
+      this.utube(P(0.865, 1.16, 0.38), P(1.025, 1.28, 0.38), 0.018, trim, 0, hinge); // mirror arm
+      this.rbox(0.09, 0.2, 0.13, 0.035, trim, sx * 1.065 - hx, H(1.33), -0.07, 0, hinge); // mirror
+      this.logo('wordmark', false, 0.66, 0.165, sx * 0.0095, H(0.79), -0.48, sx * (Math.PI / 2), 0, hinge);
+      this.rbox(0.022, 0.035, 0.15, 0.01, trim, sx * 0.0163, H(1.0), -0.744, 0, hinge); // outside handle
+      this.rbox(0.02, 0.03, 0.1, 0.008, dark, sx * -0.077, H(1.02), -0.7, 0, hinge); // inside release
+      // inside of the door: armrest, map pocket and a pull strap sit on the inner panel (body paint, like a real Jeep)
+      this.rbox(0.09, 0.06, 0.5, 0.02, dark, ...P(0.752, 0.88, -0.05), 0, hinge);
+      this.rbox(0.06, 0.15, 0.5, 0.02, dark, ...P(0.768, 0.68, -0.03), 0, hinge);
+      this.rbox(0.03, 0.03, 0.2, 0.01, chrome, ...P(0.78, 0.99, -0.12), 0, hinge);
+      this.parts.push({ obj: hinge, stage: 2 });
+      if (sx < 0) this.driverDoor = hinge;
+      else this.passengerDoor = hinge;
+    }
+  }
+
+  /** Jeep rear side door: single-layer skin whose lower back corner is cut round the rear wheel flare (circle round the axle); hinged at the front edge. */
   private rearDoor(sx: 1 | -1, paint: THREE.Material, dark: THREE.Material): void {
     const zf = -0.52;
     const zb = -1.36;
     const W = JEEP_W;
-    const { zCut, cutH } = this.jeepArch();
+    const { cutH } = this.jeepArch();
     const hinge = new THREE.Group();
     hinge.position.set(sx * W, 0, zf);
-    const poly: [number, number][] = [[zb, JEEP_HT]];
-    for (let z = zb; z < zCut; z += 0.02) poly.push([z, cutH(z)]);
-    poly.push([zCut, JEEP_SILL], [zf, JEEP_SILL], [zf, JEEP_HT]);
-    const skin = this.profile(poly, sx > 0 ? W - 0.028 : -(W + 0.008), sx > 0 ? W + 0.008 : -(W - 0.028), 0.006, paint, 0);
-    this.parts.pop();
     this.root.add(hinge);
-    hinge.updateMatrixWorld();
-    skin.position.sub(hinge.position);
-    hinge.add(skin);
+    this.jeepDoorSkin(sx, zb, zf, (z) => Math.max(JEEP_SILL, cutH(z)), JEEP_HT, [0, 0.03, 0.03, 0.03], paint, hinge);
     const P = (x: number, h: number, z: number): [number, number, number] => [sx * (x - W), this.gy + h, z - zf];
     const fx = W - 0.013;
     const frame = [P(fx, 1.12, zb), P(fx, 1.70, zb), P(fx, 1.74, zb + 0.05), P(fx, 1.74, zf - 0.05), P(fx, 1.70, zf), P(fx, 1.12, zf)];
     for (let i = 0; i < frame.length - 1; i++) this.utube(frame[i], frame[i + 1], 0.034, paint, 0, hinge);
     this.utube(P(W, 1.14, zb), P(W, 1.14, zf), 0.018, dark, 0, hinge);
-    this.rbox(0.008, 0.58, zf - zb - 0.06, 0.003, this.carGlass(), sx * -0.015, this.gy + 1.425, (zb - zf) / 2, 0, hinge);
-    this.rbox(0.02, 0.035, 0.13, 0.008, dark, sx * 0.016, this.gy + 0.99, -0.68, 0, hinge); // handle
-    this.rbox(0.09, 0.06, 0.34, 0.02, dark, ...P(W - 0.063, 0.93, -0.76), 0, hinge); // inside armrest
-    this.rbox(0.06, 0.13, 0.3, 0.02, dark, ...P(W - 0.055, 0.7, -0.72), 0, hinge); // inside map pocket
+    this.jeepDoorGlass(sx, zf, [[zb + 0.03, 1.12], [zb + 0.03, 1.675], [zb + 0.08, 1.71], [zf - 0.08, 1.71], [zf - 0.03, 1.675], [zf - 0.03, 1.12]], -0.013, hinge);
+    this.rbox(0.022, 0.035, 0.13, 0.01, dark, sx * 0.0163, this.gy + 0.99, -0.68, 0, hinge); // outside handle
+    this.rbox(0.09, 0.06, 0.34, 0.02, dark, ...P(0.752, 0.93, -0.76), 0, hinge); // inside armrest
+    this.rbox(0.06, 0.13, 0.3, 0.02, dark, ...P(0.768, 0.7, -0.72), 0, hinge); // inside map pocket
     this.parts.push({ obj: hinge, stage: 2 });
     this.rearDoors.push(hinge);
+  }
+
+  /**
+   * Side steps (Roxx): one long black tread under the doors between the two wheel flares, rounded ends, anti-slip ribs, stub plates to the rocker
+   * and tube brackets to the ladder frame. Built in final coordinates (after stretchRear), so it does not get stretched.
+   */
+  private jeepSideSteps(trim: THREE.Material, dark: THREE.Material, steel: THREE.Material): void {
+    const { hc, ra, zF, zR } = this.jeepArch();
+    const ro = ra + JEEP_FLARE_OUT + 0.01; // keep clear of the flare skirt
+    const top = 0.46;
+    const dh = top - hc;
+    const z0 = zR + Math.sqrt(ro * ro - dh * dh); // rear end: just in front of the rear flare
+    const z1 = zF - Math.sqrt(ro * ro - dh * dh); // front end: just behind the front flare
+    const len = z1 - z0;
+    const zc = (z0 + z1) / 2;
+    const xc = 0.885;
+    for (const sx of [1, -1]) {
+      this.rbox(0.125, 0.036, len, 0.016, trim, sx * xc, top - 0.018, zc, 3); // tread
+      const n = 13;
+      for (let k = 0; k < n; k++) this.rbox(0.1, 0.008, 0.035, 0.003, dark, sx * xc, top + 0.001, z0 + 0.06 + ((len - 0.12) * k) / (n - 1), 3); // anti-slip ribs
+      for (const f of [0.14, 0.5, 0.86]) {
+        const z = z0 + len * f;
+        this.rbox(0.05, 0.03, 0.12, 0.008, dark, sx * 0.84, top + 0.0, z, 3); // stub plate up to the rocker
+        this.tube([sx * 0.86, this.gy + top - 0.04, z], [sx * 0.47, this.gy + 0.31, z], 0.012, steel, 3); // bracket to the frame rail
+      }
+    }
   }
 
   /** EVCity Volt GT: low, wide electric hypercar. Gloss graphite paint, glass canopy, teal LED signature, active rear wing, diffuser. */
