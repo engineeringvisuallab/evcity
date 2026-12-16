@@ -979,11 +979,13 @@ export class Engine {
         { id: 'rickshaw', icon: '🚲' }, { id: 'auto', icon: '🛺' },
         { id: 'sedan', icon: '🚗' }, { id: 'jeep', icon: '🚙' }, { id: 'hypercar', icon: '🏎️' }, { id: 'evhypar', icon: '🚘' }, { id: 'suprim', icon: '🛸' },
         { id: 'bus', icon: '🚌' }, { id: 'tank', icon: '🪖' },
-        { id: 'tractor', icon: '🚜' }, { id: 'combine', icon: '🌾' }, { id: 'pickup', icon: '🛻' }, { id: 'truck', icon: '🚚' }, { id: 'tanker', icon: '⛽' },
+        { id: 'tractor', icon: '🚜' }, { id: 'combine', icon: '🌾' }, { id: 'pickup', icon: '🛻' }, { id: 'truck', icon: '🚚' }, { id: 'tanker', icon: '⛽' }, { id: 'potato', icon: '🥔' },
       ].map((v) => ({ ...v, label: SPECS[v.id as keyof typeof SPECS].nameBn })).concat([{ id: 'heli', icon: '🚁', label: HELI.nameBn }, { id: 'speedboat', icon: '🚤', label: BOAT.nameBn }]),
       (id) => this.summonVehicle(id),
       this.renderer.domElement,
       () => !!this.vehicles.driver?.spec.amphibious || (this.player.swimming && !this.player.inVehicle), // N = flight mode while driving the Suprim; N = speedboat while swimming (handled in the key code)
+      (['sedan', 'jeep', 'potato', 'hypercar', 'evhypar', 'suprim', 'pickup', 'rickshaw', 'auto', 'bus', 'truck', 'tanker', 'tractor', 'combine', 'tank'] as const)
+        .map((id) => ({ id, label: SPECS[id].nameBn })),
     );
 
     bootMark('N menu');
@@ -1700,7 +1702,7 @@ export class Engine {
       this.renderer.shadowMap.autoUpdate = true; // back to every frame (medium / high)
       this.shadowTick = 0;
     }
-    this.renderer.render(this.scene, this.camera);
+    if (!this.vehicleMenu.isViewing) this.renderer.render(this.scene, this.camera); // the 3D showroom covers the whole screen
     this.videoRecorder.onFrame(performance.now()); // video recorder: copies this frame (no-op while not recording)
     this.perf.update(dt); // after the draw: renderer.info holds this frame's numbers
     this.input.endFrame();
@@ -2149,7 +2151,10 @@ export class Engine {
     const x = pw.x + rx * best[0] + fx * best[1], z = pw.z + rz * best[0] + fz * best[1];
     const nose = Math.atan2(fx, fz);
     if (heli) this.helis.summon(new THREE.Vector3(x, T.heightAt(x, z) + 1.5, z), nose);
-    else this.vehicles.summon(spec!, x, z, nose, deckY);
+    else {
+      const body = this.vehicleMenu.paintOf(id); // colour picked in the 3D viewer
+      this.vehicles.summon(body === undefined ? spec! : { ...spec!, look: { ...spec!.look, body } }, x, z, nose, deckY);
+    }
     this.lastSummon.set(id, now);
     return null;
   }

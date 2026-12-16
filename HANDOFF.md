@@ -1,3 +1,10 @@
+## 2026-12-16: build fix + N menu 3D showroom (gari rong)
+- Build error: `VehicleLights.ts` DEF e `potato` chilo na, jog kora hoyeche.
+- N menu -> "3D শোরুম · রং বদলান": `src/ui/VehicleViewer.ts` (notun, nijer renderer, dark studio; drag / pinch / wheel / arrow), rong `src/vehicles/VehiclePaints.ts` (potato-car pack theke shudhu color).
+- Rong localStorage e thake; N menu theke DAKA notun garite boshe (agei rasta-y thaka gari / traffic bodlay na). Save theke fire asha gari-te rong thake kina check hoy ni.
+- N menu te Potato CAR jog holo. 3D khola thakle main world draw hoy na (`Engine.ts`).
+- Model / wheel / physics bodlano hoy ni. `npm run build` OK; viewer headless browser e dekha; **game er vitore user er dekha baki**.
+
 # HANDOFF - EVCity (engineering-visual-city 0.9.0)
 
 Anyone (developer or AI) should be able to continue from this file. Read it first, then the newest CHANGES_*.md.

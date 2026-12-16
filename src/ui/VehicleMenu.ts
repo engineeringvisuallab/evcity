@@ -1,5 +1,6 @@
 import { UI_FONT } from './theme';
 import { bn } from '../i18n';
+import { VehicleViewer, type ViewerItem } from './VehicleViewer';
 
 export interface VehicleMenuItem {
   id: string;
@@ -22,6 +23,7 @@ export class VehicleMenu {
   private grid = document.createElement('div');
   private note = document.createElement('div');
   private style = document.createElement('style');
+  private viewer: VehicleViewer;
 
   constructor(
     parent: HTMLElement,
@@ -31,7 +33,19 @@ export class VehicleMenu {
     private lockTarget?: HTMLElement,
     /** While this returns true the N key is left to the game (the Suprim uses N for flight mode). */
     private blocked: () => boolean = () => false,
+    /** Vehicles that can be looked at in the 3D viewer. */
+    viewerItems: ViewerItem[] = [],
   ) {
+    this.viewer = new VehicleViewer(
+      parent,
+      viewerItems,
+      (id) => {
+        const err = this.onChoose(id);
+        if (err) this.viewer.showNote(err);
+        else this.close(true);
+      },
+      () => this.open(),
+    );
     this.style.textContent = `
       .evc-vm-choice:hover { background:rgba(255,210,31,.14)!important; border-color:#ffd21f!important; }
       .evc-vm-choice:focus-visible,.evc-vm-close:focus-visible { outline:3px solid #fff; outline-offset:3px; }
@@ -82,7 +96,20 @@ export class VehicleMenu {
       this.grid.appendChild(b);
     });
 
-    this.panel.append(title, sub, this.grid, this.note, close);
+    const view = document.createElement('button');
+    view.type = 'button';
+    view.className = 'evc-vm-close';
+    view.textContent = '✨ 3D শোরুম · রং বদলান';
+    Object.assign(view.style, {
+      display: 'block', width: '100%', marginBottom: '14px', padding: '13px 16px', borderRadius: '12px', border: '1px solid #d4be94',
+      background: 'linear-gradient(120deg,#14161b,#2a2620)', color: '#d4be94', font: `700 16px ${UI_FONT}`, cursor: 'pointer',
+    });
+    view.addEventListener('click', () => {
+      this.overlay.style.display = 'none';
+      this.viewer.open();
+    });
+
+    this.panel.append(title, sub, view, this.grid, this.note, close);
     this.overlay.appendChild(this.panel);
     this.overlay.addEventListener('click', (e) => { if (e.target === this.overlay) this.close(); });
     parent.appendChild(this.overlay);
@@ -91,10 +118,11 @@ export class VehicleMenu {
   }
 
   get isOpen(): boolean {
-    return this.overlay.style.display === 'flex';
+    return this.overlay.style.display === 'flex' || this.viewer.isOpen; // the game treats the viewer as part of the menu
   }
 
   open(): void {
+    this.viewer.close();
     this.note.style.display = 'none';
     this.overlay.style.display = 'flex';
     if (document.pointerLockElement) document.exitPointerLock(); // the mouse is needed for the buttons
@@ -102,6 +130,7 @@ export class VehicleMenu {
 
   close(relock = false): void {
     this.overlay.style.display = 'none';
+    this.viewer.close();
     if (relock) this.relock();
   }
 
@@ -112,6 +141,16 @@ export class VehicleMenu {
     } catch {
       /* the browser refused (e.g. the lock was just released): the first click on the game locks it again */
     }
+  }
+
+  /** True while the 3D viewer covers the screen (the game need not draw the world then). */
+  get isViewing(): boolean {
+    return this.viewer.isOpen;
+  }
+
+  /** Body colour chosen in the viewer for this vehicle id. */
+  paintOf(id: string): number | undefined {
+    return this.viewer.paintOf(id);
   }
 
   private pick(id: string): void {
@@ -137,6 +176,15 @@ export class VehicleMenu {
       return;
     }
     if (!this.isOpen) return;
+    if (this.viewer.isOpen) {
+      if (e.code === 'Tab' || e.code === 'Enter' || e.code === 'Space') { e.stopImmediatePropagation(); return; } // button focus, not the game
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (e.code === 'Escape') this.open();
+      else if (e.code === 'ArrowLeft') this.viewer.step(-1);
+      else if (e.code === 'ArrowRight') this.viewer.step(1);
+      return;
+    }
     if (e.code === 'Escape') {
       e.stopImmediatePropagation();
       this.close();
@@ -152,6 +200,7 @@ export class VehicleMenu {
 
   dispose(): void {
     window.removeEventListener('keydown', this.onKey, true);
+    this.viewer.dispose();
     this.overlay.remove();
     this.style.remove();
   }
