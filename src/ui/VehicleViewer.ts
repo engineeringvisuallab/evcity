@@ -8,7 +8,8 @@ import { VEHICLE_PAINTS } from '../vehicles/VehiclePaints';
 import { UI_FONT } from './theme';
 
 export interface ViewerItem {
-  id: VehicleId;
+  /** A VehicleSpec id, or one without a 3D model here (helicopter, speedboat): it can only be called. */
+  id: string;
   label: string;
 }
 
@@ -54,8 +55,8 @@ export class VehicleViewer {
   constructor(
     parent: HTMLElement,
     private items: ViewerItem[],
-    private onCall: (id: VehicleId) => void,
-    private onBack: () => void,
+    private onCall: (id: string) => void,
+    private onExit: () => void,
   ) {
     Object.assign(this.root.style, {
       position: 'fixed', inset: '0', zIndex: '86', display: 'none', flexDirection: 'column', pointerEvents: 'auto', color: '#fff',
@@ -83,9 +84,9 @@ export class VehicleViewer {
     spacer.style.flex = '1';
     this.turnBtn = this.button('⟳ ঘোরানো', () => { this.turntable = !this.turntable; this.mark(this.turnBtn, this.turntable); });
     this.mark(this.turnBtn, true);
-    const call = this.button('গাড়ি ডাকুন', () => this.onCall(this.items[this.index].id));
+    const call = this.button('গাড়ি ডাকুন (Enter)', () => this.call());
     this.mark(call, true);
-    row.append(this.swatches, this.paintName, spacer, this.turnBtn, this.button('← মেনু', () => this.onBack()), call);
+    row.append(this.swatches, this.paintName, spacer, this.turnBtn, this.button('✕ বন্ধ (N)', () => this.onExit()), call);
     Object.assign(this.note.style, { display: 'none', fontSize: '13px', color: '#ff9d9d' });
     dock.append(this.list, row, this.note);
     this.root.append(this.stage, dock);
@@ -147,6 +148,11 @@ export class VehicleViewer {
   showNote(text: string): void {
     this.note.textContent = text;
     this.note.style.display = 'block';
+  }
+
+  /** Bring the vehicle on show to the player. */
+  call(): void {
+    this.onCall(this.items[this.index].id);
   }
 
   /** Next / previous vehicle (arrow keys). */
@@ -237,7 +243,14 @@ export class VehicleViewer {
     if (!this.scene) return;
 
     this.disposeModel();
-    const base = SPECS[item.id];
+    const base = SPECS[item.id as VehicleId] as (typeof SPECS)[VehicleId] | undefined;
+    this.plinth.visible = !!base;
+    if (!base) {
+      this.swatches.replaceChildren();
+      this.paintName.textContent = '';
+      this.showNote('এটার 3D ভিউ এখানে নেই — "গাড়ি ডাকুন" চাপলেই চলে আসবে।');
+      return;
+    }
     const paint = this.paints[item.id];
     const spec = paint === undefined ? base : { ...base, look: { ...base.look, body: paint } };
     const model = new VehicleModel(spec);
@@ -260,7 +273,7 @@ export class VehicleViewer {
 
     this.radius = Math.hypot(base.half.x, base.half.z) + 0.3;
     this.buildPlinth(this.radius * 1.12);
-    this.buildSwatches(item.id, base.look.body, paintable);
+    this.buildSwatches(item.id as VehicleId, base.look.body, paintable);
   }
 
   private buildSwatches(id: VehicleId, factory: number, paintable: boolean): void {

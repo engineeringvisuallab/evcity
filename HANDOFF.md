@@ -1,3 +1,8 @@
+## 2026-12-16 (2): N = sorasori showroom, traffic e sedan beshi
+- N chaplei 3D showroom (purono button-menu bad). Heli / speedboat list-e ache (3D nei, shudhu daka). Arrow = gari bodol, Enter = daka, N / Esc = bondho.
+- Traffic weight: sedan 0.15 -> 0.47, potato 0.35 -> 0.03.
+- **Game er vitore user er dekha baki.**
+
 ## 2026-12-16: build fix + N menu 3D showroom (gari rong)
 - Build error: `VehicleLights.ts` DEF e `potato` chilo na, jog kora hoyeche.
 - N menu -> "3D শোরুম · রং বদলান": `src/ui/VehicleViewer.ts` (notun, nijer renderer, dark studio; drag / pinch / wheel / arrow), rong `src/vehicles/VehiclePaints.ts` (potato-car pack theke shudhu color).

@@ -177,7 +177,7 @@ export const SEDAN: VehicleSpec = {
   maxSteer: 0.55,
   cd: 0.32,
   frontalArea: 2.1,
-  use: USE.car(0.15), // 2026-12-16: was 0.4 (fewer sedans in traffic)
+  use: USE.car(0.47), // 2026-12-16: was 0.15 (sedan is the common car in traffic)
   look: { kind: 'sedan', body: 0xb8302a, accent: 0x222a33 },
   seat: { x: -0.42, y: -0.1, z: -0.12, scale: 0.9 },
   seats: [
@@ -978,7 +978,7 @@ export const POTATO: VehicleSpec = finish({
   maxSteer: 0.45,
   cd: 0.28,
   frontalArea: 2.7,
-  use: USE.car(0.35), // 2026-12-16: was 0.02 (potato car is now common in traffic)
+  use: USE.car(0.03), // 2026-12-16: was 0.35 (VIP car: rarely seen in traffic)
   look: { kind: 'potato', body: 0x1d2a2a, accent: 0xb88b4a },
   seat: { x: -0.33, y: 0, z: 0.05, scale: 0.95 },
   seats: [
