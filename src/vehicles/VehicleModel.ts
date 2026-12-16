@@ -1039,18 +1039,35 @@ export class VehicleModel {
     this.box(0.3, 0.2, 0.5, steelM, 0, H(0.3), 0.3, 0); // gearbox + transfer case
     this.tube(PT(0, 0.36, 0.05), PT(0, 0.4, 1.1), 0.032, steelM, 0); // front prop shaft
     this.tube(PT(0, 0.36, 0.0), PT(0, 0.4, -1.1), 0.032, steelM, 0); // rear prop shaft
-    const tk = this.mesh(new RoundedBoxGeometry(0.7, 0.2, 0.62, 3, 0.07), tankM, -0.22, H(0.3), -1.45); // fuel tank (moulded plastic)
+    const tk = this.mesh(new RoundedBoxGeometry(0.7, 0.2, 0.5, 3, 0.07), tankM, -0.22, H(0.3), -1.62); // fuel tank (moulded plastic)
     this.geos.push(tk.geometry); this.parts.push({ obj: tk, stage: 0 });
-    for (const z of [-1.28, -1.62]) this.box(0.76, 0.215, 0.035, steelM, -0.22, H(0.3), z, 0); // tank straps
+    for (const z of [-1.42, -1.82]) this.box(0.76, 0.215, 0.035, steelM, -0.22, H(0.3), z, 0); // tank straps
     this.tube(PT(0.34, 0.24, 1.0), PT(0.34, 0.24, -1.95), 0.032, chrome, 0); // exhaust pipe
     this.tube(PT(0.34, 0.24, -1.4), PT(0.34, 0.24, -1.85), 0.075, chrome, 0); // silencer
 
 
+    // coil springs (Step 8): one per wheel, just inboard of the wheel and beside the axle (towards the middle of the car), with a damper next to it
+    const springM = this.pbr(0xd9531e, { metalness: 0.45, roughness: 0.4 });
+    const bumpM = this.pbr(0x111214, { roughness: 0.95, metalness: 0 });
+    const coil = this.coilGeo(0.058, 0.0115, 6.5, 0.17);
+    const seatG = new THREE.CylinderGeometry(0.078, 0.078, 0.012, 16);
+    const stopG = new THREE.CylinderGeometry(0.026, 0.03, 0.06, 10);
+    this.geos.push(coil, seatG, stopG);
     for (const sx of [1, -1]) for (const z of [1.2, -1.25]) {
-      for (let k = 0; k < 4; k++) this.box(0.075, 0.018, 1.1 - k * 0.22, steelM, sx * 0.55, H(0.335 - k * 0.0), z, 0).position.y = H(0.345 - k * 0.019); // leaf spring pack
-      this.box(0.09, 0.05, 0.1, castM, sx * 0.55, H(0.37), z, 0); // spring perch / U-bolt plate
+      const zs = z - Math.sign(z) * 0.17; // beside the axle, towards the middle of the car
+      const sp = this.mesh(coil, springM, sx * 0.52, H(0.4), zs);
+      const lo = this.mesh(seatG, castM, sx * 0.52, H(0.394), zs); // lower seat
+      const hi = this.mesh(seatG, castM, sx * 0.52, H(0.576), zs); // upper seat (under the floor)
+      const bs = this.mesh(stopG, bumpM, sx * 0.52, H(0.54), zs); // rubber bump stop inside the spring
+      this.parts.push({ obj: sp, stage: 0 }, { obj: lo, stage: 0 }, { obj: hi, stage: 0 }, { obj: bs, stage: 0 });
+      this.tube(PT(sx * 0.52, 0.394, zs), PT(sx * 0.52, 0.42, z), 0.018, castM, 0); // spring bracket on the axle
+      this.tube(PT(sx * 0.52, 0.576, zs), PT(sx * 0.42, 0.3, zs), 0.016, steelM, 0); // upper mount to the ladder rail
     }
-    this.box(1.2, 0.012, 3.7, underM, 0, H(0.394), -0.1, 0); // underbody undercoat
+    // links: two trailing arms on the rear axle, anti-roll bar on the front
+    for (const sx of [1, -1]) this.tube(PT(sx * 0.36, 0.4, -1.25), PT(sx * 0.36, 0.33, -0.55), 0.02, steelM, 0); // rear trailing arm
+    this.tube(PT(-0.62, 0.36, 0.95), PT(0.62, 0.36, 0.95), 0.015, steelM, 0); // front anti-roll bar
+    for (const sx of [1, -1]) this.tube(PT(sx * 0.62, 0.36, 0.95), PT(sx * 0.66, 0.4, 1.2), 0.012, steelM, 0); // its end links
+    this.box(0.7, 0.012, 3.7, underM, 0, H(0.394), -0.1, 0); // underbody pan (between the rails, so springs and rails show from below)
     // ---- v3: brakes, steering, floor ribs + tunnel, cowl, tail lamps, rear frame ----
     const discG = new THREE.CylinderGeometry(0.19, 0.19, 0.025, 22); const hubG2 = new THREE.CylinderGeometry(0.085, 0.085, 0.16, 12);
     this.geos.push(discG, hubG2);
@@ -1535,6 +1552,18 @@ export class VehicleModel {
       if (sx < 0) this.driverDoor = hinge;
       else this.passengerDoor = hinge;
     }
+  }
+
+  /** Helical coil spring (axis = Y, from y = 0 to `h`): a thin tube wound `turns` times at radius R. */
+  private coilGeo(R: number, wire: number, turns: number, h: number): THREE.BufferGeometry {
+    const n = Math.round(turns * 18);
+    const pts: THREE.Vector3[] = [];
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      const a = t * turns * Math.PI * 2;
+      pts.push(new THREE.Vector3(R * Math.cos(a), t * h, R * Math.sin(a)));
+    }
+    return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), n * 2, wire, 6, false);
   }
 
   /**
