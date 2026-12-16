@@ -41,6 +41,8 @@ interface Section {
   rb?: number;
   /** sideways offset of the section centre (thin side walls of a hollow body) */
   cx?: number;
+  /** extra height of the middle of the top above the edges (a slightly raised bonnet / boot lid: the top is a gentle arch, not flat) */
+  crown?: number;
 }
 
 /** Linear interpolation of a section table at `z`. */
@@ -52,7 +54,7 @@ function sectionAt(t: Section[], z: number): Section {
     if (z <= b.z) {
       const k = (z - a.z) / (b.z - a.z);
       const l = (p: number, q: number) => p + (q - p) * k;
-      return { z, w: l(a.w, b.w), hb: l(a.hb, b.hb), ht: l(a.ht, b.ht), r: l(a.r, b.r), rb: l(a.rb ?? a.r, b.rb ?? b.r) };
+      return { z, w: l(a.w, b.w), hb: l(a.hb, b.hb), ht: l(a.ht, b.ht), r: l(a.r, b.r), rb: l(a.rb ?? a.r, b.rb ?? b.r), crown: l(a.crown ?? 0, b.crown ?? 0) };
     }
   }
   return { ...t[t.length - 1], z };
@@ -64,35 +66,35 @@ function sectionAt(t: Section[], z: number): Section {
  */
 const SEDAN_LOWER: Section[] = [
   // boxier three-box classic (Roktim's photo): flat bonnet and boot, upright nose and tail, small corner radii
-  { z: -2.2, w: 0.82, hb: 0.3, ht: 0.9, r: 0.06, rb: 0.07 },
-  { z: -2.15, w: 0.86, hb: 0.26, ht: 0.95, r: 0.08, rb: 0.09 },
-  { z: -2.03, w: 0.875, hb: 0.24, ht: 0.97, r: 0.1, rb: 0.1 },
-  { z: -1.7, w: 0.88, hb: 0.23, ht: 0.975, r: 0.11, rb: 0.1 },
-  { z: -1.1, w: 0.885, hb: 0.21, ht: 0.96, r: 0.12, rb: 0.1 },
+  { z: -2.2, w: 0.82, hb: 0.3, ht: 0.9, r: 0.06, rb: 0.07, crown: 0.004 },
+  { z: -2.15, w: 0.86, hb: 0.26, ht: 0.95, r: 0.08, rb: 0.09, crown: 0.01 },
+  { z: -2.03, w: 0.875, hb: 0.24, ht: 0.97, r: 0.1, rb: 0.1, crown: 0.018 },
+  { z: -1.7, w: 0.88, hb: 0.23, ht: 0.975, r: 0.11, rb: 0.1, crown: 0.024 },
+  { z: -1.1, w: 0.885, hb: 0.21, ht: 0.96, r: 0.12, rb: 0.1, crown: 0.012 },
   { z: -0.2, w: 0.885, hb: 0.2, ht: 0.93, r: 0.12, rb: 0.1 },
-  { z: 0.8, w: 0.88, hb: 0.2, ht: 0.9, r: 0.11, rb: 0.1 },
-  { z: 1.4, w: 0.875, hb: 0.22, ht: 0.86, r: 0.1, rb: 0.1 },
-  { z: 1.85, w: 0.87, hb: 0.24, ht: 0.83, r: 0.09, rb: 0.1 },
-  { z: 2.08, w: 0.86, hb: 0.27, ht: 0.8, r: 0.08, rb: 0.09 },
-  { z: 2.2, w: 0.82, hb: 0.3, ht: 0.75, r: 0.06, rb: 0.08 },
+  { z: 0.8, w: 0.88, hb: 0.2, ht: 0.9, r: 0.11, rb: 0.1, crown: 0.012 },
+  { z: 1.4, w: 0.875, hb: 0.22, ht: 0.86, r: 0.1, rb: 0.1, crown: 0.03 },
+  { z: 1.85, w: 0.87, hb: 0.24, ht: 0.83, r: 0.09, rb: 0.1, crown: 0.026 },
+  { z: 2.08, w: 0.86, hb: 0.27, ht: 0.8, r: 0.08, rb: 0.09, crown: 0.014 },
+  { z: 2.2, w: 0.82, hb: 0.3, ht: 0.75, r: 0.06, rb: 0.08, crown: 0.004 },
 ];
 
 /** Catmull-Rom resampling of a section table into `n` sections (smooth curved body instead of straight facets between the key sections). */
 function smoothSections(t: Section[], n: number): Section[] {
   const keys = ['z', 'w', 'hb', 'ht', 'r'] as const;
-  const get = (i: number, k: (typeof keys)[number] | 'rb'): number => {
+  const get = (i: number, k: (typeof keys)[number] | 'rb' | 'crown'): number => {
     const c = t[Math.max(0, Math.min(t.length - 1, i))];
-    return k === 'rb' ? (c.rb ?? c.r) : c[k];
+    return k === 'rb' ? (c.rb ?? c.r) : k === 'crown' ? (c.crown ?? 0) : c[k];
   };
   const out: Section[] = [];
   for (let q = 0; q < n; q++) {
     const u = (q / (n - 1)) * (t.length - 1);
     const i = Math.min(t.length - 2, Math.floor(u)), f = u - i;
-    const cr = (k: (typeof keys)[number] | 'rb'): number => {
+    const cr = (k: (typeof keys)[number] | 'rb' | 'crown'): number => {
       const p0 = get(i - 1, k), p1 = get(i, k), p2 = get(i + 1, k), p3 = get(i + 2, k);
       return 0.5 * (2 * p1 + (-p0 + p2) * f + (2 * p0 - 5 * p1 + 4 * p2 - p3) * f * f + (-p0 + 3 * p1 - 3 * p2 + p3) * f * f * f);
     };
-    out.push({ z: cr('z'), w: cr('w'), hb: cr('hb'), ht: cr('ht'), r: cr('r'), rb: cr('rb') });
+    out.push({ z: cr('z'), w: cr('w'), hb: cr('hb'), ht: cr('ht'), r: cr('r'), rb: cr('rb'), crown: Math.max(0, cr('crown')) });
   }
   return out;
 }
@@ -485,7 +487,7 @@ export class VehicleModel {
 
   // ------------------------------------------------------------------ lofted bodywork
   /** Rounded-rectangle ring of a section, counter-clockwise seen from +Z: [x, height above ground][]. */
-  private ring(sec: Section, K = 4): [number, number][] {
+  private ring(sec: Section, K = 4, crowned = false): [number, number][] {
     const hgt = Math.max(0.01, sec.ht - sec.hb);
     let rt = Math.max(0.005, Math.min(sec.r, sec.w - 0.005));
     let rb = Math.max(0.005, Math.min(sec.rb ?? sec.r, sec.w - 0.005));
@@ -502,6 +504,11 @@ export class VehicleModel {
     };
     arc(w - rb, sec.hb + rb, rb, -Math.PI / 2);
     arc(w - rt, sec.ht - rt, rt, 0);
+    if (crowned) {
+      // gentle arch across the top (right -> left): the middle is `crown` higher than the edges
+      const span = Math.max(0.01, w - rt);
+      for (const u of [0.5, 0, -0.5]) pts.push([u * span, sec.ht + (sec.crown ?? 0) * (1 - u * u)]);
+    }
     arc(-(w - rt), sec.ht - rt, rt, Math.PI / 2);
     arc(-(w - rb), sec.hb + rb, rb, Math.PI);
     if (sec.cx) for (const q of pts) q[0] += sec.cx;
@@ -543,7 +550,8 @@ export class VehicleModel {
    * The geometry is centred on its own middle so the piece spins around itself when it breaks off.
    */
   private loft(sections: Section[], m: THREE.Material, stage: ModelPart['stage'] = 0, parent: THREE.Object3D = this.root, base: number = this.gy, openBottom = false, noRearCap = false): THREE.Mesh {
-    const rings = sections.map((sec) => this.ring(sec));
+    const crowned = sections.some((q) => (q.crown ?? 0) > 0);
+    const rings = sections.map((sec) => this.ring(sec, 4, crowned));
     const N = rings[0].length;
     const S = sections.length;
     const pos: number[] = [];
@@ -793,7 +801,7 @@ export class VehicleModel {
 
     // ---- shell: lower body + greenhouse (glass) + roof ----
     const sedanLow = smoothSections(SEDAN_LOWER, 34);
-    this.hollowLoft(sedanLow, -1.25, 0.82, paint, 0, 0.12, [-0.24, 0.62]);
+    this.sedanSkin(sedanLow); // ONE single-layer skin, wheel arches and door openings really cut (built like jeepSkin)
     this.loft(smoothSections(SEDAN_CABIN, 16), glass, 4, this.root, this.gy, true);
     // roof: a 10 cm thick hat over the top of the glass (a little wider than the glass = roof edge), with the header rails
     const roof: Section[] = [-1.12, -0.9, -0.7, -0.1, 0.3, 0.34].map((z) => {
@@ -802,14 +810,7 @@ export class VehicleModel {
       return { z, w: g.w + 0.006, hb: ht - 0.1, ht, r: g.r, rb: 0.01 };
     });
     this.loft(roof, paint, 3);
-    // bonnet and boot lid: thin panels a hair above the shell (they can break off)
-    const panel = (zs: number[]): Section[] =>
-      zs.map((z) => {
-        const s = sectionAt(SEDAN_LOWER, z);
-        return { z, w: s.w - 0.05, hb: s.ht + 0.012 - 0.034, ht: s.ht + 0.012, r: 0.017 };
-      });
-    this.loft(panel([0.45, 0.9, 1.4, 1.7, 1.9]), paint, 3);
-    this.loft(panel([-1.88, -1.5, -1.2, -0.95]), paint, 2);
+    // bonnet and boot lid are part of the shell itself now (ONE layer with a gentle crown: `crown` in SEDAN_LOWER), no panels stacked on top
 
     // ---- bumpers: moulded into the body (SEDAN_LOWER); only the black lower intake / rear diffuser and a rubbing strip are separate ----
     this.loft([{ z: 2.05, w: 0.6, hb: 0.26, ht: 0.37, r: 0.05 }, { z: 2.215, w: 0.58, hb: 0.28, ht: 0.36, r: 0.05 }], dark, 1); // lower air intake
@@ -826,19 +827,10 @@ export class VehicleModel {
       this.box(0.12, 0.025, 0.04, dark, sx * 0.86, H(0.96), 0.62, 3); // mirror arm
     }
 
-    // ---- door seams, handles, wheel arches ----
+    // ---- door seams, handles (the wheel arches are real openings in sedanSkin now) ----
     for (const sx of [1, -1]) {
       for (const z of [0.52, -0.22, -0.96]) this.box(0.006, 0.52, 0.012, dark, sx * 0.892, H(0.62), z, 0);
       for (const z of [0.3, -0.45]) this.box(0.012, 0.03, 0.14, chrome, sx * 0.893, H(0.8), z, 0);
-    }
-    const archG = new THREE.CircleGeometry(0.4, 24, 0, Math.PI);
-    this.geos.push(archG);
-    for (const d of wheelDefs(spec)) {
-      const arch = new THREE.Mesh(archG, dark);
-      const sx = d.x > 0 ? 1 : -1;
-      arch.position.set(sx * 0.886, H(spec.wheelRadius), d.z);
-      arch.rotation.y = sx * (Math.PI / 2);
-      this.root.add(arch);
     }
 
     this.shapedDoor(sedanLow, -0.24, 0.62, paint, chrome, interior, glass, SEDAN_CABIN); // driver's door (right-hand drive), cut from the body
@@ -850,7 +842,6 @@ export class VehicleModel {
       this.box(0.03, 0.07, 1.85, trim, sx * 0.9, H(0.27), -0.2, 0); // side skirts
     }
     this.box(0.56, 0.02, 0.02, redBar, 0, H(0.8), -2.215, 2); // thin bar joining the tail lamps
-    this.box(1.2, 0.02, 0.08, paint, 0, H(0.985), -2.0, 2); // boot lid lip
     const aerial = this.mesh(new THREE.CylinderGeometry(0.005, 0.007, 0.42, 6), dark, 0.5, H(1.33), -0.95);
     this.parts.push({ obj: aerial, stage: 3 });
 
@@ -927,6 +918,197 @@ export class VehicleModel {
     this.box(0.7, 0.13, 0.5, steelM, 0, H(0.165), -1.7, 1); // fuel tank
     this.tube(PT(0.5, 0.2, 0.6), PT(0.5, 0.2, -2.2), 0.035, chrome, 2); // exhaust pipe
     this.tube(PT(0.5, 0.18, -1.5), PT(0.5, 0.18, -2.0), 0.07, chrome, 2); // silencer
+  }
+
+  /**
+   * Sedan lower body as ONE single-layer skin, built the way jeepSkin() is (Roktim 2026-12-16: "jeep k jevabe banano hoice, ata kew temon
+   * halka, jekhane lagbe kata hobe"). Nose + bonnet and tail + boot lid are U-shaped ring lofts (open at the bottom, gentle crown); the
+   * 4 wheel arches are REAL openings (the ring bottom follows the arch circle, so no stacked wall / floor / sticker); the side wall in the
+   * middle is a single sheet with the driver-door opening cut out (only a sill is left). Single sheet, no thickness, no overlap.
+   * Door, glass, roof, lamps, bumpers, grille stay separate parts. Heights are above the ground, z as in SEDAN_LOWER.
+   */
+  private sedanSkin(low: Section[]): void {
+    const gy = this.gy;
+    const hc = this.spec.wheelRadius;
+    const ra = hc + 0.045; // arch opening radius around the wheel centre
+    const TH0 = 0.17; // the arch circle is used from th = TH0 to PI - TH0
+    const wd = wheelDefs(this.spec);
+    const zF = Math.max(...wd.map((d) => d.z));
+    const zR = Math.min(...wd.map((d) => d.z));
+    const S = (z: number): Section => sectionAt(low, z);
+    const archH = (z: number): number => {
+      let h = 0;
+      for (const zc of [zF, zR]) {
+        const dz = z - zc;
+        if (Math.abs(dz) <= ra * Math.cos(TH0) + 1e-6) h = Math.max(h, hc + Math.sqrt(ra * ra - dz * dz));
+      }
+      return h;
+    };
+    const bot = (z: number): number => Math.max(S(z).hb, archH(z));
+    const ZB = -0.24; // driver door opening (same as shapedDoor)
+    const ZFt = 0.62;
+    const Z0 = -1.25; // boot / cabin join
+    const Z1 = 0.82; // cabin / nose join
+    const side = (m: THREE.MeshPhysicalMaterial): THREE.MeshPhysicalMaterial => {
+      const c = m.clone();
+      c.side = THREE.DoubleSide;
+      this.mats.push(c);
+      return c;
+    };
+    const skinM = side(this.carPaint(this.spec.look.body));
+    const linerM = side(this.pbr(0x101214, { roughness: 0.85, metalness: 0 }));
+
+    type Pt = [number, number, number];
+    const build = (mat: THREE.Material, fill: (V: (x: number, h: number, z: number) => number, tri: (a: number, b: number, c: number) => void, fq: (a: Pt, b: Pt, c: Pt, d: Pt) => void) => void): void => {
+      const P: number[] = [];
+      const I: number[] = [];
+      const V = (x: number, h: number, z: number): number => {
+        P.push(x, gy + h, z);
+        return P.length / 3 - 1;
+      };
+      const tri = (a: number, b: number, c: number): void => { I.push(a, b, c); };
+      const fq = (a: Pt, b: Pt, c: Pt, d: Pt): void => {
+        const i = [a, b, c, d].map((q) => V(q[0], q[1], q[2]));
+        I.push(i[0], i[1], i[2], i[0], i[2], i[3]);
+      };
+      fill(V, tri, fq);
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+      g.setIndex(I);
+      g.computeVertexNormals();
+      g.computeBoundingBox();
+      const c = g.boundingBox!.getCenter(new THREE.Vector3());
+      g.translate(-c.x, -c.y, -c.z);
+      const mesh = this.mesh(g, mat, c.x, c.y, c.z);
+      this.parts.push({ obj: mesh, stage: 0 });
+    };
+
+    /** z samples from a to b, plus the arch circle points that fall inside (smooth arch edge) and a pair right outside the arch ends (crisp edge). */
+    const zSamples = (a: number, b: number, extra: number[]): number[] => {
+      const list = [a, b, ...extra];
+      for (const zc of [zF, zR]) {
+        for (let k = 0; k <= 16; k++) list.push(zc + ra * Math.cos(TH0 + ((Math.PI - 2 * TH0) * k) / 16));
+        list.push(zc + ra * Math.cos(TH0) + 0.006, zc - ra * Math.cos(TH0) - 0.006);
+      }
+      const sorted = list.filter((z) => z >= a - 1e-9 && z <= b + 1e-9).sort((p, q) => p - q);
+      const out: number[] = [];
+      for (const z of sorted) if (!out.length || z - out[out.length - 1] > 0.003) out.push(z);
+      out[0] = a;
+      out[out.length - 1] = b;
+      return out;
+    };
+    /** U ring (open at the bottom): tucked bottom edge, right wall, rounded corner, crowned top, left corner, left wall. Always 24 points. */
+    const U = (z: number): [number, number][] => {
+      const q = S(z);
+      const w = q.w;
+      const r = Math.min(q.r, 0.14);
+      const b = bot(z);
+      const wallTop = Math.max(q.ht - r, b + 0.08);
+      const pts: [number, number][] = [[w - 0.05, b]];
+      for (let i = 0; i <= 3; i++) pts.push([w, b + 0.05 + ((wallTop - b - 0.05) * i) / 3]);
+      for (let k = 1; k <= 4; k++) { const a = (Math.PI / 2) * (k / 4); pts.push([w - r + r * Math.cos(a), wallTop + r * Math.sin(a)]); }
+      for (let j = 1; j <= 5; j++) { const x = (w - r) * (1 - (2 * j) / 6); pts.push([x, wallTop + r + (q.crown ?? 0) * (1 - (x / (w - r)) ** 2)]); }
+      for (let k = 0; k <= 4; k++) { const a = Math.PI / 2 + (Math.PI / 2) * (k / 4); pts.push([-(w - r) + r * Math.cos(a), wallTop + r * Math.sin(a)]); }
+      for (let i = 3; i >= 0; i--) pts.push([-w, b + 0.05 + ((wallTop - b - 0.05) * i) / 3]);
+      pts.push([-(w - 0.05), b]);
+      return pts;
+    };
+    /** one side wall sheet profile (right side, bottom -> up -> inward). full = up to the belt line with a short inward lip; sill = only the sill under the door. */
+    const W = (z: number, full: boolean): [number, number][] => {
+      const q = S(z);
+      const w = q.w;
+      const b = bot(z);
+      if (!full) {
+        const t = q.hb + 0.1;
+        return [[w - 0.05, b], [w, b + 0.05], [w, t - 0.02], [w - 0.04, t]];
+      }
+      const r = Math.min(q.r, 0.14);
+      const wallTop = Math.max(q.ht - r, b + 0.08);
+      const pts: [number, number][] = [[w - 0.05, b]];
+      for (let i = 0; i <= 3; i++) pts.push([w, b + 0.05 + ((wallTop - b - 0.05) * i) / 3]);
+      for (let k = 1; k <= 4; k++) { const a = (Math.PI / 2) * (k / 4); pts.push([w - r + r * Math.cos(a), wallTop + r * Math.sin(a)]); }
+      pts.push([w - r - 0.1, q.ht]);
+      return pts;
+    };
+
+    build(skinM, (V, tri, fq) => {
+      const loftU = (zs: number[]): number[][] => {
+        const rings = zs.map((z) => U(z));
+        const ids = rings.map((rg, i) => rg.map(([x, h]) => V(x, h, zs[i])));
+        for (let i = 0; i < zs.length - 1; i++) {
+          for (let j = 0; j < rings[i].length - 1; j++) {
+            const a = ids[i][j], b = ids[i][j + 1], c = ids[i + 1][j + 1], d = ids[i + 1][j];
+            tri(a, b, c);
+            tri(a, c, d);
+          }
+        }
+        return ids;
+      };
+      const fan = (z: number, flip: boolean): void => {
+        const v = U(z).map(([x, h]) => V(x, h, z));
+        for (let k = 1; k < v.length - 1; k++) { if (flip) tri(v[0], v[k + 1], v[k]); else tri(v[0], v[k], v[k + 1]); }
+      };
+      /** flat underside between the arches (nothing where a wheel arch is open) */
+      const pan = (zs: number[]): void => {
+        for (let i = 0; i < zs.length - 1; i++) {
+          const za = zs[i], zb = zs[i + 1];
+          if (archH(za) > 0 || archH(zb) > 0) continue;
+          const wa = S(za).w - 0.05, wb = S(zb).w - 0.05;
+          fq([-wa, bot(za), za], [wa, bot(za), za], [wb, bot(zb), zb], [-wb, bot(zb), zb]);
+        }
+      };
+      // nose + bonnet (closed top, crown), flat face at the front
+      const nz = zSamples(Z1, 2.2, [1.4, 1.85, 2.08, 2.14]);
+      loftU(nz);
+      fan(Z1, true);
+      fan(2.2, false);
+      pan(nz);
+      // boot + tail (closed top, crown), flat face at the back
+      const rz = zSamples(-2.2, Z0, [-2.15, -2.03, -1.7, -1.5]);
+      loftU(rz);
+      fan(-2.2, true);
+      fan(Z0, false);
+      pan(rz);
+      // middle: one side sheet per side, the door opening has only a sill; open top (the glass sits on it)
+      const strip = (zs: number[], full: boolean, sx: number): void => {
+        const rings = zs.map((z) => W(z, full));
+        const ids = rings.map((rg, i) => rg.map(([x, h]) => V(sx * x, h, zs[i])));
+        for (let i = 0; i < zs.length - 1; i++) {
+          for (let j = 0; j < rings[i].length - 1; j++) {
+            const a = ids[i][j], b = ids[i][j + 1], c = ids[i + 1][j + 1], d = ids[i + 1][j];
+            tri(a, b, c);
+            tri(a, c, d);
+          }
+        }
+      };
+      for (const sx of [1, -1]) {
+        strip(zSamples(Z0, ZB, [-1.0, -0.6]), true, sx);
+        strip([ZB, ZFt], false, sx);
+        strip(zSamples(ZFt, Z1, []), true, sx);
+      }
+      // floor between the wheels
+      const fy = S(0).hb + 0.1;
+      fq([-0.66, fy, Z0], [0.66, fy, Z0], [0.66, fy, Z1], [-0.66, fy, Z1]);
+    });
+
+    // wheelhouse: a dark sheet from the arch edge on the wall in to the tyre side, so the arch is a real opening onto a real wheel well
+    for (const zc of [zF, zR]) {
+      for (const sx of [1, -1]) {
+        build(linerM, (V, tri) => {
+          const n = 16;
+          const a: number[] = [];
+          const b: number[] = [];
+          for (let i = 0; i <= n; i++) {
+            const th = TH0 + ((Math.PI - 2 * TH0) * i) / n;
+            const z = zc + ra * Math.cos(th);
+            const h = hc + ra * Math.sin(th);
+            a.push(V(sx * S(z).w, h, z));
+            b.push(V(sx * 0.62, h, z));
+          }
+          for (let i = 0; i < n; i++) { tri(a[i], b[i], b[i + 1]); tri(a[i], b[i + 1], a[i + 1]); }
+        });
+      }
+    }
   }
 
   private jeep(): void {
