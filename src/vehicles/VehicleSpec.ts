@@ -12,7 +12,7 @@ export interface EngineSpec {
   launchRpm?: number;
 }
 
-export type VehicleId = 'sedan' | 'jeep' | 'hypercar' | 'evhypar' | 'evbike' | 'rickshaw' | 'auto' | 'bus' | 'tank' | 'tractor' | 'combine' | 'pickup' | 'suprim' | 'truck' | 'tanker' | 'ambulance' | 'firetruck';
+export type VehicleId = 'sedan' | 'jeep' | 'hypercar' | 'evhypar' | 'evbike' | 'rickshaw' | 'auto' | 'bus' | 'tank' | 'tractor' | 'combine' | 'pickup' | 'suprim' | 'truck' | 'tanker' | 'ambulance' | 'firetruck' | 'potato';
 
 /** One wheel of the raycast vehicle. `drive` = share of the drive force, `side` = track side for skid steering (+1 left, -1 right). */
 export interface WheelDef {
@@ -199,19 +199,19 @@ export const JEEP: VehicleSpec = {
   mass: 1750,
   half: { x: 0.95, y: 0.42, z: 2.3 },
   comY: -0.35,
-  wheelRadius: 0.47,
-  wheelWidth: 0.32,
-  trackHalf: 0.94,
-  wheelbaseHalf: 1.4,
-  // 4-door body: front axle +1.2, rear axle -1.6 (the body is longer behind)
+  wheelRadius: 0.394, // real Thar Roxx 255/65 R18 (0.789 m diameter)
+  wheelWidth: 0.255, // 255 mm tread
+  trackHalf: 0.79, // real Thar Roxx track 1.58 m
+  wheelbaseHalf: 1.425,
+  // real Thar Roxx wheelbase 2.85 m: front axle +1.2, rear axle -1.65
   wheels: [
-    { x: 0.94, z: 1.2, steer: true, drive: 0.2, side: 1 },
-    { x: -0.94, z: 1.2, steer: true, drive: 0.2, side: -1 },
-    { x: 0.94, z: -1.6, steer: false, drive: 0.3, side: 1 },
-    { x: -0.94, z: -1.6, steer: false, drive: 0.3, side: -1 },
+    { x: 0.79, z: 1.2, steer: true, drive: 0.2, side: 1 },
+    { x: -0.79, z: 1.2, steer: true, drive: 0.2, side: -1 },
+    { x: 0.79, z: -1.65, steer: false, drive: 0.3, side: 1 },
+    { x: -0.79, z: -1.65, steer: false, drive: 0.3, side: -1 },
   ],
   connY: 0,
-  susp: { rest: 0.5, travel: 0.35, stiffness: 17, compression: 2.0, relaxation: 2.6 },
+  susp: { rest: 0.576, travel: 0.35, stiffness: 17, compression: 2.0, relaxation: 2.6 },
   frictionSlip: 11,
   sideFriction: 1,
   drive: 'awd',
@@ -224,7 +224,7 @@ export const JEEP: VehicleSpec = {
   },
   gears: [4.2, 2.5, 1.6, 1.05, 0.8],
   reverse: 4.0,
-  finalDrive: 5.48, // 4.9 x 0.47 / 0.42: same pull and speed with the bigger wheels
+  finalDrive: 4.594, // 5.48 x 0.394 / 0.47: same pull and speed with the real 255/65 R18 wheels (rest +0.076 keeps the ride height)
   efficiency: 0.88,
   brakeMax: 72,
   maxSteer: 0.6,
@@ -936,8 +936,65 @@ export const FIRETRUCK: VehicleSpec = {
   look: { kind: 'pickup', body: 0xc8161d, accent: 0xf2f2f2 },
 };
 
+/**
+ * EVCity Potato CAR (Sovereign Monolith): 5.56 m electric luxury saloon (VIP lounge, 4 seats, glass canopy, boat-tail). Ported from the standalone
+ * showroom model potatoCarModel.ts: same body / canopy / lights; the wheels are the game's own (suspension, steering, spin).
+ * Wheels are NOT centred: front axle +1.78, rear axle -1.72 (as in the model). Dual-motor EV, drive like the EV Hypar. Heights = metres above the ground (see `finish`).
+ */
+export const POTATO: VehicleSpec = finish({
+  id: 'potato',
+  nameBn: 'পটেটো কার (সভরেন মনোলিথ)',
+  mass: 2400,
+  half: { x: 1.02, y: 0.42, z: 2.75 },
+  comY: -0.3,
+  wheelRadius: 0.405,
+  wheelWidth: 0.31,
+  trackHalf: 0.805,
+  wheelbaseHalf: 1.75,
+  connY: -0.04,
+  susp: { rest: 0.4, travel: 0.28, stiffness: 24, compression: 2.6, relaxation: 3.2 },
+  frictionSlip: 13,
+  sideFriction: 1.15,
+  drive: 'awd',
+  frontShare: 0.42,
+  wheels: [
+    { x: 0.805, z: 1.78, steer: true, drive: 0.21, side: 1 },
+    { x: -0.805, z: 1.78, steer: true, drive: 0.21, side: -1 },
+    { x: 0.805, z: -1.72, steer: false, drive: 0.29, side: 1 },
+    { x: -0.805, z: -1.72, steer: false, drive: 0.29, side: -1 },
+  ],
+  engine: {
+    idleRpm: 600,
+    redlineRpm: 12000,
+    launchRpm: 2800,
+    torque: [[600, 560], [4500, 560], [7500, 510], [10000, 445], [12000, 365]],
+    engineBraking: 80, // regenerative braking
+  },
+  gears: [2.5, 1.6, 1.0],
+  reverse: 2.5,
+  finalDrive: 7.35,
+  efficiency: 0.92,
+  brakeMax: brakeFor(2400, 4, 10),
+  maxSteer: 0.45,
+  cd: 0.28,
+  frontalArea: 2.7,
+  use: USE.car(0.02),
+  look: { kind: 'potato', body: 0x1d2a2a, accent: 0xb88b4a },
+  seat: { x: -0.33, y: 0, z: 0.05, scale: 0.95 },
+  seats: [
+    { x: 0.33, y: 0, z: 0.05, scale: 0.95 },
+    { x: 0.33, y: 0, z: -1.08, scale: 0.95 },
+    { x: -0.33, y: 0, z: -1.08, scale: 0.95 },
+  ],
+  pax: [0, 3],
+  enclosed: true,
+  bulletsToKill: 20,
+  fragile: 0.8,
+  camera: { dist: 8.5, min: 5, max: 32 },
+}, 0.19, 0.7, [0.7, 0.6, 0.6], undefined, 0.95); // rear seats lower: the roof drops towards the boat-tail
+
 // the farm vehicles come LAST: scripts/vehicle-test.ts places every vehicle by its index in this object, so the older ones must keep their index
-export const SPECS: Record<VehicleId, VehicleSpec> = { sedan: SEDAN, jeep: JEEP, hypercar: HYPERCAR, evhypar: EVHYPAR, evbike: EVBIKE, rickshaw: RICKSHAW, auto: AUTO, bus: BUS, tank: TANK, tractor: TRACTOR, combine: COMBINE, pickup: PICKUP, suprim: SUPRIM, truck: TRUCK, tanker: TANKER, ambulance: AMBULANCE, firetruck: FIRETRUCK };
+export const SPECS: Record<VehicleId, VehicleSpec> = { sedan: SEDAN, jeep: JEEP, hypercar: HYPERCAR, evhypar: EVHYPAR, evbike: EVBIKE, rickshaw: RICKSHAW, auto: AUTO, bus: BUS, tank: TANK, tractor: TRACTOR, combine: COMBINE, pickup: PICKUP, suprim: SUPRIM, truck: TRUCK, tanker: TANKER, ambulance: AMBULANCE, firetruck: FIRETRUCK, potato: POTATO };
 
 
 /**
@@ -963,6 +1020,7 @@ export const SPEED_BOOST: Record<VehicleId, number> = {
   tanker: 1.72, // jeep base x 1.72 -> ~200 km/h (checked by scripts/tanker-test.ts)
   ambulance: 1.5,
   firetruck: 1.3,
+  potato: 2, // like the EV Hypar (same drivetrain)
 };
 
 /**

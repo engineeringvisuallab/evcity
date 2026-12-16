@@ -4,6 +4,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { groundY, wheelDefs, type VehicleSpec } from './VehicleSpec';
 import { EV_TEAL, makeLogoTexture, type LogoStyle } from './EVCityLogo';
 import { carEnv } from './CarEnv';
+import { POTATO_HL, POTATO_WHEEL_X, POTATO_WHEEL_Z, POTATO_WR, bodyPt, buildCanopyGeometry, buildFlyingButtress, loft, roofC, stations } from './PotatoShape';
 import { Cockpit, COCKPITS, MiniCluster, type CockpitKit, type CockpitState } from './Cockpit';
 import { UI_FONT } from '../ui/theme';
 
@@ -301,6 +302,7 @@ export class VehicleModel {
       case 'sedan': this.sedan(); break;
       case 'jeep': this.jeep(); break;
       case 'hypercar': this.hypercar(); break;
+      case 'potato': this.potato(); break;
       case 'evbike': this.evbike(); break;
       case 'evhypar': this.evhypar(); break;
       case 'suprim': this.suprim(); break;
@@ -1924,6 +1926,190 @@ export class VehicleModel {
     this.buildCockpit(); // dash, live speedometer, steering wheel, bucket seats, windscreen
   }
 
+  /**
+   * EVCity Potato CAR (Sovereign Monolith): 5.56 m electric luxury saloon. Ported from the showroom model potatoCarModel.ts (PotatoShape.ts = its body,
+   * canopy and buttress geometry, unchanged). Everything is built in the ORIGINAL frame (x = nose, y up from the ground, z across) and then baked into
+   * the game frame (nose = +Z, ground = chassis-local gy), so every piece is a plain child of the root and can come off on its own when damaged.
+   * Not ported on purpose: the showroom's own wheels (the game's wheels do suspension / steering / spin), puddle light, pop-out handles, active wing
+   * animation, the lounge seats (the game cockpit builds the seats, dash and live speedometer from spec.seat / seats). Wing + handles sit in rest position.
+   */
+  private potato(): void {
+    const spec = this.spec;
+    const P = new THREE.Group();
+    P.rotation.y = -Math.PI / 2; // original +x (nose) -> game +z
+    P.position.y = this.gy; // original y = height above the ground
+    const stages: Map<THREE.Mesh, ModelPart['stage']> = new Map();
+    const put = <T extends THREE.Mesh>(m: T, stage: ModelPart['stage'] = 0, parent: THREE.Object3D = P): T => {
+      stages.set(m, stage);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      parent.add(m);
+      return m;
+    };
+    const box = (w: number, h: number, l: number, m: THREE.Material, x: number, y: number, z: number, stage: ModelPart['stage'] = 0, parent: THREE.Object3D = P): THREE.Mesh =>
+      put(new THREE.Mesh(new THREE.BoxGeometry(w, h, l), m), stage, parent).translateX(x).translateY(y).translateZ(z);
+    const tube = (pts: THREE.Vector3[], seg: number, r: number, rs: number, m: THREE.Material, stage: ModelPart['stage'] = 0): THREE.Mesh =>
+      put(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), seg, r, rs), m), stage);
+
+    // ---- materials ----
+    const paint = this.carPaint(spec.look.body);
+    const trim = this.pbr(spec.look.accent, { metalness: 0.85, roughness: 0.3, clearcoat: 0.35 }); // satin bronze-champagne trim
+    const carbon = this.pbr(0x1a1c20, { metalness: 0.4, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.1 });
+    const dark = this.pbr(0x111318, { roughness: 0.58, metalness: 0.3, side: THREE.DoubleSide });
+    const glass = this.pbr(0x0b1118, { metalness: 0.25, roughness: 0.04, clearcoat: 1, clearcoatRoughness: 0.02, transparent: true, opacity: 0.55, envMapIntensity: 1.4, depthWrite: false });
+    glass.userData.baseOpacity = 0.55;
+    this.glassMats.push(glass);
+    const bladeLamp = this.mat(0xffffff, { emissive: 0xfff5e4, emissiveIntensity: 0.9 });
+    const rearLamp = this.mat(0x450508, { emissive: 0xff1e24, emissiveIntensity: 1.2 });
+    const amber = this.mat(0xffc87a, { emissive: 0xffb347, emissiveIntensity: 0.8 });
+    const glow = this.cabin(0xffdfad);
+    const plate = this.mat(0xe9e6d8);
+
+    // ---- 1. coachwork + 2. panoramic canopy (glass + painted roof rails) + 3. buttresses + dorsal spine ----
+    put(new THREE.Mesh(loft(stations(160, -POTATO_HL, POTATO_HL), 64, bodyPt, () => 0, 1), paint), 0);
+    put(new THREE.Mesh(buildCanopyGeometry(), [glass, paint]), 0);
+    for (const side of [1, -1] as const) {
+      const b = buildFlyingButtress(side, paint);
+      put(b, 3);
+    }
+    const spine = Array.from({ length: 16 }, (_, i) => {
+      const x = -2.0 + (i / 15) * 2.8;
+      return new THREE.Vector3(x, roofC(x) + 0.008, 0);
+    });
+    tube(spine, 32, 0.015, 8, trim, 3);
+
+    // ---- 4. what you see through the canopy: floor, centre console, ambient strip (seats / dash / yoke come from the game cockpit) ----
+    box(2.35, 0.06, 1.32, dark, -0.4, 0.56, 0, 4);
+    box(1.95, 0.22, 0.18, dark, -0.48, 0.72, 0, 4);
+    box(1.85, 0.016, 0.2, glow, -0.48, 0.835, 0, 4);
+
+    // ---- 5. front: kinetic louver intake, carbon splitter, wrap-around split-blade headlamps, nose crest ----
+    box(0.16, 0.2, 1.18, dark, 2.69, 0.35, 0, 1);
+    box(0.05, 0.22, 1.22, trim, 2.74, 0.35, 0, 1);
+    box(0.06, 0.17, 1.15, dark, 2.745, 0.35, 0, 1);
+    for (let i = 0; i < 5; i++) box(0.068, 0.009, 1.12 - Math.abs(i - 2) * 0.04, trim, 2.755, 0.29 + i * 0.03, 0, 1);
+    box(0.28, 0.026, 1.56, carbon, 2.69, 0.215, 0, 1);
+    for (const side of [1, -1] as const) {
+      box(0.24, 0.065, 0.02, carbon, 2.65, 0.24, side * 0.78, 1);
+      const up: THREE.Vector3[] = [];
+      const lo: THREE.Vector3[] = [];
+      for (let k = 0; k <= 10; k++) {
+        const u = k / 10;
+        const x = THREE.MathUtils.lerp(2.745, 2.38, u);
+        const tU = side > 0 ? THREE.MathUtils.lerp(0.62, 0.35, u) : Math.PI - THREE.MathUtils.lerp(0.62, 0.35, u);
+        const tL = side > 0 ? THREE.MathUtils.lerp(0.32, 0.14, u) : Math.PI - THREE.MathUtils.lerp(0.32, 0.14, u);
+        const [yU, zU] = bodyPt(x, Math.cos(tU), Math.sin(tU));
+        const [yL, zL] = bodyPt(x, Math.cos(tL), Math.sin(tL));
+        up.push(new THREE.Vector3(x + 0.008, yU + 0.005, zU + side * 0.006));
+        lo.push(new THREE.Vector3(x + 0.008, yL - 0.005, zL + side * 0.006));
+      }
+      tube(up, 24, 0.011, 8, bladeLamp, 2);
+      tube(lo, 24, 0.008, 8, amber, 2);
+      const proj = put(new THREE.Mesh(new THREE.SphereGeometry(0.036, 18, 12), bladeLamp), 2);
+      proj.scale.set(0.6, 0.65, 1.35);
+      proj.position.set(2.67, 0.56, side * 0.56);
+    }
+    const bez = put(new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.064, 0.018, 28), trim), 1);
+    bez.rotation.z = -Math.PI / 2 + 0.42;
+    bez.position.set(2.605, 0.695, 0);
+    const halo = put(new THREE.Mesh(new THREE.TorusGeometry(0.056, 0.005, 8, 28), amber), 1);
+    halo.rotation.y = Math.PI / 2;
+    halo.rotation.x = 0.42;
+    halo.position.set(2.61, 0.698, 0);
+    const crest = put(new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.022, 28), this.mat(EV_TEAL, { emissive: 0x12a98f, emissiveIntensity: 0.6 })), 1);
+    crest.rotation.z = -Math.PI / 2 + 0.42;
+    crest.position.set(2.608, 0.697, 0);
+
+    // ---- 6. rear: light ribbon, quarter fins, boat-tail wing (rest position), diffuser, exhausts, plate ----
+    const rib: THREE.Vector3[] = [];
+    for (let i = -14; i <= 14; i++) {
+      const zn = i / 14;
+      rib.push(new THREE.Vector3(-2.76 + 0.24 * zn * zn, 0.855 - 0.025 * zn * zn, zn * 0.72));
+    }
+    tube(rib.map((p) => p.clone().add(new THREE.Vector3(0.01, 0, 0))), 40, 0.018, 10, dark, 2);
+    tube(rib, 40, 0.013, 10, rearLamp, 2);
+    for (const side of [1, -1] as const) {
+      for (let f = 0; f < 3; f++) {
+        const fin = box(0.14, 0.01, 0.04, rearLamp, -2.62 + f * 0.04, 0.79 - f * 0.028, side * 0.72, 2);
+        fin.rotation.y = side * 0.34;
+      }
+    }
+    const wing = new THREE.Group();
+    wing.position.set(-2.46, 0.99, 0);
+    P.add(wing);
+    box(0.28, 0.024, 1.38, carbon, 0, 0, 0, 3, wing);
+    box(0.02, 0.016, 1.39, trim, -0.14, 0.005, 0, 3, wing);
+    box(0.06, 0.16, 0.022, trim, 0.02, -0.075, 0.42, 3, wing);
+    box(0.06, 0.16, 0.022, trim, 0.02, -0.075, -0.42, 3, wing);
+    box(0.24, 0.13, 1.32, carbon, -2.64, 0.25, 0, 2);
+    for (let s = -2; s <= 2; s++) box(0.26, 0.11, 0.016, carbon, -2.66, 0.23, s * 0.16, 2);
+    for (const side of [1, -1] as const) {
+      box(0.12, 0.065, 0.22, trim, -2.69, 0.265, side * 0.5, 2);
+      box(0.13, 0.044, 0.18, dark, -2.695, 0.265, side * 0.5, 2);
+    }
+    box(0.018, 0.115, 0.42, plate, -2.765, 0.54, 0, 2);
+
+    // ---- 7. sides: sill blades, door shut lines, handles (flush), camera pods ----
+    for (const side of [1, -1] as const) {
+      const sill = Array.from({ length: 24 }, (_, i) => {
+        const x = -1.16 + (i / 23) * 2.38;
+        const [, z] = bodyPt(x, side, 0);
+        return new THREE.Vector3(x, 0.23, z * 0.94 + side * 0.014);
+      });
+      tube(sill, 36, 0.016, 8, trim, 0);
+      tube(sill.map((p) => new THREE.Vector3(p.x, p.y + 0.022, p.z + side * 0.004)), 36, 0.0045, 6, amber, 0);
+      for (const x0 of [0.85, -0.18, -1.12]) {
+        const pts: THREE.Vector3[] = [];
+        for (let k = 0; k <= 10; k++) {
+          const t = side > 0 ? THREE.MathUtils.lerp(-0.45, 0.55, k / 10) : Math.PI - THREE.MathUtils.lerp(-0.45, 0.55, k / 10);
+          const [y, z] = bodyPt(x0, Math.cos(t), Math.sin(t));
+          pts.push(new THREE.Vector3(x0, y, z + side * 0.003));
+        }
+        tube(pts, 20, 0.0035, 6, dark, 0);
+      }
+      for (const hx of [0.16, -0.76]) {
+        const [, hz] = bodyPt(hx, side, 0.25);
+        box(0.16, 0.024, 0.022, trim, hx, 0.81, hz + side * 0.004, 3);
+      }
+      const stalk = box(0.055, 0.018, 0.14, carbon, 0.88, 0.99, side * 0.92, 3);
+      stalk.rotation.y = -side * 0.25;
+      box(0.13, 0.036, 0.085, paint, 0.85, 1.005, side * 1.02, 3);
+      box(0.11, 0.009, 0.018, amber, 0.86, 1.005, side * 1.064, 3);
+    }
+
+    // ---- 8. wheel-arch liners (the wheels themselves are the game's) ----
+    for (const wx of POTATO_WHEEL_X) {
+      for (const side of [1, -1] as const) {
+        const liner = put(new THREE.Mesh(new THREE.CylinderGeometry(0.475, 0.475, 0.42, 40, 1, true), dark), 0);
+        liner.rotation.x = Math.PI / 2;
+        liner.position.set(wx, POTATO_WR, side * (POTATO_WHEEL_Z - 0.04));
+      }
+    }
+
+    // ---- bake: apply the original -> game transform to every mesh and hang it directly on the root (so each can be a damage part) ----
+    P.updateMatrixWorld(true);
+    const meshes: THREE.Mesh[] = [];
+    P.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh);
+    });
+    for (const m of meshes) {
+      const g = m.geometry.clone().applyMatrix4(m.matrixWorld);
+      m.geometry.dispose();
+      m.geometry = g;
+      m.removeFromParent();
+      m.position.set(0, 0, 0);
+      m.rotation.set(0, 0, 0);
+      m.scale.set(1, 1, 1);
+      m.updateMatrix();
+      this.geos.push(g);
+      this.root.add(m);
+      this.parts.push({ obj: m, stage: stages.get(m) ?? 0 });
+    }
+
+    // ---- interior: the game cockpit (dash, live speedometer, yoke-style wheel, 4 lounge seats, windscreen) ----
+    this.buildCockpit();
+  }
+
   /** Painted text decal (flat plane a hair off the body). "EV" is teal, the rest white. w:h = 4:1. */
   private label(text: string, w: number, x: number, y: number, z: number, rotY: number, stage: ModelPart['stage'] = 0): void {
     if (typeof document === 'undefined') return;
@@ -3350,7 +3536,7 @@ export class VehicleModel {
 
   private wheelsAndSpare(): void {
     const spec = this.spec;
-    const isCar = spec.look.kind === 'sedan' || spec.look.kind === 'jeep' || spec.look.kind === 'hypercar' || spec.look.kind === 'evbike' || spec.look.kind === 'evhypar' || spec.look.kind === 'suprim' || spec.look.kind === 'tractor' || spec.look.kind === 'combine' || spec.look.kind === 'pickup';
+    const isCar = spec.look.kind === 'sedan' || spec.look.kind === 'jeep' || spec.look.kind === 'hypercar' || spec.look.kind === 'evbike' || spec.look.kind === 'evhypar' || spec.look.kind === 'suprim' || spec.look.kind === 'tractor' || spec.look.kind === 'combine' || spec.look.kind === 'pickup' || spec.look.kind === 'potato';
     const tireM = isCar ? this.pbr(0x131313, { roughness: 0.92, metalness: 0 }) : this.mat(spec.look.kind === 'tank' ? 0x1b1d17 : 0x161616);
     const rimM = isCar
       ? spec.look.kind === 'tractor' || spec.look.kind === 'combine'
@@ -3359,7 +3545,7 @@ export class VehicleModel {
         ? this.pbr(0xb9c0c7, { metalness: 0.9, roughness: 0.3 }) // machined alloys
         : spec.look.kind === 'pickup'
         ? this.pbr(0x3a4047, { metalness: 0.85, roughness: 0.4 }) // gunmetal off-road wheels
-        : spec.look.kind === 'hypercar' || spec.look.kind === 'evbike' || spec.look.kind === 'suprim'
+        : spec.look.kind === 'hypercar' || spec.look.kind === 'evbike' || spec.look.kind === 'suprim' || spec.look.kind === 'potato'
           ? this.pbr(0x2b3036, { metalness: 0.95, roughness: 0.25 }) // dark forged alloys
           : this.pbr(0xd2d6da, { metalness: 0.95, roughness: 0.22 }) // bright alloys
       : this.mat(spec.look.kind === 'tank' ? 0x4a4f3c : spec.look.kind === 'auto' ? 0xa7adb3 : 0xb8bcc2);
@@ -3367,7 +3553,7 @@ export class VehicleModel {
     const w = spec.wheelWidth;
     const kind = spec.look.kind;
     const car = isCar || kind === 'auto' || kind === 'bus' || kind === 'truck';
-    const rf = spec.look.kind === 'hypercar' || spec.look.kind === 'suprim' ? 0.76 : spec.look.kind === 'evbike' ? 0.7 : 0.62; // inner tyre radius / outer (a low-profile tyre has more rim)
+    const rf = spec.look.kind === 'hypercar' || spec.look.kind === 'suprim' || spec.look.kind === 'potato' ? 0.76 : spec.look.kind === 'evbike' ? 0.7 : 0.62; // inner tyre radius / outer (a low-profile tyre has more rim)
     // sedan: rounded tyre profile (lathe) + alloy wheel; everything else keeps the simple cylinders
     let tireG: THREE.BufferGeometry;
     if (car) tireG = this.makeTyre(r, w, spec.look.kind === 'jeep' || spec.look.kind === 'tractor' || spec.look.kind === 'combine' || spec.look.kind === 'pickup', spec.look.kind === 'tractor' || spec.look.kind === 'combine' ? 0.5 : rf);
@@ -3385,8 +3571,8 @@ export class VehicleModel {
     const spokeLen = r * (rf - 0.12);
     const spokeC = spokeLen / 2 + r * 0.05; // spoke centre radius
     const jeepW = spec.look.kind === 'jeep' || spec.look.kind === 'tractor' || spec.look.kind === 'combine' || spec.look.kind === 'pickup';
-    const singleSpoke = jeepW || kind === 'bus' || kind === 'auto' || kind === 'truck';
-    const spokeG = new THREE.BoxGeometry(spokeLen, 0.03, jeepW ? 0.075 : kind === 'bus' ? 0.09 : kind === 'auto' ? 0.055 : 0.038);
+    const singleSpoke = jeepW || kind === 'bus' || kind === 'auto' || kind === 'truck' || kind === 'potato';
+    const spokeG = new THREE.BoxGeometry(spokeLen, 0.03, jeepW ? 0.075 : kind === 'bus' ? 0.09 : kind === 'auto' ? 0.055 : kind === 'potato' ? 0.05 : 0.038);
     const ringG = new THREE.TorusGeometry(r * (rf - 0.02), jeepW ? 0.014 : 0.01, 6, 28);
     const hubG = new THREE.CylinderGeometry(r * 0.14, r * 0.14, w * 0.99, 10);
     const nutG = new THREE.CylinderGeometry(0.014, 0.014, 0.02, 8);
@@ -3438,7 +3624,7 @@ export class VehicleModel {
         dish.rotation.z = Math.PI / 2;
         dish.add(new THREE.Mesh(dishG, dishM), new THREE.Mesh(hubG, rimM));
         for (const side of [-1, 1]) {
-          const n = kind === 'bus' ? 8 : kind === 'auto' ? 5 : kind === 'jeep' ? 7 : 6;
+          const n = kind === 'bus' ? 8 : kind === 'auto' ? 5 : kind === 'jeep' ? 7 : kind === 'potato' ? 12 : 6; // potato: 12 turbine blades like the showroom wheel
           for (let k = 0; k < n; k++) {
             for (const off of singleSpoke ? [0] : [-0.11, 0.11]) {
               const th = (k / n) * Math.PI * 2 + off;
