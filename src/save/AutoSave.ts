@@ -1,4 +1,4 @@
-// Auto save: every 20 s (only when something changed) and when the game is hidden or closed. Tiny and off the frame loop.
+// Auto save: every 20 s (only when something changed), 1.5 s after the Gold purse changes, and when the game is hidden or closed. Tiny and off the frame loop.
 import { readProgress, writeSave, type SavePoint } from './SaveStore';
 
 const EVERY = 20_000;
@@ -21,6 +21,8 @@ export function autoSave(id: string, name: string, point: SavePoint | null, wher
     setTimeout(() => (chip.style.display = 'none'), 2000);
   };
   setInterval(() => void save(), EVERY);
+  let soon = 0;
+  window.addEventListener('evcity-progress-changed', () => { window.clearTimeout(soon); soon = window.setTimeout(() => void save(), 1500); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) void save(); });
   window.addEventListener('pagehide', () => void save());
 }

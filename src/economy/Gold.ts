@@ -166,6 +166,8 @@ export class Gold {
       } catch {
         /* ignore */
       }
+      // the auto save listens: the save slot gets the new purse within ~1.5 s (not only every 20 s)
+      try { window.dispatchEvent(new Event('evcity-progress-changed')); } catch { /* ignore */ }
     }
     for (const l of this.listeners) l(this._balance, delta, reason);
   }
