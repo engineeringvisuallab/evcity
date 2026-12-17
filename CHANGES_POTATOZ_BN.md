@@ -62,3 +62,15 @@ Scripts: `scripts/turn-measure.ts` (radius/g), `scripts/turn-response.ts` (respo
 # v5 (2026-12-17): option C ULTA kora hoyeche
 Option C (grip 1.7 g, response 0.19 s) steering ke aro dhire korechilo, kintu player er feel chilo "turn nite time lage". Vehicle.ts ager (v3) value e firano: `CAR_GRIP_G = 2.3`, `STEER_WIND_S = 0.12`, `STEER_RETURN_S = 0.08`, minimum lock 0.05 rad (130 km/h er upore 1/v^2). Speed (SPEED_BOOST) ar Potato Z er change ager moto.
 Check kora hoyeche: keyboard A/D input e kono smoothing nai (VehicleManager: steer = +-1), touch wheel full lock = 110 deg. Camera heading follow rate 3.2/s (VehicleCamera.ts line ~162) - sondeho: camera dhire ghurle view e turn dhire mone hoy.
+
+# v6 (2026-12-17): SHARP turning (arcade, jemon real game gulo)
+Vehicle.ts (top constants): `CAR_GRIP_G` 2.3 -> **3.2**, `STEER_WIND_S` 0.12 -> **0.06**, `STEER_RETURN_S` 0.08 -> **0.05**, notun `CAR_LOCK_V0` 34 -> **48** (high speed e beshi lock). Minimum lock grip er sathe scale kore.
+VehicleCamera.ts: camera heading follow 3.2 -> **5.5**/s (side view 2.2 -> 3.5), view dhire ghurar jonno.
+| Sedan | v3/v5 | v6 |
+|---|---|---|
+| 60 km/h radius | 12 m | 9 m |
+| 100 km/h radius | 34 m | 25 m |
+| steer er por 90% turn | 0.15-0.18 s | 0.12 s |
+| 60 km/h e ghurar speed | 77 deg/s | 107 deg/s |
+Test: kono gari ulte jay ni (sedan, jeep, pickup, bus, rickshaw, hypercar), 400 km/h e 1 s full steer: 10 deg, stable. Bike/tank ager moto.
+Aro sharp/naram: `CAR_GRIP_G`, `STEER_WIND_S`, `CAR_LOCK_V0`, ar camera rate.

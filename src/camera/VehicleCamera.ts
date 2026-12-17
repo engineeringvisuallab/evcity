@@ -159,7 +159,7 @@ export class VehicleCamera implements CameraMode {
     this.fwd.set(0, 0, 1).applyQuaternion(this.q);
     const carHeading = Math.atan2(this.fwd.x, this.fwd.z);
     if (!this.headingInit) { this.heading = carHeading; this.headingInit = true; }
-    const rate = this.view === 'side' ? 2.2 : 3.2;
+    const rate = this.view === 'side' ? 3.5 : 5.5; // 2026-12-17: was 2.2 / 3.2 - the view followed the car's turn too slowly ("turn nite time lage")
     const dh = Math.atan2(Math.sin(carHeading - this.heading), Math.cos(carHeading - this.heading));
     this.heading += dh * (1 - Math.exp(-rate * dt));
 

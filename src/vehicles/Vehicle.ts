@@ -201,9 +201,11 @@ const BIKE_MAX_ROLL_RATE = 5;
  * aerodynamic drag and rolling resistance as forces.
  */
 /** Steering constants: tyre grip the steering lock may ask for (g), seconds to wind to full lock / return to centre. (Option C 1.7 g / 0.19 s / 0.12 s was tried 2026-12-17 and reverted: the player found turning too slow.) */
-const CAR_GRIP_G = 2.3;
-const STEER_WIND_S = 0.12;
-const STEER_RETURN_S = 0.08;
+const CAR_GRIP_G = 3.2;
+const STEER_WIND_S = 0.06;
+const STEER_RETURN_S = 0.05;
+/** Speed (m/s) at which a car's full lock has halved: higher = more lock at speed = quicker turns (was 34). */
+const CAR_LOCK_V0 = 48;
 
 export class Vehicle implements OrbitTarget {
   readonly model: VehicleModel;
@@ -831,8 +833,8 @@ export class Vehicle implements OrbitTarget {
       // two-wheelers (balance) keep the old, careful values: a quick steering change makes the bike fall over
       // 2026-12-17: the 0.05 rad minimum lock used to stay fixed at ANY speed (2.9 deg at 450 km/h = 20x what 1 g needs, the car spun on a key tap). Above 36 m/s (130 km/h) it now falls with 1/v^2, like the grip limit.
       // 2026-12-17 (smooth-feel tuning, option C): the cap was 2.3 g (a real road car holds ~1 g, a hypercar ~1.5 g) -> 1.7 g; the minimum lock (0.037 rad) is the 1.7 g value at 36 m/s, so the two stay in step.
-      const minLock = s.balance ? 0.03 : 0.05 * Math.min(1, Math.pow(36 / Math.max(av, 1), 2));
-      const maxAngle = Math.max(minLock, Math.min(s.maxSteer / (1 + Math.pow(av / (s.balance ? 16 : 34), 2)), gripCap)); // cars keep more lock at speed (was v/24): a quick, sharp turn
+      const minLock = s.balance ? 0.03 : 0.0217 * CAR_GRIP_G * Math.min(1, Math.pow(36 / Math.max(av, 1), 2)); // = 0.05 rad at 2.3 g; scales with the grip cap
+      const maxAngle = Math.max(minLock, Math.min(s.maxSteer / (1 + Math.pow(av / (s.balance ? 16 : CAR_LOCK_V0), 2)), gripCap)); // cars keep more lock at speed (was v/24): a quick, sharp turn
       target = clamp(inp.steer, -1, 1) * maxAngle;
       lock = maxAngle;
     }
