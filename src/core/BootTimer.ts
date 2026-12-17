@@ -10,6 +10,7 @@ const marks: { name: string; at: number }[] = [];
 export function bootMark(name: string): void {
   if (!ON) return;
   marks.push({ name, at: performance.now() - T0 });
+  console.log(`[EVCity boot] ${Math.round(performance.now() - T0)} ms  ${name}`); // live line (the table below only prints at the very end)
 }
 
 /** Print the table: stage, ms of that stage, ms since page start. Call once, when the first picture is up. */

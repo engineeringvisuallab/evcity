@@ -45,20 +45,23 @@ const prepared = startMenu().then((s) => { session = s; return import('./core/En
   return { Engine, prep: Engine.prepare() };
 });
 
-Promise.all([prepared, splash.introDone])
-  .then(async ([{ Engine, prep }]) => {
+// 2026-12-17: the heavy part no longer waits for the logo intro (it used to start only AFTER the intro ended, then the splash stayed 2.5 s more): the
+// engine is built while the intro plays, and the shader warm-up runs at the same time as the first terrain chunks (workers) instead of before them.
+// splash.finish() still waits for the intro to play out, then fades after a short hold.
+prepared
+  .then(async ({ Engine, prep }) => {
     await prep.ready;
     splash.setStage(0.45, 'শহর তৈরি হচ্ছে…');
     await tick();
     const engine = await Engine.create(container, prep);
-    splash.setStage(0.65, 'শেডার কম্পাইল হচ্ছে…');
+    splash.setStage(0.7, 'মানচিত্র ও শেডার লোড হচ্ছে…');
     await tick();
-    await engine.warmUp().catch(() => undefined); // compile the vehicle / person shaders behind the splash
-    splash.setStage(0.82, 'মানচিত্র লোড হচ্ছে…');
-    engine.start();
+    engine.start(); // the chunk workers start on the terrain now ...
     if (session.point) engine.restorePoint(session.point);
-    await engine.firstChunksReady(); // the terrain around the player is in before the splash fades (max 12 s)
-    bootMark('first terrain chunks in'); bootReport();
+    // ... while the vehicle / person shaders compile; the splash fades when both are done (terrain around the player: max 12 s)
+    await Promise.all([engine.warmUp().catch(() => undefined), engine.firstChunksReady()]);
+    splash.setStage(0.95, 'প্রস্তুত হচ্ছে…');
+    bootMark('shader warm-up + first terrain chunks in'); bootReport();
     new Watermark();
     try { sessionStorage.removeItem('evcity-stale-reload'); } catch { /* ignore */ }
     void splash.finish();

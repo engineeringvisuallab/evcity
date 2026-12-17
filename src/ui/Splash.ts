@@ -6,9 +6,9 @@ import { UI_FONT } from './theme';
  * Pure DOM + CSS (transform/opacity), so it keeps animating while the engine is busy loading.
  */
 
-const HOLD_AFTER_INTRO_MS = 2500; // logo + name stay fully visible this long AFTER the wordmark has appeared
+const HOLD_AFTER_INTRO_MS = 300; // logo + name stay visible this long AFTER the wordmark has appeared (was 2500: the game was ready but the splash still waited)
 const INTRO_FALLBACK_MS = 4000;   // safety: treat the intro as done after this even if animationend never fires
-const FADE_OUT_MS = 700;
+const FADE_OUT_MS = 450;
 
 const CSS = `
 .evs-root{position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;
