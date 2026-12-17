@@ -12,7 +12,7 @@ export interface EngineSpec {
   launchRpm?: number;
 }
 
-export type VehicleId = 'sedan' | 'jeep' | 'hypercar' | 'evhypar' | 'evbike' | 'rickshaw' | 'auto' | 'bus' | 'tank' | 'tractor' | 'combine' | 'pickup' | 'suprim' | 'truck' | 'tanker' | 'ambulance' | 'firetruck' | 'potato';
+export type VehicleId = 'sedan' | 'jeep' | 'hypercar' | 'evhypar' | 'evbike' | 'rickshaw' | 'auto' | 'bus' | 'tank' | 'tractor' | 'combine' | 'pickup' | 'suprim' | 'truck' | 'tanker' | 'ambulance' | 'firetruck' | 'potato' | 'potatoz';
 
 /** One wheel of the raycast vehicle. `drive` = share of the drive force, `side` = track side for skid steering (+1 left, -1 right). */
 export interface WheelDef {
@@ -993,8 +993,40 @@ export const POTATO: VehicleSpec = finish({
   camera: { dist: 8.5, min: 5, max: 32 },
 }, 0.19, 0.7, [0.7, 0.6, 0.6], undefined, 0.95); // rear seats lower: the roof drops towards the boat-tail
 
+/**
+ * EVCity POTATO Z (2026-12-17): the user's own Blender model (Untitled.glb -> tools/potatoz/make_potatoz_data.py -> PotatoZData.ts).
+ * A smaller sister of the Potato car: 4.45 m x 1.89 m x 1.6 m, two seats, wheels NOT centred (front axle +1.45, rear axle -1.50, track 1.6, tyre
+ * R 0.41 x 0.26 as measured in the model). Same dual-motor EV drivetrain as the Potato. The model has its own (static) seats / dash / wheel,
+ * so there is no game cockpit entry (COCKPITS) for it. Heights = metres above the ground (see `finish`).
+ */
+export const POTATOZ: VehicleSpec = finish({
+  ...POTATO,
+  id: 'potatoz',
+  nameBn: 'পটেটো জেড',
+  mass: 2100,
+  half: { x: 0.95, y: 0.42, z: 2.22 },
+  comY: -0.3,
+  wheelRadius: 0.41,
+  wheelWidth: 0.26,
+  trackHalf: 0.8,
+  wheelbaseHalf: 1.475,
+  wheels: [
+    { x: 0.8, z: 1.45, steer: true, drive: 0.21, side: 1 },
+    { x: -0.8, z: 1.45, steer: true, drive: 0.21, side: -1 },
+    { x: 0.8, z: -1.5, steer: false, drive: 0.29, side: 1 },
+    { x: -0.8, z: -1.5, steer: false, drive: 0.29, side: -1 },
+  ],
+  brakeMax: brakeFor(2100, 4, 10),
+  use: USE.car(0), // a private car of the player: never in AI traffic
+  look: { kind: 'potatoz', body: 0x6f432a, accent: 0xffb840 }, // russet-bronze paint (the N-menu viewer can repaint it)
+  seat: { x: -0.3, y: 0, z: -0.25, scale: 0.85 }, // driver on the right (model: steering wheel at -x), hips on the model's seat cushion
+  seats: [{ x: 0.3, y: 0, z: -0.25, scale: 0.85 }],
+  pax: [0, 1],
+  camera: { dist: 8, min: 5, max: 30 },
+}, 0.19, 1.02, [1.02]);
+
 // the farm vehicles come LAST: scripts/vehicle-test.ts places every vehicle by its index in this object, so the older ones must keep their index
-export const SPECS: Record<VehicleId, VehicleSpec> = { sedan: SEDAN, jeep: JEEP, hypercar: HYPERCAR, evhypar: EVHYPAR, evbike: EVBIKE, rickshaw: RICKSHAW, auto: AUTO, bus: BUS, tank: TANK, tractor: TRACTOR, combine: COMBINE, pickup: PICKUP, suprim: SUPRIM, truck: TRUCK, tanker: TANKER, ambulance: AMBULANCE, firetruck: FIRETRUCK, potato: POTATO };
+export const SPECS: Record<VehicleId, VehicleSpec> = { sedan: SEDAN, jeep: JEEP, hypercar: HYPERCAR, evhypar: EVHYPAR, evbike: EVBIKE, rickshaw: RICKSHAW, auto: AUTO, bus: BUS, tank: TANK, tractor: TRACTOR, combine: COMBINE, pickup: PICKUP, suprim: SUPRIM, truck: TRUCK, tanker: TANKER, ambulance: AMBULANCE, firetruck: FIRETRUCK, potato: POTATO, potatoz: POTATOZ };
 
 
 /**
@@ -1021,6 +1053,7 @@ export const SPEED_BOOST: Record<VehicleId, number> = {
   ambulance: 1.5,
   firetruck: 1.3,
   potato: 2, // like the EV Hypar (same drivetrain)
+  potatoz: 2, // same drivetrain as the Potato
 };
 
 /**

@@ -6,6 +6,7 @@ import { EV_TEAL, makeLogoTexture, type LogoStyle } from './EVCityLogo';
 import { carEnv } from './CarEnv';
 import { POTATO_HL, POTATO_WHEEL_X, POTATO_WHEEL_Z, POTATO_WR, bodyPt, buildCanopyGeometry, buildFlyingButtress, loft, roofC, stations } from './PotatoShape';
 import { Cockpit, COCKPITS, MiniCluster, type CockpitKit, type CockpitState } from './Cockpit';
+import { PZ_BODY, PZ_MATS, PZ_WHEEL, decodePZ, type PZMat, type PZMesh } from './PotatoZData';
 import { UI_FONT } from '../ui/theme';
 
 type AnyMat = THREE.MeshLambertMaterial | THREE.MeshStandardMaterial;
@@ -303,6 +304,7 @@ export class VehicleModel {
       case 'jeep': this.jeep(); break;
       case 'hypercar': this.hypercar(); break;
       case 'potato': this.potato(); break;
+      case 'potatoz': this.potatoZ(); break;
       case 'evbike': this.evbike(); break;
       case 'evhypar': this.evhypar(); break;
       case 'suprim': this.suprim(); break;
@@ -315,7 +317,7 @@ export class VehicleModel {
       case 'pickup': this.pickup(); break;
       case 'truck': this.truck(); break;
     }
-    this.wheelsAndSpare();
+    if (spec.look.kind !== 'potatoz') this.wheelsAndSpare(); // Potato Z hangs the model's own wheels in potatoZ()
   }
 
   // ------------------------------------------------------------------ helpers
@@ -1924,6 +1926,86 @@ export class VehicleModel {
     // ---- interior seen through the glass ----
     this.box(1.2, 0.02, 1.5, interior, 0, H(0.27), -0.2, 4); // floor carpet
     this.buildCockpit(); // dash, live speedometer, steering wheel, bucket seats, windscreen
+  }
+
+  /** glTF material of the Potato Z model -> game material (colours in the file are linear, like THREE.Color's working space). */
+  private pzMaterial(d: PZMat): THREE.Material {
+    let m: THREE.MeshStandardMaterial;
+    if (d.k === 'paint') {
+      m = this.carPaint(this.spec.look.body); // the body paint: the N-menu viewer repaints it by this colour
+    } else if (d.k === 'glass') {
+      m = this.carGlass(); // the windscreen: nearly clear in the driver's-eye view
+    } else if (d.k === 'lens') {
+      m = this.pbr(0xffffff, { metalness: 0, roughness: 0.05, clearcoat: 1, transparent: true, opacity: 0.32, depthWrite: false });
+      m.color.setRGB(d.e[0], d.e[1], d.e[2]);
+    } else if (d.k === 'emit') {
+      m = this.pbr(0xffffff, { metalness: 0, roughness: d.r });
+      m.color.setRGB(d.c[0], d.c[1], d.c[2]);
+      m.emissive.setRGB(d.e[0], d.e[1], d.e[2]);
+      m.emissiveIntensity = THREE.MathUtils.clamp(0.3 + 0.08 * d.es, 0.9, 1.4); // the file's strength (5..25) is for a bloom renderer: keep it a soft glow
+    } else {
+      m = this.pbr(0xffffff, { metalness: d.m, roughness: d.r, clearcoat: d.cc, clearcoatRoughness: 0.2 });
+      m.color.setRGB(d.c[0], d.c[1], d.c[2]);
+    }
+    m.side = THREE.DoubleSide; // every material of the model is double sided
+    return m;
+  }
+
+  private pzGeometry(d: PZMesh, dy: number): THREE.BufferGeometry {
+    const q = decodePZ(d, dy);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(q.pos, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(q.nrm, 3));
+    g.setIndex(new THREE.BufferAttribute(q.idx, 1));
+    g.computeBoundingBox();
+    g.computeBoundingSphere();
+    this.geos.push(g);
+    return g;
+  }
+
+  /**
+   * EVCity POTATO Z (2026-12-17): the Blender model Untitled.glb (tools/potatoz/make_potatoz_data.py -> PotatoZData.ts).
+   * The data is already in the game frame (nose = +Z, ground = 0) and merged per (damage stage, material), so every piece is a plain child of the
+   * root and can come off on its own. The four wheels are the model's own (tyre, rim, disc, caliper) inside the game's suspension / steering / spin groups.
+   * The model's seats, dash, wheel and screens are static (no game cockpit: COCKPITS has no potatoz), the driver's eye is `eyeOverride`.
+   */
+  private potatoZ(): void {
+    const spec = this.spec;
+    const mats = PZ_MATS.map((d) => this.pzMaterial(d));
+    const isGlass = (i: number): boolean => PZ_MATS[i].k === 'glass' || PZ_MATS[i].k === 'lens';
+
+    // ---- body (original frame y = height above the ground -> chassis-local: + this.gy) ----
+    for (const d of PZ_BODY) {
+      const mesh = new THREE.Mesh(this.pzGeometry(d, this.gy), mats[d.m]);
+      mesh.castShadow = !isGlass(d.m);
+      mesh.receiveShadow = true;
+      this.root.add(mesh);
+      this.parts.push({ obj: mesh, stage: d.s ?? 0 });
+    }
+
+    // ---- wheels: one set of geometry shared by all four (the model's wheel axle is local Y; the game's is X) ----
+    const wheelGeos = PZ_WHEEL.map((d) => this.pzGeometry(d, 0));
+    for (const d of wheelDefs(spec)) {
+      const pivot = new THREE.Group();
+      pivot.position.set(d.x, spec.connY - spec.susp.rest, d.z);
+      const steer = new THREE.Group();
+      const spin = new THREE.Group();
+      const hub = new THREE.Group();
+      hub.rotation.z = d.x > 0 ? -Math.PI / 2 : Math.PI / 2; // local +Y (the outer face of the rim) -> outwards (+X on the left, -X on the right)
+      PZ_WHEEL.forEach((w, i) => {
+        const m = new THREE.Mesh(wheelGeos[i], mats[w.m]);
+        m.castShadow = true;
+        hub.add(m);
+      });
+      spin.add(hub);
+      steer.add(spin);
+      pivot.add(steer);
+      this.root.add(pivot);
+      this.wheels.push({ pivot, steer, spin });
+    }
+
+    // ---- driver's eye: on the right seat, just above the model's headrest line, a little ahead of the hips ----
+    this.eyeOverride = new THREE.Vector3(spec.seat.x, this.gy + 1.5, spec.seat.z + 0.1);
   }
 
   /**

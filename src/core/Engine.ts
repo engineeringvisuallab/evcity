@@ -975,7 +975,7 @@ export class Engine {
     // --- N menu: every vehicle (incl. the tank and the helicopter), brought next to the player ---
     this.vehicleMenu = new VehicleMenu(
       container,
-      (['sedan', 'jeep', 'potato', 'hypercar', 'evhypar', 'suprim', 'pickup', 'rickshaw', 'auto', 'bus', 'truck', 'tanker', 'tractor', 'combine', 'tank'] as const)
+      (['sedan', 'jeep', 'potato', 'potatoz', 'hypercar', 'evhypar', 'suprim', 'pickup', 'rickshaw', 'auto', 'bus', 'truck', 'tanker', 'tractor', 'combine', 'tank'] as const)
         .map((id) => ({ id: id as string, label: SPECS[id].nameBn }))
         .concat([{ id: 'heli', label: HELI.nameBn }, { id: 'speedboat', label: BOAT.nameBn }]),
       (id) => this.summonVehicle(id),

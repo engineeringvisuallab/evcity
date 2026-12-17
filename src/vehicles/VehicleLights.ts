@@ -46,6 +46,7 @@ const DEF: Record<VehicleId, LampDef> = {
   tractor: { x: 0.7, h: 1.15, tailH: 1.1, beamW: 12, beamL: 30 },
   combine: { x: 1.0, h: 1.7, tailH: 1.5, beamW: 14, beamL: 34 },
   potato: { x: 0.68, h: 0.7, tailH: 0.86, beamW: 12, beamL: 36 },
+  potatoz: { x: 0.34, h: 0.86, tailH: 0.88, beamW: 12, beamL: 36 }, // the model's headlamps / tail lamps sit at +-0.34 m, 0.86 m / 0.88 m high
 };
 
 /** Distance (m) up to which the little glow points are drawn (headlamps of far cars stay visible at night). */
