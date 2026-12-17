@@ -200,6 +200,11 @@ const BIKE_MAX_ROLL_RATE = 5;
  * drivetrain (Powertrain: engine torque curve, clutch, gearbox, final drive) and add
  * aerodynamic drag and rolling resistance as forces.
  */
+/** Steering constants: tyre grip the steering lock may ask for (g), seconds to wind to full lock / return to centre. (Option C 1.7 g / 0.19 s / 0.12 s was tried 2026-12-17 and reverted: the player found turning too slow.) */
+const CAR_GRIP_G = 2.3;
+const STEER_WIND_S = 0.12;
+const STEER_RETURN_S = 0.08;
+
 export class Vehicle implements OrbitTarget {
   readonly model: VehicleModel;
   readonly body: RAPIER.RigidBody;
@@ -822,9 +827,10 @@ export class Vehicle implements OrbitTarget {
     if (s.balance) {
       target = this.bikeSteer(clamp(inp.steer, -1, 1), v, dt);
     } else if (!skid) {
-      const gripCap = ((s.balance ? 0.75 : 2.3) * -PhysicsConfig.gravity * 2 * s.wheelbaseHalf) / (av * av + 1);
+      const gripCap = ((s.balance ? 0.75 : CAR_GRIP_G) * -PhysicsConfig.gravity * 2 * s.wheelbaseHalf) / (av * av + 1);
       // two-wheelers (balance) keep the old, careful values: a quick steering change makes the bike fall over
       // 2026-12-17: the 0.05 rad minimum lock used to stay fixed at ANY speed (2.9 deg at 450 km/h = 20x what 1 g needs, the car spun on a key tap). Above 36 m/s (130 km/h) it now falls with 1/v^2, like the grip limit.
+      // 2026-12-17 (smooth-feel tuning, option C): the cap was 2.3 g (a real road car holds ~1 g, a hypercar ~1.5 g) -> 1.7 g; the minimum lock (0.037 rad) is the 1.7 g value at 36 m/s, so the two stay in step.
       const minLock = s.balance ? 0.03 : 0.05 * Math.min(1, Math.pow(36 / Math.max(av, 1), 2));
       const maxAngle = Math.max(minLock, Math.min(s.maxSteer / (1 + Math.pow(av / (s.balance ? 16 : 34), 2)), gripCap)); // cars keep more lock at speed (was v/24): a quick, sharp turn
       target = clamp(inp.steer, -1, 1) * maxAngle;
@@ -836,7 +842,7 @@ export class Vehicle implements OrbitTarget {
     const winding = Math.abs(target) > Math.abs(this.steerAngle) && Math.sign(target) === Math.sign(this.steerAngle || target);
     const rate = s.balance
       ? (Math.abs(target) > Math.abs(this.steerAngle) ? 3.2 : 5.0)
-      : Math.max(0.6, lock / (winding ? 0.12 : 0.08)); // (2026-12-07 later: 0.3 s felt too slow - Roktim: "taratari gari ghurano jai na")
+      : Math.max(0.6, lock / (winding ? STEER_WIND_S : STEER_RETURN_S)); // (2026-12-17: 0.12 / 0.08 s -> 0.19 / 0.12 s, a tap on A / D no longer jerks the car; 2026-12-07 later: 0.3 s felt too slow - Roktim: "taratari gari ghurano jai na")
     this.steerAngle += clamp(target - this.steerAngle, -rate * dt, rate * dt);
 
     // ---- apply to wheels ----

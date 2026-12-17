@@ -45,3 +45,20 @@ Potato Z 300 km/h ager: ulte gelo, notun: 18°/s stable. 100 km/h er niche kono 
 
 ## Scripts
 `npx tsx scripts/speed-measure.ts` (speed + lock angle per gari; IDS=sedan,hypercar chaile), `npx tsx scripts/steer-compare.ts`.
+
+# v4 (2026-12-17): smooth steering, option C (Vehicle.ts)
+Constants at the top of Vehicle.ts: `CAR_GRIP_G = 1.7` (ager 2.3), `STEER_WIND_S = 0.19` (ager 0.12), `STEER_RETURN_S = 0.12` (ager 0.08). Minimum lock 0.037 rad (ager 0.05) - 1.7 g er sathe milano.
+Aro sharp/naram chaile ei 3 ta number bodlaw. Bike (balance) ar skid (tank) er steering ager moto.
+
+| Sedan | Ager | Ekhon |
+|---|---|---|
+| 60 km/h turn radius | 12 m, 2.3 g | 17 m, 1.7 g |
+| 100 km/h turn radius | 34 m, 2.3 g | 47 m, 1.7 g |
+| 60 km/h yaw rate | 77 deg/s | 57 deg/s |
+| Steer er por 90 % turn | 0.15-0.18 s | 0.22 s |
+Low speed (rickshaw 3 m, sedan 5 m, bus 11 m radius) ager moto. 400 km/h e 1 s full steer: 5 deg, stable.
+Scripts: `scripts/turn-measure.ts` (radius/g), `scripts/turn-response.ts` (response time).
+
+# v5 (2026-12-17): option C ULTA kora hoyeche
+Option C (grip 1.7 g, response 0.19 s) steering ke aro dhire korechilo, kintu player er feel chilo "turn nite time lage". Vehicle.ts ager (v3) value e firano: `CAR_GRIP_G = 2.3`, `STEER_WIND_S = 0.12`, `STEER_RETURN_S = 0.08`, minimum lock 0.05 rad (130 km/h er upore 1/v^2). Speed (SPEED_BOOST) ar Potato Z er change ager moto.
+Check kora hoyeche: keyboard A/D input e kono smoothing nai (VehicleManager: steer = +-1), touch wheel full lock = 110 deg. Camera heading follow rate 3.2/s (VehicleCamera.ts line ~162) - sondeho: camera dhire ghurle view e turn dhire mone hoy.
