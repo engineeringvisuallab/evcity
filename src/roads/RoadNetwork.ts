@@ -80,6 +80,19 @@ const KIND_EARTH = { halfWidth: 2.2, shoulder: 0.9, lanes: 1, speedKmh: 25, maxG
 const CELL = 64;
 const MAX_EMB = 40;
 /** STEP 5.2 daylight roads (the ring): side slopes as height per metre of run, cut 1:2 and fill 1:3 (Step 3 design rules), and the longest cut / fill face (m) that is built. */
+const hashBuf = new Float64Array(1);
+const hashU32 = new Uint32Array(hashBuf.buffer);
+/** FNV-1a over the exact bits of every number (null = nothing): the fingerprint of the road data daylightReach() reads. */
+function hashNums(h: number, a: ArrayLike<number> | null): number {
+  if (!a) return Math.imul(h ^ 0x9e3779b1, 16777619) >>> 0;
+  h = Math.imul(h ^ a.length, 16777619) >>> 0;
+  for (let i = 0; i < a.length; i++) {
+    hashBuf[0] = a[i];
+    h = Math.imul(h ^ hashU32[0], 16777619);
+    h = Math.imul(h ^ hashU32[1], 16777619) >>> 0;
+  }
+  return h;
+}
 const DAY_CUT = 1 / 2;
 const DAY_FILL = 1 / 3;
 const DAY_MAX = 200;
@@ -4058,6 +4071,21 @@ export class RoadNetwork {
   // =====================================================================================
   // Spatial index
   // =====================================================================================
+  /** Boot speed (2026-12-17): daylightReach() is ~100 terrain samples per road point and buildSegments() runs ~10 times while the network is built, each time with the same
+   *  answer for every road whose geometry did not change in between. The result is kept per road and reused while a fingerprint of everything it reads is unchanged. */
+  private dayCache = new Map<number, { sig: number; rg: NaturalSampler | null; out: { reach: Float32Array; cut: Float32Array } }>();
+  private daylightReachCached(r: RoadSpec): { reach: Float32Array; cut: Float32Array } {
+    let h = 2166136261;
+    h = hashNums(h, r.xs); h = hashNums(h, r.zs); h = hashNums(h, r.nx); h = hashNums(h, r.nz); h = hashNums(h, r.ys);
+    h = hashNums(h, r.plateau ?? null); h = hashNums(h, r.bridgeOf);
+    h = hashNums(h, [r.halfWidth, r.shoulder, r.earth ? 1 : 0, r.closed ? 1 : 0]);
+    const hit = this.dayCache.get(r.id);
+    if (hit && hit.sig === h && hit.rg === this.reachGround) return hit.out;
+    const out = this.daylightReach(r);
+    this.dayCache.set(r.id, { sig: h, rg: this.reachGround, out });
+    return out;
+  }
+
   /**
    * STEP 5.2: how far (m) beyond the flat platform the cut / fill face of a daylight road reaches at every point: the last distance on either side where the natural
    * ground still lies outside the daylight envelope (fill 1:3 below, cut 1:2 above), plus a margin, so the face always ends on natural ground (no wall).
@@ -4140,7 +4168,7 @@ export class RoadNetwork {
     const dayReach = new Map<number, { reach: Float32Array; cut: Float32Array }>();
     const day = (r: RoadSpec) => {
       let a = dayReach.get(r.id);
-      if (!a) dayReach.set(r.id, (a = this.daylightReach(r)));
+      if (!a) dayReach.set(r.id, (a = this.daylightReachCached(r)));
       return a;
     };
     const emb = (r: RoadSpec, i: number) => {
