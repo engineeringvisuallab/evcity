@@ -219,6 +219,16 @@ const STEER_OMEGA = 20;
 const STEER_OMEGA_MIN = 7;
 const SCRUB_FROM_G = 1.0;
 const SCRUB_K = 0.3;
+/**
+ * BODY ROLL (2026-12-17, weight feel step 2): the tyre forces of Rapier's raycast controller act at the chassis' own height, so the body rolled only ~0.7 deg per g
+ * (real cars: 4-6 deg/g, SUV / bus 6-8) and little load moved to the outer wheels. An extra roll torque about the nose axis (lateral g x the springs' roll stiffness x
+ * the missing degrees per g) leans the body out of the bend; the springs carry it, so the outer wheels get more load. Extra degrees of roll per g: cars / heavy (> 5000 kg) / hypercars.
+ */
+/** Lateral g above which the roll torque stops growing (tyres this loaded slide in a real car; the game's tyres hold 2-3 g, and a roll torque of 2.7 g flips the car). */
+const ROLL_MAX_G = 1;
+const ROLL_DEG_PER_G = 2.5;
+const ROLL_DEG_PER_G_HEAVY = 3.5;
+const ROLL_DEG_PER_G_SPORT = 1;
 const LEAN_AXIS = new THREE.Vector3(0, 0, 1);
 const LEAN_Q = new THREE.Quaternion();
 
@@ -294,6 +304,8 @@ export class Vehicle implements OrbitTarget {
   private steerVel = 0;
   /** Smoothed lateral acceleration (m/s^2, + = left bend) and the visual body lean it gives (rad about the nose axis). */
   private latAcc = 0;
+  /** Lateral g (capped) that drives the roll torque, filtered (~0.25 s) so the body rolls in without a bounce. */
+  private rollG = 0;
   private lean = 0;
   private handbrake = false;
   private wheelsOnGround = 0;
@@ -928,9 +940,17 @@ export class Vehicle implements OrbitTarget {
           this.body.addForce({ x: this.fwd.x * f, y: 0, z: this.fwd.z * f }, true);
         }
       }
-      const leanPerG = s.mass > 5000 ? 0.06 : s.frictionSlip >= 13 ? 0.03 : 0.045;
       const upright = this.upY > 0.85 && this.state !== 'wrecked';
-      const wantLean = upright ? clamp(this.latAcc / -PhysicsConfig.gravity, -1.6, 1.6) * leanPerG : 0;
+      this.rollG += (clamp(this.latAcc / -PhysicsConfig.gravity, -ROLL_MAX_G, ROLL_MAX_G) - this.rollG) * Math.min(1, 4 * dt);
+      if (upright && this.wheelsOnGround >= 3 && this.defs.length >= 4) {
+        // roll torque = (extra roll gradient) x lateral g x roll stiffness (m x spring stiffness x sum of wheel x^2); + = left bend -> the body leans right
+        let sx2 = 0;
+        for (const w of this.defs) sx2 += w.x * w.x;
+        const gradDeg = s.mass > 5000 ? ROLL_DEG_PER_G_HEAVY : s.frictionSlip >= 13 ? ROLL_DEG_PER_G_SPORT : ROLL_DEG_PER_G;
+        const tq = this.rollG * ((gradDeg * Math.PI) / 180) * s.mass * s.susp.stiffness * sx2;
+        this.body.addTorque({ x: this.fwd.x * tq, y: this.fwd.y * tq, z: this.fwd.z * tq }, true);
+      }
+      const wantLean = 0; // the visual-only lean of v1.0 is replaced by the real body roll (the model follows the body)
       this.lean += (wantLean - this.lean) * Math.min(1, 6 * dt);
     }
     if (s.downforce) this.body.addForce({ x: 0, y: -0.5 * RHO * s.downforce * v * v, z: 0 }, true); // aero downforce (supercar)

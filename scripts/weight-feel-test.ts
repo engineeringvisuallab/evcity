@@ -41,7 +41,8 @@ function attitude(v: Vehicle): { pitch: number; roll: number } {
   f.set(0, 0, 1).applyQuaternion(q);
   u.set(0, 1, 0).applyQuaternion(q);
   r.set(-1, 0, 0).applyQuaternion(q);
-  return { pitch: -Math.asin(Math.max(-1, Math.min(1, f.y))) * DEG, roll: Math.asin(Math.max(-1, Math.min(1, u.dot(r)))) * DEG };
+  // pitch: nose-down angle of the nose vector; roll: lean to the right = the right-hand vector tilting down (world y)
+  return { pitch: -Math.asin(Math.max(-1, Math.min(1, f.y))) * DEG, roll: -Math.asin(Math.max(-1, Math.min(1, r.y))) * DEG };
 }
 function settle(v: Vehicle): void { for (let i = 0; i < 120; i++) step(v, {}); }
 function hold(v: Vehicle, kmh: number): boolean {
@@ -80,14 +81,15 @@ for (const [id, spec] of Object.entries(SPECS)) {
   // 3) bend roll
   v = make(spec);
   if (hold(v, kmh)) {
-    const base = attitude(v).roll; let maxR = 0; let maxYA = 0; let latG = 0; let prev = 0;
+    const base = attitude(v).roll; let maxR = 0; let endR = 0; let nEnd = 0; let maxYA = 0; let latG = 0; let prev = 0;
     for (let i = 0; i < 60 * 3; i++) {
       step(v, { throttle: v.forwardSpeed > 0 && v.forwardSpeed < kmh / 3.6, steer: 1 });
       const w = v.body.angvel().y; if (i > 0) maxYA = Math.max(maxYA, Math.abs(w - prev) / STEP); prev = w;
-      maxR = Math.max(maxR, Math.abs(attitude(v).roll - base)); if (process.env.DBG && i % 30 === 0) console.log("   dbg roll", attitude(v).roll.toFixed(3), "base", base.toFixed(3), "upY", v.upY.toFixed(3));
+      maxR = Math.max(maxR, Math.abs(attitude(v).roll - base)); if (process.env.DBG && i % 30 === 0) console.log("   dbg pitch", attitude(v).pitch.toFixed(2), "roll", attitude(v).roll.toFixed(3), "base", base.toFixed(3), "upY", v.upY.toFixed(3));
       latG = Math.abs(w * v.forwardSpeed) / 9.81;
+      if (i >= 60 * 2) { endR += Math.abs(attitude(v).roll - base); nEnd++; }
     }
-    line += ` | roll ${maxR.toFixed(2)} deg, ${latG.toFixed(2)} g, ${maxYA.toFixed(1)} rad/s2`;
+    line += ` | roll steady ${(endR / Math.max(1, nEnd)).toFixed(2)} peak ${maxR.toFixed(2)} deg, ${latG.toFixed(2)} g, ${maxYA.toFixed(1)} rad/s2`;
   } else line += ' | cannot reach';
   v.body.setEnabled(false);
   console.log(line);
