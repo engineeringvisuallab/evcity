@@ -1034,26 +1034,26 @@ export const SPECS: Record<VehicleId, VehicleSpec> = { sedan: SEDAN, jeep: JEEP,
  * AI traffic keeps its own cruising speeds (VehicleUse / `cruiseMax`), so the roads stay sensible: this is what YOU can do with the vehicle.
  */
 export const SPEED_BOOST: Record<VehicleId, number> = {
-  sedan: 2,
-  jeep: 2,
-  hypercar: 2,
-  evhypar: 2,
-  evbike: 1.5, // EVCity: the Bogura 300 km/h Volt R x 1.5 = 450 km/h, the same top speed as before (no speed cut in EVCity)
-  rickshaw: 3, // 3 x the old 50 km/h = 150 km/h (set 1 for the old pedal speed)
-  auto: 2,
-  bus: 2,
-  tank: 2,
+  sedan: 1.4, // 2026-12-17 matched to real games: ~200 km/h, like the fastest stock GTA V cars (210-222) (was x2)
+  jeep: 1.15, // 2026-12-17 matched to real games: ~155 km/h (was x2)
+  hypercar: 1.5, // 2026-12-17 matched to real games: ~410 km/h, Forza Horizon hypercar range (400-490) (was x2)
+  evhypar: 1.7, // 2026-12-17 matched to real games: ~395 km/h (was x2)
+  evbike: 1, // 2026-12-17 matched to real games: ~300 km/h, a real superbike (was x1.5)
+  rickshaw: 1.2, // 2026-12-17 matched to real games: ~60 km/h (was x3)
+  auto: 1.1, // 2026-12-17 matched to real games: ~57 km/h (was x2)
+  bus: 2, // 2026-12-17: kept at ~150 km/h on purpose (Bangladesh highway buses really do 150), the other cars were matched to GTA V / Forza
+  tank: 1, // 2026-12-17 matched to real games: ~70 km/h, like a real main battle tank (was x2)
   tractor: 1,
   combine: 1,
   pickup: 1,
-  suprim: 2,
+  suprim: 1.6, // 2026-12-17 matched to real games: ~390 km/h on the ground (was x2)
   /** Cargo truck: BUS gearing x 1.7 = about 180 km/h (the job needs 150-200 km/h). */
   truck: 1.7,
   tanker: 1.72, // jeep base x 1.72 -> ~200 km/h (checked by scripts/tanker-test.ts)
   ambulance: 1.5,
   firetruck: 1.3,
-  potato: 2, // like the EV Hypar (same drivetrain)
-  potatoz: 2, // same drivetrain as the Potato
+  potato: 1.7, // 2026-12-17 matched to real games: ~395 km/h (same drivetrain as the EV Hypar) (was x2)
+  potatoz: 1.7, // 2026-12-17 matched to real games: ~395 km/h (same drivetrain as the Potato) (was x2)
 };
 
 /**
