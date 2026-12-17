@@ -96,6 +96,8 @@ function hashNums(h: number, a: ArrayLike<number> | null): number {
 const DAY_CUT = 1 / 2;
 const DAY_FILL = 1 / 3;
 const DAY_MAX = 200;
+/** Ground samples per side per road point in daylightReach (every 4 m of run up to DAY_MAX). */
+const DAY_N = DAY_MAX / 4;
 /** STEP 3: softness (m) of the rounded corners of the daylight slope, and the run (m) over which it grows from 0 at the platform edge. */
 const DAY_SOFT = 1.0;
 const DAY_EASE_RUN = 2;
@@ -4071,18 +4073,31 @@ export class RoadNetwork {
   // =====================================================================================
   // Spatial index
   // =====================================================================================
-  /** Boot speed (2026-12-17): daylightReach() is ~100 terrain samples per road point and buildSegments() runs ~10 times while the network is built, each time with the same
-   *  answer for every road whose geometry did not change in between. The result is kept per road and reused while a fingerprint of everything it reads is unchanged. */
-  private dayCache = new Map<number, { sig: number; rg: NaturalSampler | null; out: { reach: Float32Array; cut: Float32Array } }>();
+  /** Boot speed (2026-12-17, 2 layers). daylightReach() needs ~100 terrain samples per road point and buildSegments() runs ~10 times while the network is built.
+   *  (1) The sample POSITIONS depend only on the road's plan (xs, zs, nx, nz, plateau, bridgeOf, widths) and the sampler, not on its heights (ys): the sampled ground
+   *      (h, water) is kept per road and reused while that fingerprint and the sampler are unchanged. (2) The result itself is kept while ys is unchanged too. */
+  private dayCache = new Map<number, {
+    posSig: number; rg: NaturalSampler | null; gh: Float64Array; gw: Float64Array; // sampled ground, DAY_N per side per point
+    sig: number; out: { reach: Float32Array; cut: Float32Array };
+  }>();
   private daylightReachCached(r: RoadSpec): { reach: Float32Array; cut: Float32Array } {
-    let h = 2166136261;
-    h = hashNums(h, r.xs); h = hashNums(h, r.zs); h = hashNums(h, r.nx); h = hashNums(h, r.nz); h = hashNums(h, r.ys);
-    h = hashNums(h, r.plateau ?? null); h = hashNums(h, r.bridgeOf);
-    h = hashNums(h, [r.halfWidth, r.shoulder, r.earth ? 1 : 0, r.closed ? 1 : 0]);
+    let hp = 2166136261;
+    hp = hashNums(hp, r.xs); hp = hashNums(hp, r.zs); hp = hashNums(hp, r.nx); hp = hashNums(hp, r.nz);
+    hp = hashNums(hp, r.plateau ?? null); hp = hashNums(hp, r.bridgeOf);
+    hp = hashNums(hp, [r.halfWidth, r.shoulder, r.earth ? 1 : 0, r.closed ? 1 : 0]);
+    const h = hashNums(hp, r.ys);
     const hit = this.dayCache.get(r.id);
-    if (hit && hit.sig === h && hit.rg === this.reachGround) return hit.out;
-    const out = this.daylightReach(r);
-    this.dayCache.set(r.id, { sig: h, rg: this.reachGround, out });
+    if (hit && hit.posSig === hp && hit.rg === this.reachGround) {
+      if (hit.sig === h) return hit.out;
+      hit.out = this.daylightReach(r, hit.gh, hit.gw); // same ground, new heights: no terrain sampling
+      hit.sig = h;
+      return hit.out;
+    }
+    const n = r.xs.length;
+    const gh = new Float64Array(n * 2 * DAY_N);
+    const gw = new Float64Array(n * 2 * DAY_N);
+    const out = this.daylightReach(r, gh, gw, true);
+    this.dayCache.set(r.id, { posSig: hp, rg: this.reachGround, gh, gw, sig: h, out });
     return out;
   }
 
@@ -4091,7 +4106,7 @@ export class RoadNetwork {
    * ground still lies outside the daylight envelope (fill 1:3 below, cut 1:2 above), plus a margin, so the face always ends on natural ground (no wall).
    * Wet ground is ignored (every wet crossing is a bridge). The values are smoothed with the neighbouring points, the nearest segment decides at a sample.
    */
-  private daylightReach(r: RoadSpec): { reach: Float32Array; cut: Float32Array } {
+  private daylightReach(r: RoadSpec, gh: Float64Array, gw: Float64Array, sample = false): { reach: Float32Array; cut: Float32Array } {
     const n = r.xs.length;
     const core0 = r.halfWidth + r.shoulder + (r.earth ? 0 : ROAD_BERM); // STEP 6 EV: the slope starts after the 3 m berm
     const raw = new Float32Array(n);
@@ -4102,12 +4117,19 @@ export class RoadNetwork {
       // ground heights on both sides every 4 m of run (wet ground skipped)
       hs.length = 0;
       let need = 0;
-      for (const sd of [-1, 1]) {
-        for (let run = 4; run <= DAY_MAX; run += 4) {
-          (this.reachGround ?? this.natural)(r.xs[i] + r.nx[i] * (core + run) * sd, r.zs[i] + r.nz[i] * (core + run) * sd, this.scratch);
-          if (!Number.isNaN(this.scratch.water) && this.scratch.h < this.scratch.water + 0.3) continue;
-          hs.push(run, this.scratch.h);
-          need = Math.max(need, (this.scratch.h - r.ys[i]) / run);
+      for (let side = 0; side < 2; side++) {
+        const sd = side === 0 ? -1 : 1;
+        const base = (i * 2 + side) * DAY_N;
+        for (let run = 4, k = 0; run <= DAY_MAX; run += 4, k++) {
+          if (sample) {
+            (this.reachGround ?? this.natural)(r.xs[i] + r.nx[i] * (core + run) * sd, r.zs[i] + r.nz[i] * (core + run) * sd, this.scratch);
+            gh[base + k] = this.scratch.h;
+            gw[base + k] = this.scratch.water;
+          }
+          const gHeight = gh[base + k], gWater = gw[base + k];
+          if (!Number.isNaN(gWater) && gHeight < gWater + 0.3) continue;
+          hs.push(run, gHeight);
+          need = Math.max(need, (gHeight - r.ys[i]) / run);
         }
       }
       // cut slope: the standard 1:2, steeper (a rock cut) only as far as the hill needs it, never beyond DAY_CUT_MAX

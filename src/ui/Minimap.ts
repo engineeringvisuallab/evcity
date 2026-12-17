@@ -215,7 +215,19 @@ export class Minimap {
       } else this.worker.terminate();
     };
     const half = Config.world.size / 2 + Config.world.chunkMargin * Config.world.chunkSize;
-    this.worker.postMessage({ seed, size: BASE_SIZE, half, j300: j300Active() } satisfies MinimapRequest);
+    // Boot speed (2026-12-17): the minimap worker builds its own terrain generator (~20 s of CPU). Start it only once the game is up (main.ts sets __evBooted / fires
+    // 'evcity:booted' when the first terrain is in) so it does not compete with the chunk workers while the loading screen is up; 45 s fallback.
+    let started = false;
+    const startWorker = (): void => {
+      if (started) return;
+      started = true;
+      this.worker.postMessage({ seed, size: BASE_SIZE, half, j300: j300Active() } satisfies MinimapRequest);
+    };
+    if ((window as unknown as { __evBooted?: boolean }).__evBooted) startWorker();
+    else {
+      window.addEventListener('evcity:booted', startWorker, { once: true });
+      window.setTimeout(startWorker, 45000);
+    }
   }
 
   private static makeZoneLayer(): HTMLCanvasElement {

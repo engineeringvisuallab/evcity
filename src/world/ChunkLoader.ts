@@ -1,6 +1,6 @@
 import { Config } from '../core/Config';
 import { Q } from '../core/Quality';
-import type { ChunkRequest, ChunkResult, GrassRequest, GrassResult, WorldDensity } from '../workers/messages';
+import type { ChunkRequest, ChunkResult, GrassRequest, GrassResult, WarmRequest, WorldDensity } from '../workers/messages';
 import { chunkKey } from './WorldGrid';
 import { j300Active } from '../roads/junction/J300Switch';
 
@@ -20,8 +20,10 @@ export class ChunkLoader implements IChunkLoader {
   private pending = new Map<string, { resolve: (r: ChunkResult) => void; reject: (e: unknown) => void }>();
   private grassPending = new Map<string, { resolve: (r: GrassResult) => void; reject: (e: unknown) => void }>();
   private next = 0;
+  private seed: number;
 
-  constructor(private seed: number) {
+  constructor(seed: number) {
+    this.seed = seed;
     const count = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 4) - 1));
     for (let i = 0; i < count; i++) {
       const w = new Worker(new URL('../workers/chunk.worker.ts', import.meta.url), { type: 'module' });
@@ -45,6 +47,7 @@ export class ChunkLoader implements IChunkLoader {
       };
       w.onerror = (ev) => console.error('[chunk.worker] error', ev.message);
       this.workers.push(w);
+      w.postMessage({ type: 'warm', seed, j300: j300Active() } satisfies WarmRequest); // build the terrain generator right away (parallel to the main thread's)
     }
   }
 

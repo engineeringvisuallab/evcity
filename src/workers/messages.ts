@@ -18,6 +18,13 @@ export interface WorldDensity {
   treeMaxLod: number;
 }
 
+/** Boot speed (2026-12-17): build the worker's terrain generator NOW (it takes ~20 s), in parallel with the main thread's own, instead of on the first chunk request. No reply. */
+export interface WarmRequest {
+  type: 'warm';
+  seed: number;
+  j300?: boolean;
+}
+
 export interface ChunkRequest {
   type: 'generate';
   key: string;

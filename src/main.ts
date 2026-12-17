@@ -62,6 +62,8 @@ prepared
     await Promise.all([engine.warmUp().catch(() => undefined), engine.firstChunksReady()]);
     splash.setStage(0.95, 'প্রস্তুত হচ্ছে…');
     bootMark('shader warm-up + first terrain chunks in'); bootReport();
+    (window as unknown as { __evBooted?: boolean }).__evBooted = true; // lets the minimap worker start now (it was competing with the chunk workers during boot)
+    window.dispatchEvent(new Event('evcity:booted'));
     new Watermark();
     try { sessionStorage.removeItem('evcity-stale-reload'); } catch { /* ignore */ }
     void splash.finish();

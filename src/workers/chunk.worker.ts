@@ -6,7 +6,7 @@ import { GrassPlacer } from '../vegetation/GrassPlacement';
 import { thinTrees } from '../vegetation/PahariCorridor';
 import { RockPlacer } from '../vegetation/RockPlacement';
 import { TreePlacer } from '../vegetation/TreePlacement';
-import type { ChunkRequest, ChunkResult, GrassRequest, GrassResult, WorldDensity } from './messages';
+import type { ChunkRequest, WarmRequest, ChunkResult, GrassRequest, GrassResult, WorldDensity } from './messages';
 
 /**
  * Chunk generation worker. Runs off the main thread so the game never freezes.
@@ -51,8 +51,13 @@ function applyDensity(d: WorldDensity | undefined): void {
   maxLod = d.treeMaxLod;
 }
 
-ctx.onmessage = (e: MessageEvent<ChunkRequest | GrassRequest>) => {
+ctx.onmessage = (e: MessageEvent<ChunkRequest | GrassRequest | WarmRequest>) => {
   const req = e.data;
+
+  if (req.type === 'warm') {
+    ensureGenerator(req.seed, req.j300 === true);
+    return;
+  }
 
   if (req.type === 'grass') {
     ensureGenerator(req.seed, req.j300 === true);

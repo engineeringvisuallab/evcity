@@ -25,6 +25,8 @@ import { maxAltitude } from './MapLimit';
 export class WorldManager {
   readonly root = new THREE.Group();
   readonly seed = new Seed(Config.world.seed);
+  /** Boot speed (2026-12-17): the chunk workers start (and build their terrain generators) BEFORE the main thread builds its own `terrain` below, so the two run in parallel. */
+  private readonly loader: ChunkLoader = new ChunkLoader(this.seed.value);
   readonly origin: FloatingOrigin;
   readonly chunks: ChunkManager;
   readonly terrainMaterials = new TerrainMaterials(LOD_COUNT);
@@ -40,7 +42,6 @@ export class WorldManager {
 
   private sampleScratch = this.terrain.makeSample();
   private clampTmp = { x: 0, z: 0 };
-  private loader: ChunkLoader;
   readonly water: WaterMaterial;
   private roadMaterial = new RoadMaterial();
   private railMaterial = new RailMaterial();
@@ -61,7 +62,6 @@ export class WorldManager {
     this.origin = new FloatingOrigin(this.root, bus);
     bus.on('origin:shift', ({ origin }) => this.terrainMaterials.setOrigin(origin.x, origin.z));
 
-    this.loader = new ChunkLoader(this.seed.value);
     this.chunks = new ChunkManager(this.root, this.loader, bus, new TerrainChunkBuilder(this.terrainMaterials), new WaterChunkBuilder(this.water), new RoadChunkBuilder(this.roadMaterial), new RailChunkBuilder(this.railMaterial), new PortChunkBuilder(this.portMaterial), new TreeChunkBuilder(this.treeAssets, this.rockAssets));
     this.grass = new GrassManager(this.root, this.loader, this.grassAssets);
     setTunnelBays(this.terrain.roads);
