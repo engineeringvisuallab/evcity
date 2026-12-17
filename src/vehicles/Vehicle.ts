@@ -175,8 +175,8 @@ const BLAST_TOUGHNESS = 0.65;
 
 const RHO = 1.2;
 const ROLL_RES = 0.012;
-/** Motorbike: the most sideways acceleration the rider asks of the tyres (in g). tan(lean) = a / g, so 0.7 g = 35 degrees of lean. */
-const BIKE_MAX_LAT_G = 0.62;
+/** Motorbike: the most sideways acceleration the rider asks of the tyres (in g). tan(lean) = a / g, so 1.0 g = 45 degrees of lean (a sport bike on a road tyre). 2026-12-17: was 0.62 g (32 deg): R = 12.7 m at 30 km/h, 47 m at 60 km/h - too wide. */
+const BIKE_MAX_LAT_G = 1.0;
 /** Motorbike: the bike goes down when it leans further than this (rad, ~58 deg) or stands on its tail / nose. */
 const BIKE_FALL_LEAN = 1.2;
 /** Motorbike (2026-12-07, Roktim: "chalale pore jai"): the most the motor may push (in g of bike + rider). More lifts the front wheel and the
@@ -206,6 +206,21 @@ const STEER_WIND_S = 0.06;
 const STEER_RETURN_S = 0.05;
 /** Speed (m/s) at which a car's full lock has halved: higher = more lock at speed = quicker turns (was 34). */
 const CAR_LOCK_V0 = 48;
+/**
+ * CAR STEERING FEEL (2026-12-17, Roktim: the real game's car turns smoothly, ours did not feel real):
+ * - the wheel is wound by a critically damped spring (STEER_OMEGA rad/s at walking pace, slower at speed): quick, but no jerk and no overshoot;
+ * - the tyre grip the lock may ask for follows the tyre (CAR_GRIP_PER_SLIP x frictionSlip, in g) instead of one 3.2 g number for every car;
+ * - a hard bend costs speed (cornering scrub): lateral acceleration above SCRUB_FROM_G is paid for with SCRUB_K x the excess as braking;
+ * - the body leans out of the bend (visual only, LEAN_PER_G rad per g).
+ * AI cars and scripted tours keep the direct steering they were tuned with.
+ */
+const CAR_GRIP_PER_SLIP = 0.3;
+const STEER_OMEGA = 20;
+const STEER_OMEGA_MIN = 7;
+const SCRUB_FROM_G = 1.0;
+const SCRUB_K = 0.3;
+const LEAN_AXIS = new THREE.Vector3(0, 0, 1);
+const LEAN_Q = new THREE.Quaternion();
 
 export class Vehicle implements OrbitTarget {
   readonly model: VehicleModel;
@@ -275,6 +290,11 @@ export class Vehicle implements OrbitTarget {
   private brake = 0;
   private readonly lights: VehicleLights;
   private steerAngle = 0;
+  /** Rate of change of the steer angle (rad/s): state of the critically damped steering spring. */
+  private steerVel = 0;
+  /** Smoothed lateral acceleration (m/s^2, + = left bend) and the visual body lean it gives (rad about the nose axis). */
+  private latAcc = 0;
+  private lean = 0;
   private handbrake = false;
   private wheelsOnGround = 0;
   private prevPos = new THREE.Vector3();
@@ -821,31 +841,40 @@ export class Vehicle implements OrbitTarget {
     pt.step(dt, this.throttle, v);
 
     // ---- steering: less lock at speed ----
-    // The steering lock shrinks with speed, and never asks for more than ~1.6 g of cornering (tyre grip limit).
+    // The lock shrinks with speed and never asks for more than the tyre's grip cap. Player cars wind the wheel with a critically damped
+    // spring (smooth, no jerk); AI cars / scripted tours / bikes / tracks keep their direct, rate-limited steering.
     const av = Math.abs(v);
     const skid = s.skid;
+    const smooth = !s.balance && !skid && this.ai === null && this.tourInput === null;
     let target = 0;
     let lock = s.maxSteer;
     if (s.balance) {
       target = this.bikeSteer(clamp(inp.steer, -1, 1), v, dt);
     } else if (!skid) {
-      const gripCap = ((s.balance ? 0.75 : CAR_GRIP_G) * -PhysicsConfig.gravity * 2 * s.wheelbaseHalf) / (av * av + 1);
-      // two-wheelers (balance) keep the old, careful values: a quick steering change makes the bike fall over
-      // 2026-12-17: the 0.05 rad minimum lock used to stay fixed at ANY speed (2.9 deg at 450 km/h = 20x what 1 g needs, the car spun on a key tap). Above 36 m/s (130 km/h) it now falls with 1/v^2, like the grip limit.
-      // 2026-12-17 (smooth-feel tuning, option C): the cap was 2.3 g (a real road car holds ~1 g, a hypercar ~1.5 g) -> 1.7 g; the minimum lock (0.037 rad) is the 1.7 g value at 36 m/s, so the two stay in step.
-      const minLock = s.balance ? 0.03 : 0.0217 * CAR_GRIP_G * Math.min(1, Math.pow(36 / Math.max(av, 1), 2)); // = 0.05 rad at 2.3 g; scales with the grip cap
-      const maxAngle = Math.max(minLock, Math.min(s.maxSteer / (1 + Math.pow(av / (s.balance ? 16 : CAR_LOCK_V0), 2)), gripCap)); // cars keep more lock at speed (was v/24): a quick, sharp turn
+      const gripG = smooth ? clamp(CAR_GRIP_PER_SLIP * s.frictionSlip, 1.4, 3.0) : CAR_GRIP_G;
+      const gripCap = (gripG * -PhysicsConfig.gravity * 2 * s.wheelbaseHalf) / (av * av + 1);
+      // 2026-12-17: the 0.05 rad minimum lock used to stay fixed at ANY speed (the car spun on a key tap); above 36 m/s (130 km/h) it falls with 1/v^2 like the grip limit.
+      const minLock = 0.0217 * gripG * Math.min(1, Math.pow(36 / Math.max(av, 1), 2));
+      const maxAngle = Math.max(minLock, Math.min(s.maxSteer / (1 + Math.pow(av / CAR_LOCK_V0, 2)), gripCap)); // cars keep more lock at speed (was v/24): a quick, sharp turn
       target = clamp(inp.steer, -1, 1) * maxAngle;
       lock = maxAngle;
     }
-    // REAL STEERING FEEL (2026-12-07, Roktim: "real a jemon ghurale hothat ghurbe seta ase kina"): a driver needs ~0.3 s to wind
-    // the wheel to full lock, and the wheel returns to centre a bit quicker (self-aligning). Before, any lock was reached in
-    // ~0.05-0.1 s, so a tap on A / D jerked the car. The rate is a share of the current lock, so it feels the same at any speed.
-    const winding = Math.abs(target) > Math.abs(this.steerAngle) && Math.sign(target) === Math.sign(this.steerAngle || target);
-    const rate = s.balance
-      ? (Math.abs(target) > Math.abs(this.steerAngle) ? 3.2 : 5.0)
-      : Math.max(0.6, lock / (winding ? STEER_WIND_S : STEER_RETURN_S)); // (2026-12-17: 0.12 / 0.08 s -> 0.19 / 0.12 s, a tap on A / D no longer jerks the car; 2026-12-07 later: 0.3 s felt too slow - Roktim: "taratari gari ghurano jai na")
-    this.steerAngle += clamp(target - this.steerAngle, -rate * dt, rate * dt);
+    if (smooth) {
+      // critically damped: reaches 80 % of the lock in about 3 / omega s (0.15 s at walking pace), slower at speed, comes back to centre 1.4 x quicker (self-aligning)
+      const w0 = clamp(STEER_OMEGA / (1 + Math.pow(av / 30, 2)), STEER_OMEGA_MIN, STEER_OMEGA);
+      const wn = Math.abs(target) < Math.abs(this.steerAngle) ? w0 * 1.4 : w0;
+      this.steerVel += (wn * wn * (target - this.steerAngle) - 2 * wn * this.steerVel) * dt;
+      this.steerAngle += this.steerVel * dt;
+    } else {
+      this.steerVel = 0;
+      // REAL STEERING FEEL (2026-12-07, Roktim: \"real a jemon ghurale hothat ghurbe seta ase kina\"): a driver needs ~0.3 s to wind
+      // the wheel to full lock, and the wheel returns to centre a bit quicker (self-aligning). The rate is a share of the current lock, so it feels the same at any speed.
+      const winding = Math.abs(target) > Math.abs(this.steerAngle) && Math.sign(target) === Math.sign(this.steerAngle || target);
+      const rate = s.balance
+        ? (Math.abs(target) > Math.abs(this.steerAngle) ? 3.2 : 5.0)
+        : Math.max(0.6, lock / (winding ? STEER_WIND_S : STEER_RETURN_S));
+      this.steerAngle += clamp(target - this.steerAngle, -rate * dt, rate * dt);
+    }
 
     // ---- apply to wheels ----
     // Rapier ignores the brake on a wheel that also has an engine force, so the drive is cut while braking
@@ -889,6 +918,21 @@ export class Vehicle implements OrbitTarget {
     this.body.resetForces(true);
     this.body.resetTorques(true);
     this.body.addForce({ x: -this.fwd.x * drag, y: -this.fwd.y * drag, z: -this.fwd.z * drag }, true);
+    if (!s.balance && !skid) {
+      // lateral acceleration of the bend (v x yaw rate), smoothed: it pays for the scrub and gives the body lean
+      this.latAcc += (v * this.body.angvel().y - this.latAcc) * Math.min(1, 10 * dt);
+      if (smooth && this.wheelsOnGround >= 2 && av > 3) {
+        const excess = Math.abs(this.latAcc) + PhysicsConfig.gravity * SCRUB_FROM_G; // gravity is negative
+        if (excess > 0) {
+          const f = -Math.sign(v) * SCRUB_K * excess * s.mass;
+          this.body.addForce({ x: this.fwd.x * f, y: 0, z: this.fwd.z * f }, true);
+        }
+      }
+      const leanPerG = s.mass > 5000 ? 0.06 : s.frictionSlip >= 13 ? 0.03 : 0.045;
+      const upright = this.upY > 0.85 && this.state !== 'wrecked';
+      const wantLean = upright ? clamp(this.latAcc / -PhysicsConfig.gravity, -1.6, 1.6) * leanPerG : 0;
+      this.lean += (wantLean - this.lean) * Math.min(1, 6 * dt);
+    }
     if (s.downforce) this.body.addForce({ x: 0, y: -0.5 * RHO * s.downforce * v * v, z: 0 }, true); // aero downforce (supercar)
     if (s.amphibious && this.depth > 0.02) this.wadeForces(v); // driving into water: buoyancy + water drag
     if (!s.amphibious) this.carWaterStep(dt, v, lv); // ordinary vehicles: buoyancy, water drag, flooding, drowned engine
@@ -2100,6 +2144,7 @@ export class Vehicle implements OrbitTarget {
     this.renderQuat.slerpQuaternions(this.prevQuat, this.currQuat, alpha);
     this.model.root.position.copy(this.renderPos);
     this.model.root.quaternion.copy(this.renderQuat);
+    if (this.mode === 'drive' && Math.abs(this.lean) > 1e-3) this.model.root.quaternion.multiply(LEAN_Q.setFromAxisAngle(LEAN_AXIS, this.lean)); // body leans out of the bend
     if (!this.enabled) return;
     const s = this.spec;
     for (let i = 0; i < this.defs.length; i++) {
