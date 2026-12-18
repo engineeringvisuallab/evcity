@@ -6,6 +6,7 @@ import { PhysicsConfig } from '../physics/PhysicsConfig';
 import type { FloatingOrigin } from '../world/FloatingOrigin';
 import { chunkKey, chunkOriginX, chunkOriginZ, distanceToChunk, worldToChunkCoord } from '../world/WorldGrid';
 import { terrainTrianglesWithHoles, type TunnelHoles } from '../rail/RailTunnel';
+import { gameIsUp } from '../core/GameState';
 
 interface ChunkInfo {
   cx: number;
@@ -13,6 +14,8 @@ interface ChunkInfo {
   n: number;
   heights: Float32Array;
 }
+
+const COLLIDER_MS = 3; // ms per call the ground colliders may use once the game is up (at least one is always built)
 
 /**
  * Rapier heightfield colliders for terrain. Only chunks within `activeRadius` (300 m) of the player
@@ -61,11 +64,25 @@ export class TerrainPhysics {
     this.timer = 0;
 
     const r = PhysicsConfig.activeRadius;
+    // 2026-12-17: the colliders (heightfield / tunnel trimesh) used to be built ALL in this one call: at speed many chunks come due together = a hitch every 0.2 s.
+    // Now the nearest are built first and, once the game is up, only for ~COLLIDER_MS per call; the rest follows on the next frames (timer stays at 0.2 = run again).
+    let todo: { key: string; info: ChunkInfo; d: number }[] | null = null;
     for (const [key, info] of this.chunks) {
       const d = distanceToChunk(px, pz, info.cx, info.cz);
       const has = this.active.has(key);
-      if (!has && d <= r) this.create(key, info);
+      if (!has && d <= r) (todo ??= []).push({ key, info, d });
       else if (has && d > r + 64) this.remove(key); // hysteresis
+    }
+    if (!todo) return;
+    todo.sort((a, b) => a.d - b.d);
+    const timed = gameIsUp();
+    const t0 = performance.now();
+    for (let i = 0; i < todo.length; i++) {
+      this.create(todo[i].key, todo[i].info);
+      if (timed && i + 1 < todo.length && performance.now() - t0 > COLLIDER_MS) {
+        this.timer = 0.2; // more to build: come back next frame
+        break;
+      }
     }
   }
 

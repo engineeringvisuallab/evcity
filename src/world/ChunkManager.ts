@@ -10,6 +10,7 @@ import type { TreeChunkBuilder } from '../vegetation/TreeChunkBuilder';
 import type { ChunkResult } from '../workers/messages';
 import type { IChunkLoader } from './ChunkLoader';
 import { LOAD_DISTANCE, LOD_COUNT, selectLod } from './LOD';
+import { gameIsUp } from '../core/GameState';
 import {
   chunkKey,
   chunkOriginX,
@@ -45,6 +46,9 @@ interface ReadyItem {
   data: ChunkResult;
   priority: number;
 }
+
+/** ms per frame the chunk installs may use once the game is up (a chunk that starts below this may finish above it). */
+const INTEGRATE_MS = 3.5;
 
 /**
  * Decides which chunks (and at which LOD) must exist around the player,
@@ -174,6 +178,10 @@ export class ChunkManager {
     if (this.ready.length === 0) return;
     this.ready.sort((a, b) => a.priority - b.priority);
 
+    // 2026-12-17: once the game is up the work is also limited by TIME (hitches on a laptop / at 400 km/h): a heavy chunk (terrain + road + trees + water) can cost
+    // 10+ ms, so after INTEGRATE_MS the rest waits for the next frame (always at least one chunk per frame). While the loading screen is up only the count limits it.
+    const timed = gameIsUp();
+    const t0 = performance.now();
     let budget = Config.chunk.maxMeshesPerFrame;
     while (this.ready.length > 0 && budget > 0) {
       const { data } = this.ready.shift()!;
@@ -181,6 +189,7 @@ export class ChunkManager {
       if (this.wanted.get(data.key) !== data.lod) continue; // player moved on, discard
       this.install(data);
       budget--;
+      if (timed && performance.now() - t0 > INTEGRATE_MS) break;
     }
   }
 
