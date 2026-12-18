@@ -22,6 +22,7 @@ let slot = 0;
 function make(spec: VehicleSpec): Vehicle {
   const v = new Vehicle(deps, spec, new THREE.Vector3(slot++ * 60 - 1500, -groundY(spec) + 0.15, 0), 0);
   v.setEnabled(true);
+  if (process.env.AI) v.ai = { update() {} } as never; // AI-traffic mode: raw (non-smooth) steering path, same body physics
   return v;
 }
 function step(v: Vehicle, inp: Partial<DriveInput>): void {
