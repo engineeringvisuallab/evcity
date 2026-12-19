@@ -21,3 +21,7 @@ Browser e MAPA HOYNI (headless test ar tsc only): F2 diye age/pore milaben.
 
 ## Check
 `tsc --noEmit` clean, `npm run build` OK, test:missions OK. test:fill-runtime / fill / quality / placements / proto-building e ager moto-i FAIL ache (original zip e-o same count), amar change e noyto.
+
+## Step 2b: GTX 1050 auto = Medium (2026-12-19)
+`src/core/Quality.ts` detectTier: GTX 1050 / 1050 Ti / 960 / 950 / 750 / 760 ager moto "high" class peto (4K shadow, 8 MP, antialias). Ekhon auto e "medium" paay. Manual quality choice (Tab / ?quality=) ager moto-i kaj kore.
+Colliders: dekha holo, sob already streaming (terrain 300 m, building activeRadius, gach 50 m). Tai notun kichu bodlano hoyni.

@@ -292,6 +292,8 @@ export function detectTier(): QualityTier {
   if (cores <= 2 || (mem !== undefined && mem <= 2)) tier = 'low';
   else if (intelIgpu && (cores <= 4 || (mem !== undefined && mem <= 4))) tier = 'low';
   else if (/\bmx\s?\d{2,3}\b|geforce\s*(gt\s?)?(7[0-4]\d|10[23]0)\b|radeon\s*(r[2-5]|hd\s?[2-6]\d{3})\b/i.test(gpu)) tier = 'low';
+  // PERF (2026-12-19): mid-range older GPUs (GTX 1050 / 1050 Ti, 960 / 950, 750 / 760) cannot hold the high class (4K shadows, 8 MP, antialias): medium
+  if (tier === 'high' && /gtx\s?(1050|9[4-6]0|75\d|76\d)(?!\d)/i.test(gpu)) tier = 'medium';
   // the game itself found this PC too slow last time (see SlowDeviceWatch): not higher than that class
   const cap = getTierCap();
   if (cap && TIER_ORDER.indexOf(tier) > TIER_ORDER.indexOf(cap)) tier = cap;
