@@ -126,6 +126,11 @@ export interface QualitySettings {
   roadCell: number;
   /** PHONE PERF: small parts (< 30 cm: mirrors, wipers, bolts ...) of cars / buses / helicopters farther than this (m) from the camera are not drawn (core/DetailCull.ts). 0 = off. */
   detailCullDist: number;
+  /** PERF (2026-12-19): city fill buildings: full models closer than fillDetailDist, plain boxes closer than fillProxyDist (m), hidden beyond (FillBuildings.ts). */
+  fillDetailDist: number;
+  fillProxyDist: number;
+  /** PERF: plot walls / gates / yard trees (PlotYards.ts) farther than this (m) from the player are not drawn. 0 = no distance limit. */
+  plotYardDist: number;
 }
 
 export const PRESETS: Readonly<Record<QualityTier, QualitySettings>> = {
@@ -145,6 +150,7 @@ export const PRESETS: Readonly<Record<QualityTier, QualitySettings>> = {
     mirrorLive: 0, mirrorLiveDist: 30, mirrorTex: 256, // low: no extra scene render for the road mirrors (the painted picture stays)
     marineSchools: 12, marineFishHi: 40, marineFishMid: 90, marineFishFar: 180, marineFishNear: 14, marineFishMidDist: 38, marineFishFarDist: 75,
     treeNearDist: 110, roadCell: 625, detailCullDist: 35,
+    fillDetailDist: 300, fillProxyDist: 1000, plotYardDist: 700,
   },
   medium: {
     tier: 'medium', maxDpr: 1.25, maxPixels: 2_800_000, antialias: false, powerPreference: 'default',
@@ -162,6 +168,7 @@ export const PRESETS: Readonly<Record<QualityTier, QualitySettings>> = {
     mirrorLive: 1, mirrorLiveDist: 40, mirrorTex: 384,
     marineSchools: 22, marineFishHi: 90, marineFishMid: 180, marineFishFar: 330, marineFishNear: 20, marineFishMidDist: 55, marineFishFarDist: 100,
     treeNearDist: 170, roadCell: 625, detailCullDist: 60,
+    fillDetailDist: 400, fillProxyDist: 1300, plotYardDist: 1100,
   },
   high: {
     tier: 'high', maxDpr: 2, maxPixels: 8_300_000, antialias: true, powerPreference: 'high-performance',
@@ -179,6 +186,7 @@ export const PRESETS: Readonly<Record<QualityTier, QualitySettings>> = {
     mirrorLive: 2, mirrorLiveDist: 50, mirrorTex: 512,
     marineSchools: 36, marineFishHi: 200, marineFishMid: 360, marineFishFar: 864, marineFishNear: 30, marineFishMidDist: 80, marineFishFarDist: 150,
     treeNearDist: 260, roadCell: 625, detailCullDist: 110,
+    fillDetailDist: 520, fillProxyDist: 1700, plotYardDist: 0,
   },
 };
 

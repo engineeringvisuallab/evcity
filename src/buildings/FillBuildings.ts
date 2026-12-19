@@ -15,6 +15,7 @@ import type { BuiltBuilding } from './models/BuildingKit';
 import type { BuildingPlacement } from './Placements';
 import { DRAWN_FILL_PLACEMENTS } from './PlacementsResidential';
 import { registerInfo } from './BuildingInfo';
+import { Q } from '../core/Quality';
 
 export interface FillBuildingsDeps {
   root: THREE.Object3D; // world.root: children use ABSOLUTE world coordinates
@@ -251,13 +252,15 @@ export class FillBuildings {
   /** Once per rendered frame. */
   update(): void {
     this.d.playerWorld(this.p);
+    const detailDist = Q.fillDetailDist || FILL_DETAIL_DIST; // PERF: per quality class (low 300 / medium 400 / high 520)
+    const proxyDist = Q.fillProxyDist || FILL_PROXY_DIST;
     const order: { c: Chunk; dist: number; want: LOD }[] = [];
     this.wanted.clear();
     for (const c of this.chunks) {
       const dist = this.distTo(c);
       let want: LOD = LOD.Hidden;
-      if (dist < FILL_DETAIL_DIST + (c.lod === LOD.Detail ? HYST : 0)) want = LOD.Detail;
-      else if (dist < FILL_PROXY_DIST + (c.lod !== LOD.Hidden ? HYST : 0)) want = LOD.Proxy;
+      if (dist < detailDist + (c.lod === LOD.Detail ? HYST : 0)) want = LOD.Detail;
+      else if (dist < proxyDist + (c.lod !== LOD.Hidden ? HYST : 0)) want = LOD.Proxy;
       if (want === LOD.Detail) {
         // all models of the chunk must be ready, else it shows its boxes for now
         let ready = true;

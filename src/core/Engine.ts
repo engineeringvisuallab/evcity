@@ -684,7 +684,7 @@ export class Engine {
     });
 
     // City plots (STEP 3): boundary wall, gate on the road side, trees and bushes inside
-    this.plotYards = new PlotYards({ root: this.world.root, terrain: this.world.terrain });
+    this.plotYards = new PlotYards({ root: this.world.root, terrain: this.world.terrain, playerWorld: (out) => this.focusWorld(out) });
 
     this.buildingPhysics = new BuildingPhysics(physics, this.world.origin, this.world.terrain);
 
@@ -1500,6 +1500,7 @@ export class Engine {
     this.protoBuilding.update();
     this.placedBuildings.update();
     this.fillBuildings.update();
+    this.plotYards.update();
     this.buildingInteract.update(dt);
     this.airport.update();
     this.airportSea.update();

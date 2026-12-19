@@ -7,6 +7,7 @@
 // Switch: Config.city.plots.enabled (CITY_PLOTS is empty when it is false, then nothing is built).
 import * as THREE from 'three';
 import type { TerrainGenerator } from '../terrain/TerrainGenerator';
+import { Q } from '../core/Quality';
 import type { CityPlot } from './PlacementsPlots';
 import type { VacantPlot } from './PlacementsVacant';
 import { ALL_CITY_PLOTS, ALL_VACANT_PLOTS, ALL_PLOT_BUILDINGS } from './CityPlotsAll'; // city plots + vacant plots + the plots drawn in Plot.shp (PlacementsShpPlots.ts), merged
@@ -16,6 +17,8 @@ type YardPlot = CityPlot | VacantPlot;
 export interface PlotYardsDeps {
   root: THREE.Object3D; // world.root: children use ABSOLUTE world coordinates
   terrain: TerrainGenerator;
+  /** World position of the player (optional: without it nothing is hidden by distance). */
+  playerWorld?: (out: THREE.Vector3) => THREE.Vector3;
 }
 
 const WALL_H = 2.4;
@@ -27,6 +30,7 @@ const PILLAR_H = 3.4;    // m
 const TREE_EDGE = 4;     // m, trees keep this far from the wall
 const GATE_PATH = 4;     // m, half width of the free path from a gate into the plot
 const PATH_LEN = 60;     // m, length of that free path (inside the plot)
+const CELL = 400;        // m, size of one draw cell (PERF)
 const BUILDING_GAP = 5;  // m, trees keep this far from a building footprint
 
 /** Small seeded random generator (the same trees every run). */
@@ -43,6 +47,10 @@ export class PlotYards {
   private geos: THREE.BufferGeometry[] = [];
   private mats: THREE.Material[] = [];
   private meshes: THREE.InstancedMesh[] = [];
+  /** PERF: every kind is cut into square cells so the cells behind the camera / far away are not drawn (before: 5 city-wide meshes, always drawn). */
+  private cells: { m: THREE.InstancedMesh; x: number; z: number }[] = [];
+  private tick = 0;
+  private readonly pw = new THREE.Vector3();
 
   constructor(private d: PlotYardsDeps) {
     this.holder.name = 'city-plot-yards';
@@ -83,16 +91,39 @@ export class PlotYards {
 
   private addMesh(geo: THREE.BufferGeometry, mat: THREE.Material, mats: THREE.Matrix4[], cols: THREE.Color[] | null): void {
     if (mats.length === 0) return;
-    const m = new THREE.InstancedMesh(geo, mat, mats.length);
+    // group the instances by cell (same look, same positions; only the draw calls are split)
+    const groups = new Map<string, number[]>();
     for (let i = 0; i < mats.length; i++) {
-      m.setMatrixAt(i, mats[i]!);
-      if (cols) m.setColorAt(i, cols[i]!);
+      const e = mats[i]!.elements;
+      const key = Math.floor(e[12]! / CELL) + ',' + Math.floor(e[14]! / CELL);
+      let g = groups.get(key);
+      if (!g) groups.set(key, (g = []));
+      g.push(i);
     }
-    m.instanceMatrix.needsUpdate = true;
-    if (m.instanceColor) m.instanceColor.needsUpdate = true;
-    m.frustumCulled = false;
-    this.holder.add(m);
-    this.meshes.push(m);
+    for (const [key, idx] of groups) {
+      const m = new THREE.InstancedMesh(geo, mat, idx.length);
+      for (let j = 0; j < idx.length; j++) {
+        m.setMatrixAt(j, mats[idx[j]!]!);
+        if (cols) m.setColorAt(j, cols[idx[j]!]!);
+      }
+      m.instanceMatrix.needsUpdate = true;
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+      m.frustumCulled = true; // the bounding sphere of the cell is computed by three.js on first use
+      this.holder.add(m);
+      this.meshes.push(m);
+      const [cx, cz] = key.split(',').map(Number) as [number, number];
+      this.cells.push({ m, x: (cx + 0.5) * CELL, z: (cz + 0.5) * CELL });
+    }
+  }
+
+  /** PERF: cells farther than Q.plotYardDist are hidden (every ~20th frame; 0 = no limit). */
+  update(): void {
+    if (this.cells.length === 0 || !this.d.playerWorld) return;
+    if (this.tick++ % 20 !== 0) return;
+    const lim = Q.plotYardDist;
+    this.d.playerWorld(this.pw);
+    const r = lim + CELL * 0.75; // cell centre to its far corner
+    for (const c of this.cells) c.m.visible = lim <= 0 || Math.hypot(c.x - this.pw.x, c.z - this.pw.z) < r;
   }
 
   private static readonly UP = new THREE.Vector3(0, 1, 0);
