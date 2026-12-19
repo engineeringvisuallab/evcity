@@ -131,6 +131,8 @@ export interface QualitySettings {
   fillProxyDist: number;
   /** PERF: plot walls / gates / yard trees (PlotYards.ts) farther than this (m) from the player are not drawn. 0 = no distance limit. */
   plotYardDist: number;
+  /** PERF: extra chance multiplier (0..1) of the ordinary forest / open-land trees and village trees OUTSIDE the dense jungle (the jungle keeps its density; the edge blends). Same deterministic set, only thinner. */
+  treeOutsideMul: number;
 }
 
 export const PRESETS: Readonly<Record<QualityTier, QualitySettings>> = {
@@ -150,7 +152,7 @@ export const PRESETS: Readonly<Record<QualityTier, QualitySettings>> = {
     mirrorLive: 0, mirrorLiveDist: 30, mirrorTex: 256, // low: no extra scene render for the road mirrors (the painted picture stays)
     marineSchools: 12, marineFishHi: 40, marineFishMid: 90, marineFishFar: 180, marineFishNear: 14, marineFishMidDist: 38, marineFishFarDist: 75,
     treeNearDist: 110, roadCell: 625, detailCullDist: 35,
-    fillDetailDist: 300, fillProxyDist: 1000, plotYardDist: 700,
+    fillDetailDist: 300, fillProxyDist: 1000, plotYardDist: 700, treeOutsideMul: 0.4,
   },
   medium: {
     tier: 'medium', maxDpr: 1.25, maxPixels: 2_800_000, antialias: false, powerPreference: 'default',
@@ -168,7 +170,7 @@ export const PRESETS: Readonly<Record<QualityTier, QualitySettings>> = {
     mirrorLive: 1, mirrorLiveDist: 40, mirrorTex: 384,
     marineSchools: 22, marineFishHi: 90, marineFishMid: 180, marineFishFar: 330, marineFishNear: 20, marineFishMidDist: 55, marineFishFarDist: 100,
     treeNearDist: 170, roadCell: 625, detailCullDist: 60,
-    fillDetailDist: 400, fillProxyDist: 1300, plotYardDist: 1100,
+    fillDetailDist: 400, fillProxyDist: 1300, plotYardDist: 1100, treeOutsideMul: 0.6,
   },
   high: {
     tier: 'high', maxDpr: 2, maxPixels: 8_300_000, antialias: true, powerPreference: 'high-performance',
@@ -186,7 +188,7 @@ export const PRESETS: Readonly<Record<QualityTier, QualitySettings>> = {
     mirrorLive: 2, mirrorLiveDist: 50, mirrorTex: 512,
     marineSchools: 36, marineFishHi: 200, marineFishMid: 360, marineFishFar: 864, marineFishNear: 30, marineFishMidDist: 80, marineFishFarDist: 150,
     treeNearDist: 260, roadCell: 625, detailCullDist: 110,
-    fillDetailDist: 520, fillProxyDist: 1700, plotYardDist: 0,
+    fillDetailDist: 520, fillProxyDist: 1700, plotYardDist: 0, treeOutsideMul: 0.85,
   },
 };
 

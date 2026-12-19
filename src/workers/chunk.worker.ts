@@ -45,6 +45,7 @@ let maxLod = Config.vegetation.maxLod;
 function applyDensity(d: WorldDensity | undefined): void {
   if (!d) return;
   treePlacer!.mul = d.treeMul;
+  treePlacer!.outsideMul = d.treeOutsideMul ?? 1;
   rockPlacer!.mul = d.rockMul;
   grassPlacer!.mul = d.grassMul;
   grassPlacer!.dense = d.grassDense ?? Config.vegetation.grass.dense;

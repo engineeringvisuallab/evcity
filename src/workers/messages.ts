@@ -16,6 +16,8 @@ export interface WorldDensity {
   grassDense?: number;
   /** Chunks up to this LOD get trees and rocks. */
   treeMaxLod: number;
+  /** Extra tree chance multiplier outside the dense jungle (missing = 1). */
+  treeOutsideMul?: number;
 }
 
 /** Boot speed (2026-12-17): build the worker's terrain generator NOW (it takes ~20 s), in parallel with the main thread's own, instead of on the first chunk request. No reply. */

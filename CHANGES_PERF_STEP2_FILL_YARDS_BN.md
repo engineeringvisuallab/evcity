@@ -25,3 +25,9 @@ Browser e MAPA HOYNI (headless test ar tsc only): F2 diye age/pore milaben.
 ## Step 2b: GTX 1050 auto = Medium (2026-12-19)
 `src/core/Quality.ts` detectTier: GTX 1050 / 1050 Ti / 960 / 950 / 750 / 760 ager moto "high" class peto (4K shadow, 8 MP, antialias). Ekhon auto e "medium" paay. Manual quality choice (Tab / ?quality=) ager moto-i kaj kore.
 Colliders: dekha holo, sob already streaming (terrain 300 m, building activeRadius, gach 50 m). Tai notun kichu bodlano hoyni.
+
+## Step 3: gach density jungle chara kombano + grass (2026-12-19)
+- Grass: `src/world/WorldManager.ts` e `GRASS_ON = false` AGE THEKEI ache (grass update hoy na). Notun kichu bodlano hoyni.
+- Gach: notun `Q.treeOutsideMul` (low 0.4 / medium 0.6 / high 0.85). Jungle (ghono bon, dz=1) er density ager moto; jungle er dhar (edge) e dhire dhire. Sudhu ordinary forest/open-land gach (`forestTree`) ar village gach (homestead / bank) kome. Same deterministic set, shudhu pathla (gach ager jayga-i thake).
+- Files: Quality.ts, ChunkLoader.ts, workers/messages.ts, workers/chunk.worker.ts, vegetation/TreePlacement.ts.
+- Mapa (headless): khola jaygar chunk (4,4) e 165 -> 98 gach (outsideMul 0.4, treeMul 0.5). Shohor er kachhe street / park / plot gach designed, tai oi gulo ei multiplier e kombe na.

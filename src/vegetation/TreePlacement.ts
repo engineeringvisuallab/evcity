@@ -86,6 +86,8 @@ export class TreePlacer {
   private tanMax = Math.tan((V.maxSlopeDeg * Math.PI) / 180);
   /** Quality preset: chance multiplier (1 = the full forest). The same roll is used, so a lower value only removes trees, never moves them. */
   mul = 1;
+  /** PERF: extra chance multiplier for the ordinary trees OUTSIDE the dense jungle (1 = original; the jungle itself keeps full density). */
+  outsideMul = 1;
 
   constructor(private gen: TerrainGenerator, private plan: CityPlan, private seed: number) {
     this.forestNoise = new Noise2D((seed ^ 0x7e3d1a5b) >>> 0);
@@ -303,7 +305,7 @@ export class TreePlacer {
     const f0 = this.forestBase(x, z);
     const f = dz > 0 ? f0 + (1 - f0) * dz : f0;
     const base = V.scatterChance + (V.forestChance - V.scatterChance) * f;
-    let chance = (dz > 0 ? base + (D.chance - base) * dz : base) * this.mul;
+    let chance = (dz > 0 ? base + (D.chance - base) * dz : base) * this.mul * (1 - (1 - this.outsideMul) * (1 - dz));
     if (roll >= chance) return null;
 
     // 2. terrain tests
@@ -374,8 +376,8 @@ export class TreePlacer {
     const hf = homesteadFactor(x, z);
     let bank = false;
     if (hf > 0) {
-      if (R.rHome >= V.homestead.chance * hf * this.mul) return null;
-    } else if (R.rHome < V.bank.chance * this.mul) bank = true; // a bank candidate: the terrain decides below
+      if (R.rHome >= V.homestead.chance * hf * this.mul * this.outsideMul) return null;
+    } else if (R.rHome < V.bank.chance * this.mul * this.outsideMul) bank = true; // a bank candidate: the terrain decides below
     else return null;
 
     const s = this.sample;
