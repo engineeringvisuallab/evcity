@@ -11,7 +11,7 @@ import type { TerrainGenerator } from '../terrain';
 import type { TerrainSample } from '../terrain/Lakes';
 import { Config } from '../core/Config';
 import { buildReefFishGeometry } from '../water/ReefFish';
-import { BAITS, FISH_BY_ID, RODS, pickSpecies, rollKg, waitSeconds, type FishSpecies, type Habitat } from './FishSpecies';
+import { BAITS, FISH_BY_ID, RODS, pickSpecies, rollKg, waitSeconds, type BaitId, type FishSpecies, type Habitat } from './FishSpecies';
 import { FishProfile } from './FishBasket';
 import { LAND_DIST, fightParams, fightStep, newFight, type FightParams, type FightState } from './FishFight';
 import { FishingHUD } from './FishingUI';
@@ -29,9 +29,13 @@ export interface FishingDeps {
   /** Local -> world offset (floating origin). */
   origin: () => THREE.Vector3;
   lure: (x: number, z: number) => number;
-  catchFish: (x: number, z: number) => { theme: [number, number, number]; size: number; pat: number; /** FISH-MATCH: the species id and weight of the fish that was seen */ sid?: string; kg?: number } | null;
+  catchFish: (x: number, z: number) => { theme: [number, number, number]; size: number; pat: number; /** FISH-MATCH: the species id and weight of the fish that was seen */ sid?: string; kg?: number; asp?: [number, number, number] } | null;
   /** FISH-MATCH: species id of the visible school nearest to the float (null = none). Optional: without it the old random species is used. */
   schoolAt?: (x: number, z: number) => string | null;
+  /** BAIT-REAL: the fish that goes for the bait (x, y, z): progress 0..1 = how far it has swum to the bait, mode 0 swim / 1 nibble / 2 swallowed. null = no fish near. */
+  baitFish?: (x: number, y: number, z: number, progress: number, mode: 0 | 1 | 2) => { sid: string; kg: number } | null;
+  /** BAIT-REAL: the bait is gone: the fish swims back to its school. */
+  baitRelease?: () => void;
   notify: (text: string) => void;
   /** Where the HUD is drawn. */
   parent: HTMLElement;
@@ -117,6 +121,12 @@ export class Fishing {
   private target: FishSpecies | null = null;
   /** FISH-MATCH: one random number per cast, so the wait does not get re-rolled when another school comes near. */
   private waitRnd = 0.5;
+  /** BAIT-REAL: the bait + hook that hang UNDER the water on a leader below the float (you see it through the water), and how deep (m). */
+  private baitG = new THREE.Group();
+  private baitMeshes: Partial<Record<BaitId, THREE.Object3D>> = {};
+  private leader!: THREE.Line;
+  private leaderPos = new Float32Array(6);
+  private baitDepth = 0.8;
   // fight
   private fs: FightState | null = null;
   private fp: FightParams | null = null;
@@ -163,6 +173,42 @@ export class Fishing {
     this.fish = new THREE.Mesh(buildReefFishGeometry(2), this.fishMat);
     this.fish.visible = false;
     d.root.add(this.fish);
+
+    // ---- BAIT-REAL: the leader (float -> hook) and the bait + hook that hang under the water ----
+    const metal = new THREE.MeshStandardMaterial({ color: 0xc9ced4, metalness: 0.8, roughness: 0.3 });
+    const hook = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.005, 6, 14, Math.PI * 1.35), metal);
+    hook.position.set(0, -0.1, 0); hook.rotation.z = Math.PI * 0.15;
+    this.baitG.add(hook);
+    const tube = (pts: THREE.Vector3[], r: number, color: number): THREE.Mesh =>
+      new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 14, r, 6, false), new THREE.MeshStandardMaterial({ color, roughness: 0.6 }));
+    const worm = tube([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0.025, -0.03, 0.01), new THREE.Vector3(-0.015, -0.06, -0.01), new THREE.Vector3(0.025, -0.09, 0.01), new THREE.Vector3(0, -0.12, 0)], 0.008, 0xc0605a);
+    const dough = new THREE.Group();
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 8), new THREE.MeshStandardMaterial({ color: 0xeadcb4, roughness: 0.9 }));
+    ball.scale.set(1, 0.9, 1); ball.position.y = -0.05;
+    const blob = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 6), ball.material);
+    blob.position.set(0.02, -0.075, 0.015);
+    dough.add(ball, blob);
+    const shrimp = new THREE.Group();
+    const sBody = tube([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0.02, -0.03, 0), new THREE.Vector3(0.025, -0.07, 0), new THREE.Vector3(0.005, -0.1, 0)], 0.013, 0xe8905a);
+    const sTail = new THREE.Mesh(new THREE.ConeGeometry(0.02, 0.035, 6), sBody.material);
+    sTail.position.set(0, -0.115, 0); sTail.rotation.z = Math.PI;
+    shrimp.add(sBody, sTail);
+    const lure = new THREE.Group();
+    const lBody = new THREE.Mesh(new THREE.SphereGeometry(0.025, 10, 8), new THREE.MeshStandardMaterial({ color: 0xdfe4ea, metalness: 0.85, roughness: 0.25 }));
+    lBody.scale.set(0.9, 2.3, 0.9); lBody.position.y = -0.06;
+    const lBand = new THREE.Mesh(new THREE.TorusGeometry(0.023, 0.006, 6, 12), new THREE.MeshStandardMaterial({ color: 0xd8261c, roughness: 0.4 }));
+    lBand.rotation.x = Math.PI / 2; lBand.position.y = -0.045;
+    lure.add(lBody, lBand);
+    this.baitMeshes = { worm, dough, shrimp, lure };
+    for (const m of Object.values(this.baitMeshes)) { m!.visible = false; this.baitG.add(m!); }
+    this.baitG.visible = false;
+    d.root.add(this.baitG);
+    const lg2 = new THREE.BufferGeometry();
+    lg2.setAttribute('position', new THREE.BufferAttribute(this.leaderPos, 3));
+    this.leader = new THREE.Line(lg2, new THREE.LineBasicMaterial({ color: 0xf2f2f2, transparent: true, opacity: 0.65 }));
+    this.leader.frustumCulled = false;
+    this.leader.visible = false;
+    d.root.add(this.leader);
 
     // ---- water rings + splash drops ----
     const ringGeo = new THREE.RingGeometry(0.12, 0.16, 28);
@@ -212,6 +258,8 @@ export class Fishing {
   }
 
   stop(): void {
+    this.d.baitRelease?.();
+    this.baitG.visible = this.leader.visible = false;
     this.state = 'off';
     this.d.releaseRod();
     this.rod.root.visible = this.float.visible = this.line.visible = this.fish.visible = false;
@@ -271,6 +319,8 @@ export class Fishing {
     const h = this.d.hours(), rain = this.d.rain(), bait = this.profile.bait;
     // FISH-MATCH: the fish is NOT picked from a table any more - it is one of the fish seen swimming in the water (chosen when a school comes near the float)
     this.waitRnd = Math.random();
+    this.baitDepth = Math.max(0.3, Math.min(1.5, (hit.water - hit.h) * 0.55)); // BAIT-REAL: the hook hangs this deep (never on the bottom)
+    for (const [id, m] of Object.entries(this.baitMeshes)) m!.visible = id === bait;
     this.target = this.d.schoolAt ? null : pickSpecies(this.habitat, h, bait, rain, Math.random); // (no school system -> the old table)
     this.waitFor = this.target ? waitSeconds(this.target, h, bait, rain, () => this.waitRnd) : 12;
     this.waitAcc = 0; this.noFish = 0;
@@ -281,7 +331,27 @@ export class Fishing {
     this.sfx.tick();
   }
 
+  /** BAIT-REAL: world y of the hook now (a swallowed bait is pulled down a little). */
+  private baitY(): number {
+    return this.water - this.baitDepth - (this.state === 'bite' ? Math.min(0.25, this.t * 0.6) : 0);
+  }
+
+  /** BAIT-REAL: the leader + the bait under the float, swaying with the water, shaking when a fish nibbles. */
+  private updateBait(time: number): void {
+    const show = this.state === 'wait' || this.state === 'nibble' || this.state === 'bite';
+    this.baitG.visible = this.leader.visible = show;
+    if (!show) return;
+    const nib = this.state === 'nibble' ? Math.sin(time * 30) * 0.015 : this.state === 'bite' ? Math.sin(time * 22) * 0.03 : 0;
+    const fl = this.float.position;
+    this.baitG.position.set(this.fx + Math.sin(time * 1.1) * 0.015 + nib, this.baitY(), this.fz + Math.cos(time * 0.9) * 0.015);
+    this.baitG.rotation.y = time * (this.profile.bait === 'lure' ? 2.2 : 0.3);
+    this.leaderPos[0] = fl.x; this.leaderPos[1] = fl.y - 0.03; this.leaderPos[2] = fl.z;
+    this.leaderPos[3] = this.baitG.position.x; this.leaderPos[4] = this.baitG.position.y; this.leaderPos[5] = this.baitG.position.z;
+    (this.leader.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+  }
+
   private reelIn(): void {
+    this.d.baitRelease?.();
     this.state = 'reel';
     this.t = 0;
     this.from.copy(this.float.position);
@@ -301,7 +371,8 @@ export class Fishing {
     this.fs = newFight(Math.max(5, Math.hypot(this.fx - this.px, this.fz - this.pz)), Math.random);
     const len = Math.max(0.16, Math.cbrt(kg / 14));
     this.fishMat.color.setRGB(sp.color[0], sp.color[1], sp.color[2]);
-    this.fish.scale.setScalar(len);
+    const asp = c.asp ?? [1, 1, 1];
+    this.fish.scale.set(len * asp[0], len * asp[1], len * asp[2]);
     this.fish.rotation.order = 'YXZ';
     this.fish.visible = true;
     this.fishPos.set(this.fx, this.water - 0.3, this.fz);
@@ -407,12 +478,14 @@ export class Fishing {
         let dip = Math.sin(time * 1.7) * 0.012;
         if (this.state === 'wait') {
           if (near === Infinity) {
+            this.d.baitRelease?.(); // no school near any more: a fish that was swimming to the bait goes back
             this.noFish += dt;
             if (this.noFish > 20) { this.d.notify('এখানে মাছ নেই মনে হচ্ছে — অন্য জায়গায় ফেলুন'); this.reelIn(); break; }
           } else {
             this.noFish = 0;
-            // FISH-MATCH: the nearest visible school decides which fish we wait for (better bait / hour / rain for THAT species = shorter wait)
-            const sid = this.d.schoolAt ? this.d.schoolAt(this.fx, this.fz) : null;
+            // BAIT-REAL: ONE real fish of the nearest school swims out to the bait; it decides which fish we wait for (better bait / hour / rain for THAT species = shorter wait)
+            const bf = this.d.baitFish ? this.d.baitFish(this.fx, this.baitY(), this.fz, this.waitFor > 0 ? Math.min(1, this.waitAcc / this.waitFor) : 0, 0) : null;
+            const sid = bf ? bf.sid : this.d.schoolAt ? this.d.schoolAt(this.fx, this.fz) : null;
             const sp = sid ? FISH_BY_ID[sid] : undefined;
             if (sp && sp !== this.target) {
               const prog = this.waitFor > 0 ? this.waitAcc / this.waitFor : 0;
@@ -428,6 +501,7 @@ export class Fishing {
           dip += Math.sin(time * 18) * 0.03 * (Math.sin(time * 3) > 0 ? 1 : 0.2);
           this.nibbleT += dt;
           if (this.nibbleT > 0.55) { this.nibbleT = 0; this.ripple(this.fx, this.water, this.fz, 0.5); }
+          this.d.baitFish?.(this.fx, this.baitY(), this.fz, 1, 1); // the fish has its mouth on the bait and nibbles
           this.hud.setHint('ফাতনা নড়ছে… এখনই টান দেবেন না');
           if (this.t > 1.2 + (this.waitFor % 1) * 1.4) {
             this.state = 'bite'; this.t = 0;
@@ -437,6 +511,7 @@ export class Fishing {
           }
         } else {
           dip -= Math.min(0.14, this.t * 0.5);
+          this.d.baitFish?.(this.fx, this.baitY(), this.fz, 1, 2); // it swallowed the bait and pulls it down
           this.hud.setHint('🎣 এখনই K!', true);
           if (this.t > 1.3) { this.d.notify('দেরি হয়ে গেল, মাছ টোপ খেয়ে পালিয়েছে'); this.reelIn(); break; }
         }
@@ -532,6 +607,7 @@ export class Fishing {
       this.linePos[i * 3 + 2] = this.tipW.z + (fl.z - this.tipW.z) * k;
     }
     (this.line.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+    this.updateBait(time);
     this.animateRod(dt, time, held, o);
     this.chip();
     void LAND_DIST; void FISH_BY_ID;

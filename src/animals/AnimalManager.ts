@@ -192,6 +192,8 @@ export class AnimalManager {
   private fishMesh: THREE.InstancedMesh;
   private fishPat: THREE.InstancedBufferAttribute;
   private schools: School[] = [];
+  /** BAIT-REAL: the one fish that is going for the bait (chosen from the nearest school; the rod catches exactly this fish). */
+  private chaser: { sc: School; o: School['off'][number] } | null = null;
   private dummy = new THREE.Object3D();
   private fishTimer = 0;
 
@@ -944,13 +946,14 @@ export class AnimalManager {
       const look = SPECIES_LOOK[sp.id] ?? { pat: PAT.SILVER, asp: [1, 1, 1] as [number, number, number] };
       sc.sid = sp.id; sc.pat = look.pat; sc.theme = themeOfSpecies(sp); sc.asp = look.asp;
       const mid = kgMid(sp);
-      sc.size = 0.18 + Math.cbrt(mid / 14) * 0.35;
+      sc.size = Math.cbrt(mid / 14); // BAIT-REAL: the same length (m) the rod shows for a fish of this weight: cbrt(kg / 14)
       sc.alive = true;
       sc.n = Math.min(sc.off.length, schoolCount(sp));
       for (let i = 0; i < sc.off.length; i++) {
         const o = sc.off[i];
         o.kg = Math.round((sp.kg[0] + (sp.kg[1] - sp.kg[0]) * Math.pow(this.rnd(), 3)) * 100) / 100; // small fish are common, big ones rare (same rule as rollKg)
         o.k = Math.max(0.6, Math.min(1.8, Math.cbrt(o.kg / mid)));
+        o.want = 0; o.hunt = 0; o.nib = 0;
       }
       sc.timer = 0;
       return true;
@@ -990,14 +993,37 @@ export class AnimalManager {
         const o = sc.off[i];
         const lx = o.x + Math.sin(t * 0.7 + o.p) * 0.5, lz = o.z + Math.cos(t * 0.6 + o.p * 1.3) * 0.5;
         const c = Math.cos(sc.heading), sn = Math.sin(sc.heading);
-        dummy.position.set(sc.x + lx * c + lz * sn, sc.y + o.y + Math.sin(t * 0.9 + o.p) * 0.12, sc.z - lx * sn + lz * c);
-        dummy.rotation.set(0, sc.heading + Math.sin(t * 1.3 + o.p) * 0.18, 0);
+        let fxp = sc.x + lx * c + lz * sn, fyp = sc.y + o.y + Math.sin(t * 0.9 + o.p) * 0.12, fzp = sc.z - lx * sn + lz * c;
+        let yaw = sc.heading + Math.sin(t * 1.3 + o.p) * 0.18, pitch = 0;
+        if (o.want > 0 || o.hunt > 0) {
+          // BAIT-REAL: this fish swims out of the school to the bait, puts its mouth on it, nibbles / swallows it (or swims back when the bait is gone)
+          o.hunt += (o.want - o.hunt) * Math.min(1, dt * 4);
+          if (o.want === 0 && o.hunt < 0.004) o.hunt = 0;
+          const e = o.hunt * o.hunt * (3 - 2 * o.hunt);
+          if (e > 0) {
+            const len = sc.size * o.k * sc.asp[2];
+            let dyaw = Math.atan2(o.bx - fxp, o.bz - fzp) - yaw;
+            dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
+            yaw += dyaw * Math.min(1, e * 3);
+            const tx = o.bx - Math.sin(yaw) * 0.5 * len, tz = o.bz - Math.cos(yaw) * 0.5 * len; // the nose (z = +0.5 of the body) sits on the bait
+            fxp += (tx - fxp) * e; fyp += (o.by - fyp) * e; fzp += (tz - fzp) * e;
+            if (o.nib > 0) {
+              const a = (o.nib === 2 ? 0.09 : 0.035) * e;
+              fxp += Math.sin(t * 17 + o.p) * a; fyp += Math.sin(t * 23 + o.p) * a * 0.6;
+              pitch = (0.3 + 0.3 * Math.sin(t * 14 + o.p)) * e * (o.nib === 2 ? 1.5 : 1); // head down, tugging
+            }
+          }
+        }
+        dummy.position.set(fxp, fyp, fzp);
+        dummy.rotation.order = 'YXZ';
+        dummy.rotation.set(pitch, yaw, 0);
         dummy.scale.set(sc.size * o.k * sc.asp[0], sc.size * o.k * sc.asp[1], sc.size * o.k * sc.asp[2]);
         dummy.updateMatrix();
         const th = sc.theme[i % sc.theme.length], m = 0.9 + Math.max(-0.2, Math.min(0.4, o.k - 0.8)) * 0.5;
         if (ic) ic.setXYZ(idx, th[0] * m, th[1] * m, th[2] * m);
         this.fishPat.setX(idx, sc.pat);
         this.fishMesh.setMatrixAt(idx++, dummy.matrix);
+        dummy.rotation.order = 'XYZ';
       }
     }
     if (this.fishTimer <= 0) this.fishTimer = 0.7;
@@ -1142,6 +1168,41 @@ export class AnimalManager {
     return bd;
   }
 
+  /**
+   * BAIT-REAL: the fish that goes for the bait at (x, y, z). The first call picks the fish of the nearest school (within 45 m) that is nearest the bait;
+   * after that it is the same fish. progress 0..1 = how far it has swum to the bait (1 = mouth on it); mode 0 swim, 1 nibble, 2 swallowed.
+   * Returns its species id + weight, or null (no fish near any more).
+   */
+  baitFish(x: number, y: number, z: number, progress: number, mode: 0 | 1 | 2): { sid: string; kg: number } | null {
+    let ch = this.chaser;
+    if (ch && (!ch.sc.alive || ch.sc.off.indexOf(ch.o) >= ch.sc.n || Math.hypot(ch.sc.x - x, ch.sc.z - z) > 60)) { this.releaseBait(); ch = null; }
+    if (!ch) {
+      let best: School | null = null, bd = 45;
+      for (const sc of this.schools) {
+        if (!sc.alive || sc.n <= 0) continue;
+        const d = Math.hypot(sc.x - x, sc.z - z);
+        if (d < bd) { bd = d; best = sc; }
+      }
+      if (!best) return null;
+      let bi = 0, bdd = Infinity;
+      const p = { x: 0, z: 0 };
+      for (let i = 0; i < best.n; i++) {
+        this.fishXZ(best, best.off[i], p);
+        const d = Math.hypot(p.x - x, p.z - z);
+        if (d < bdd) { bdd = d; bi = i; }
+      }
+      ch = this.chaser = { sc: best, o: best.off[bi] };
+    }
+    const o = ch.o;
+    o.want = Math.max(0.001, Math.min(1, progress)); o.nib = mode; o.bx = x; o.by = y; o.bz = z;
+    return { sid: ch.sc.sid, kg: o.kg };
+  }
+
+  /** BAIT-REAL: the bait is gone (reeled in / fish lost): the fish swims back to its school. */
+  releaseBait(): void {
+    if (this.chaser) { this.chaser.o.want = 0; this.chaser.o.nib = 0; this.chaser = null; }
+  }
+
   /** FISH-MATCH: the species (FishSpecies id) of the school nearest to (x, z) within 45 m, or null. The rod waits for THIS fish. */
   schoolAt(x: number, z: number): string | null {
     let best: School | null = null, bd = 45;
@@ -1165,7 +1226,20 @@ export class AnimalManager {
    * FISHING (FISH-MATCH): the visible fish nearest to (x, z) (within 14 m) takes the bait: it leaves the water, and the rod gets its REAL species,
    * weight (kg), colours and size - exactly the fish that was seen swimming. null = no fish near.
    */
-  catchFish(x: number, z: number): { sid: string; kg: number; theme: [number, number, number]; size: number; pat: number } | null {
+  catchFish(x: number, z: number): { sid: string; kg: number; theme: [number, number, number]; size: number; pat: number; asp: [number, number, number] } | null {
+    // BAIT-REAL: the fish that went for the bait is the one that is caught
+    const ch = this.chaser;
+    if (ch) {
+      const i = ch.sc.off.indexOf(ch.o);
+      this.chaser = null;
+      if (ch.sc.alive && i >= 0 && i < ch.sc.n) {
+        const o = ch.o, last = ch.sc.n - 1;
+        if (i !== last) { ch.sc.off[i] = ch.sc.off[last]; ch.sc.off[last] = o; }
+        ch.sc.n--;
+        o.want = 0; o.hunt = 0; o.nib = 0;
+        return { sid: ch.sc.sid, kg: o.kg, theme: ch.sc.theme[0], size: ch.sc.size * o.k, pat: ch.sc.pat, asp: ch.sc.asp };
+      }
+    }
     let bs: School | null = null, bi = -1, bd = 14;
     const p = { x: 0, z: 0 };
     for (const sc of this.schools) {
@@ -1182,7 +1256,8 @@ export class AnimalManager {
     const last = bs.n - 1;
     if (bi !== last) { bs.off[bi] = bs.off[last]; bs.off[last] = o; } // the caught fish goes to the end, then leaves the school
     bs.n--;
-    return { sid: bs.sid, kg: o.kg, theme: bs.theme[0], size: bs.size * o.k, pat: bs.pat };
+    o.want = 0; o.hunt = 0; o.nib = 0;
+    return { sid: bs.sid, kg: o.kg, theme: bs.theme[0], size: bs.size * o.k, pat: bs.pat, asp: bs.asp };
   }
 
   /** Animals the player has shot. */
@@ -1224,11 +1299,13 @@ interface School {
   sid: string;
   n: number;
   /** k = size factor (cube root of the weight), kg = this fish's weight: the fish you see is the weight you catch. */
-  off: { x: number; y: number; z: number; p: number; k: number; kg: number }[];
+  off: { x: number; y: number; z: number; p: number; k: number; kg: number;
+    /** BAIT-REAL: this fish swims to the bait at (bx, by, bz): want = how far (0 = in the school .. 1 = mouth on the bait), hunt = the smoothed value, nib = 0 swim / 1 nibble / 2 swallowed */
+    want: number; hunt: number; nib: number; bx: number; by: number; bz: number }[];
 }
 
 function newSchool(rnd: () => number, n: number): School {
   const off: School['off'] = [];
-  for (let i = 0; i < n; i++) off.push({ x: (rnd() - 0.5) * 3.2, y: (rnd() - 0.5) * 0.8, z: (rnd() - 0.5) * 4, p: rnd() * 6.28, k: 0.8 + rnd() * 0.4, kg: 0 });
+  for (let i = 0; i < n; i++) off.push({ x: (rnd() - 0.5) * 3.2, y: (rnd() - 0.5) * 0.8, z: (rnd() - 0.5) * 4, p: rnd() * 6.28, k: 0.8 + rnd() * 0.4, kg: 0, want: 0, hunt: 0, nib: 0, bx: 0, by: 0, bz: 0 });
   return { alive: false, x: 0, y: 0, z: 0, heading: 0, speed: 1, turn: 0, timer: 0, size: 0.4, depthFrac: 0.3, pat: PAT.SILVER, theme: POND_FISH[0].theme, asp: POND_FISH[0].asp, sid: 'rui', n, off };
 }
