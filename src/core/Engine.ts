@@ -1103,7 +1103,7 @@ export class Engine {
     this.fishing = new Fishing({
       root: this.world.root, terrain: this.world.terrain, playerModelRoot: this.player.model.root, origin: () => this.world.origin.origin,
       holdRod: (r, l) => this.player.model.holdRod(r, l), releaseRod: () => this.player.model.releaseRod(),
-      lure: (x, z) => this.animals.lureAt(x, z), catchFish: (x, z) => this.animals.catchFish(x, z), notify: (t) => this.toast?.show(t, 3600),
+      lure: (x, z) => this.animals.lureAt(x, z), catchFish: (x, z) => this.animals.catchFish(x, z), schoolAt: (x, z) => this.animals.schoolAt(x, z), notify: (t) => this.toast?.show(t, 3600),
       parent: container, hours: () => this.environment.hours, rain: () => this.weather?.intensity ?? 0, now: () => this.time.elapsed,
     });
     this.fishMarket = new FishMarketUI({

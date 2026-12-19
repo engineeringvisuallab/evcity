@@ -29,7 +29,9 @@ export interface FishingDeps {
   /** Local -> world offset (floating origin). */
   origin: () => THREE.Vector3;
   lure: (x: number, z: number) => number;
-  catchFish: (x: number, z: number) => { theme: [number, number, number]; size: number; pat: number } | null;
+  catchFish: (x: number, z: number) => { theme: [number, number, number]; size: number; pat: number; /** FISH-MATCH: the species id and weight of the fish that was seen */ sid?: string; kg?: number } | null;
+  /** FISH-MATCH: species id of the visible school nearest to the float (null = none). Optional: without it the old random species is used. */
+  schoolAt?: (x: number, z: number) => string | null;
   notify: (text: string) => void;
   /** Where the HUD is drawn. */
   parent: HTMLElement;
@@ -113,6 +115,8 @@ export class Fishing {
   // what bites
   private habitat: Habitat = 'pond';
   private target: FishSpecies | null = null;
+  /** FISH-MATCH: one random number per cast, so the wait does not get re-rolled when another school comes near. */
+  private waitRnd = 0.5;
   // fight
   private fs: FightState | null = null;
   private fp: FightParams | null = null;
@@ -265,8 +269,10 @@ export class Fishing {
     const sea = Math.abs(hit.water - Config.terrain.seaLevel) < 0.4;
     this.habitat = sea ? 'sea' : Math.abs(hit.fx) + Math.abs(hit.fz) > 0.15 ? 'river' : hit.water - hit.h > 4 ? 'lake' : 'pond';
     const h = this.d.hours(), rain = this.d.rain(), bait = this.profile.bait;
-    this.target = pickSpecies(this.habitat, h, bait, rain, Math.random);
-    this.waitFor = waitSeconds(this.target, h, bait, rain, Math.random);
+    // FISH-MATCH: the fish is NOT picked from a table any more - it is one of the fish seen swimming in the water (chosen when a school comes near the float)
+    this.waitRnd = Math.random();
+    this.target = this.d.schoolAt ? null : pickSpecies(this.habitat, h, bait, rain, Math.random); // (no school system -> the old table)
+    this.waitFor = this.target ? waitSeconds(this.target, h, bait, rain, () => this.waitRnd) : 12;
     this.waitAcc = 0; this.noFish = 0;
     this.state = 'cast';
     this.t = 0;
@@ -284,10 +290,11 @@ export class Fishing {
 
   private strike(): void {
     const c = this.d.catchFish(this.fx, this.fz);
-    const sp = this.target;
+    // FISH-MATCH: the species + weight are those of the fish that was really seen near the float
+    const sp = (c?.sid ? FISH_BY_ID[c.sid] : undefined) ?? this.target;
     if (!c || !sp) { this.d.notify('মাছটা ছুটে গেল!'); this.reelIn(); return; }
     const R = RODS[this.profile.rod];
-    const kg = rollKg(sp, Math.random);
+    const kg = c.kg !== undefined ? Math.max(sp.kg[0], Math.min(sp.kg[1], c.kg)) : rollKg(sp, Math.random);
     this.catchInfo = { sp, kg };
     this.fp = fightParams(sp.fight, kg, sp.kg[1], R.maxKg, R.reelSpeed);
     this.playerPos();
@@ -404,6 +411,15 @@ export class Fishing {
             if (this.noFish > 20) { this.d.notify('এখানে মাছ নেই মনে হচ্ছে — অন্য জায়গায় ফেলুন'); this.reelIn(); break; }
           } else {
             this.noFish = 0;
+            // FISH-MATCH: the nearest visible school decides which fish we wait for (better bait / hour / rain for THAT species = shorter wait)
+            const sid = this.d.schoolAt ? this.d.schoolAt(this.fx, this.fz) : null;
+            const sp = sid ? FISH_BY_ID[sid] : undefined;
+            if (sp && sp !== this.target) {
+              const prog = this.waitFor > 0 ? this.waitAcc / this.waitFor : 0;
+              this.target = sp;
+              this.waitFor = waitSeconds(sp, this.d.hours(), this.profile.bait, this.d.rain(), () => this.waitRnd);
+              this.waitAcc = prog * this.waitFor; // the time already waited is kept
+            }
             this.waitAcc += dt * (near < 12 ? 1 : near < 45 ? 0.5 : 0);
           }
           this.hud.setHint('অপেক্ষা করুন… (K = সুতা গুটান)');

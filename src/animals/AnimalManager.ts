@@ -14,6 +14,7 @@ import { Q } from '../core/Quality';
 import { buildAnimal, variantCount, type Rig } from './AnimalModel';
 import { PAT, attachPattern, buildReefFishGeometry, buildReefFishMaterial } from '../water/ReefFish';
 import { sm } from './AnimalRig';
+import { FISH, type FishSpecies, type Habitat } from '../hunting/FishSpecies';
 import { HABITAT, HABITATS_OF, JUNGLE_HABITAT, PREDATOR_ZONES, SPECIES, type HabitatKey, type Species, type SpeciesDef, islandTable } from './Species';
 
 /**
@@ -100,6 +101,45 @@ const POND_FISH: PondFish[] = [
   { w: 1, theme: [[0.6, 0.52, 0.4], [0.5, 0.45, 0.38]], pat: PAT.SPOTS, asp: [0.85, 0.7, 1.5] }, // catfish
 ];
 const POND_FISH_W = POND_FISH.reduce((a, f) => a + f.w, 0);
+void POND_FISH_W; // (FISH-MATCH: the old aquarium list above is no longer used for the schools: every school is a REAL species from FishSpecies.ts)
+
+/**
+ * FISH-MATCH: what you SEE swimming is what the rod CATCHES. Every school is one real species of FishSpecies.ts (rui, katla, ilish ...):
+ * its colour comes from the species, its length from the species' weight, and the fish the rod lands is one of the fish you saw,
+ * with the weight that its size showed. (look = body pattern + aspect width / height / length)
+ */
+const SPECIES_LOOK: Record<string, { pat: number; asp: [number, number, number] }> = {
+  rui: { pat: PAT.SILVER, asp: [1, 1.1, 1] },
+  katla: { pat: PAT.SILVER, asp: [1.1, 1.25, 1] },
+  mrigel: { pat: PAT.SILVER, asp: [0.95, 1.0, 1.05] },
+  silver: { pat: PAT.SILVER, asp: [0.9, 1.05, 1.05] },
+  pangas: { pat: PAT.SILVER, asp: [0.9, 0.95, 1.2] },
+  tilapia: { pat: PAT.BARS, asp: [0.9, 1.2, 0.95] },
+  koi: { pat: PAT.SPOTS, asp: [0.9, 1.0, 1.0] },
+  magur: { pat: PAT.SILVER, asp: [0.8, 0.6, 1.5] },
+  shing: { pat: PAT.SILVER, asp: [0.8, 0.6, 1.4] },
+  shol: { pat: PAT.BARS, asp: [0.8, 0.8, 1.45] },
+  puti: { pat: PAT.SPOTS, asp: [0.9, 1.05, 0.95] },
+  boal: { pat: PAT.SILVER, asp: [0.95, 0.9, 1.4] },
+  chitol: { pat: PAT.SPOTS, asp: [0.7, 1.35, 1.1] },
+  ilish: { pat: PAT.SILVER, asp: [0.7, 1.1, 1.2] },
+  loitta: { pat: PAT.STRIPE, asp: [0.8, 0.85, 1.25] },
+  rupchanda: { pat: PAT.SILVER, asp: [0.7, 1.4, 1.0] },
+  bhetki: { pat: PAT.SILVER, asp: [0.9, 1.0, 1.25] },
+  koral: { pat: PAT.BARS, asp: [1, 1.1, 1.1] },
+  surmai: { pat: PAT.STRIPE, asp: [0.75, 0.85, 1.5] },
+};
+/** Typical weight (kg) of a species: where its fish sit between the smallest and the largest. */
+function kgMid(sp: FishSpecies): number { return sp.kg[0] + (sp.kg[1] - sp.kg[0]) * 0.25; }
+/** The two colours of a species (70 % back / 30 % belly) in the brightness the fish shader expects. */
+function themeOfSpecies(sp: FishSpecies): [number, number, number][] {
+  const k = 2.1, c = sp.color;
+  const back: [number, number, number] = [Math.min(1.75, c[0] * k), Math.min(1.75, c[1] * k), Math.min(1.75, c[2] * k)];
+  const belly: [number, number, number] = [Math.min(1.75, (c[0] * 0.6 + 0.4) * 1.5), Math.min(1.75, (c[1] * 0.6 + 0.4) * 1.5), Math.min(1.75, (c[2] * 0.6 + 0.4) * 1.5)];
+  return [back, belly];
+}
+/** How many fish a school of this species has: the big ones swim in small groups. */
+function schoolCount(sp: FishSpecies): number { return sp.kg[1] >= 10 ? 5 : sp.kg[1] >= 5 ? 8 : sp.kg[1] >= 2 ? 12 : 18; }
 const WORLD_LIMIT = 4700;
 const SAFARI = { x: 3000, z: 1900, r: 800 };
 /** EVCity: the city's world zones and the sea islands (the Bogura game reads its own land map here). */
@@ -893,13 +933,25 @@ export class AnimalManager {
       if (depth < 1.6) continue;
       sc.x = x; sc.z = z; sc.heading = this.rnd() * 6.28; sc.speed = this.r(0.8, 1.7);
       sc.depthFrac = this.r(0.18, 0.6);
-      sc.size = this.r(0.28, 0.6) * (depth > 6 ? 1.5 : 1);
       sc.y = s.water - Math.min(depth * sc.depthFrac, 3.2) - 0.25;
-      let pick = this.rnd() * POND_FISH_W, sp = POND_FISH[0];
-      for (const f of POND_FISH) { pick -= f.w; if (pick <= 0) { sp = f; break; } }
-      sc.pat = sp.pat; sc.theme = sp.theme; sc.asp = sp.asp;
+      // FISH-MATCH: the water decides the species (same rule as the rod: sea / river / lake / pond), the school is made of REAL fish
+      const sea = Math.abs(s.water - Config.terrain.seaLevel) < 0.4;
+      const hab: Habitat = sea ? 'sea' : Math.abs(s.fx) + Math.abs(s.fz) > 0.15 ? 'river' : depth > 4 ? 'lake' : 'pond';
+      const list = FISH.filter((f) => f.habitats.includes(hab));
+      const tot = list.reduce((a, f) => a + f.w, 0);
+      let pick = this.rnd() * tot, sp = list[0];
+      for (const f of list) { pick -= f.w; if (pick <= 0) { sp = f; break; } }
+      const look = SPECIES_LOOK[sp.id] ?? { pat: PAT.SILVER, asp: [1, 1, 1] as [number, number, number] };
+      sc.sid = sp.id; sc.pat = look.pat; sc.theme = themeOfSpecies(sp); sc.asp = look.asp;
+      const mid = kgMid(sp);
+      sc.size = 0.18 + Math.cbrt(mid / 14) * 0.35;
       sc.alive = true;
-      sc.n = sc.off.length; // (fishing takes fish out of a school; a new school is full again)
+      sc.n = Math.min(sc.off.length, schoolCount(sp));
+      for (let i = 0; i < sc.off.length; i++) {
+        const o = sc.off[i];
+        o.kg = Math.round((sp.kg[0] + (sp.kg[1] - sp.kg[0]) * Math.pow(this.rnd(), 3)) * 100) / 100; // small fish are common, big ones rare (same rule as rollKg)
+        o.k = Math.max(0.6, Math.min(1.8, Math.cbrt(o.kg / mid)));
+      }
       sc.timer = 0;
       return true;
     }
@@ -942,7 +994,7 @@ export class AnimalManager {
         dummy.rotation.set(0, sc.heading + Math.sin(t * 1.3 + o.p) * 0.18, 0);
         dummy.scale.set(sc.size * o.k * sc.asp[0], sc.size * o.k * sc.asp[1], sc.size * o.k * sc.asp[2]);
         dummy.updateMatrix();
-        const th = sc.theme[i % sc.theme.length], m = 0.9 + (o.k - 0.8) * 0.5;
+        const th = sc.theme[i % sc.theme.length], m = 0.9 + Math.max(-0.2, Math.min(0.4, o.k - 0.8)) * 0.5;
         if (ic) ic.setXYZ(idx, th[0] * m, th[1] * m, th[2] * m);
         this.fishPat.setX(idx, sc.pat);
         this.fishMesh.setMatrixAt(idx++, dummy.matrix);
@@ -1090,18 +1142,47 @@ export class AnimalManager {
     return bd;
   }
 
-  /** FISHING: one fish of the school nearest to (x, z) is caught. Returns its species colours and size, or null. */
-  catchFish(x: number, z: number): { theme: [number, number, number]; size: number; pat: number } | null {
-    let best: School | null = null, bd = 14;
+  /** FISH-MATCH: the species (FishSpecies id) of the school nearest to (x, z) within 45 m, or null. The rod waits for THIS fish. */
+  schoolAt(x: number, z: number): string | null {
+    let best: School | null = null, bd = 45;
     for (const sc of this.schools) {
       if (!sc.alive || sc.n <= 0) continue;
       const d = Math.hypot(sc.x - x, sc.z - z);
       if (d < bd) { bd = d; best = sc; }
     }
-    if (!best) return null;
-    best.n--;
-    const o = best.off[best.n];
-    return { theme: best.theme[0], size: best.size * (o ? o.k : 1), pat: best.pat };
+    return best ? best.sid : null;
+  }
+
+  /** Where fish `o` of school `sc` swims now (same sway as updateFish draws). */
+  private fishXZ(sc: School, o: School['off'][number], out: { x: number; z: number }): void {
+    const t = this.time;
+    const lx = o.x + Math.sin(t * 0.7 + o.p) * 0.5, lz = o.z + Math.cos(t * 0.6 + o.p * 1.3) * 0.5;
+    const c = Math.cos(sc.heading), sn = Math.sin(sc.heading);
+    out.x = sc.x + lx * c + lz * sn; out.z = sc.z - lx * sn + lz * c;
+  }
+
+  /**
+   * FISHING (FISH-MATCH): the visible fish nearest to (x, z) (within 14 m) takes the bait: it leaves the water, and the rod gets its REAL species,
+   * weight (kg), colours and size - exactly the fish that was seen swimming. null = no fish near.
+   */
+  catchFish(x: number, z: number): { sid: string; kg: number; theme: [number, number, number]; size: number; pat: number } | null {
+    let bs: School | null = null, bi = -1, bd = 14;
+    const p = { x: 0, z: 0 };
+    for (const sc of this.schools) {
+      if (!sc.alive || sc.n <= 0) continue;
+      if (Math.hypot(sc.x - x, sc.z - z) > bd + 6) continue;
+      for (let i = 0; i < sc.n; i++) {
+        this.fishXZ(sc, sc.off[i], p);
+        const d = Math.hypot(p.x - x, p.z - z);
+        if (d < bd) { bd = d; bs = sc; bi = i; }
+      }
+    }
+    if (!bs || bi < 0) return null;
+    const o = bs.off[bi];
+    const last = bs.n - 1;
+    if (bi !== last) { bs.off[bi] = bs.off[last]; bs.off[last] = o; } // the caught fish goes to the end, then leaves the school
+    bs.n--;
+    return { sid: bs.sid, kg: o.kg, theme: bs.theme[0], size: bs.size * o.k, pat: bs.pat };
   }
 
   /** Animals the player has shot. */
@@ -1139,12 +1220,15 @@ interface School {
   size: number; depthFrac: number;
   /** FISH-REAL: species of the school (see POND_FISH). */
   pat: number; theme: [number, number, number][]; asp: [number, number, number];
+  /** FISH-MATCH: id of the real species (FishSpecies.ts) this school is made of. */
+  sid: string;
   n: number;
-  off: { x: number; y: number; z: number; p: number; k: number }[];
+  /** k = size factor (cube root of the weight), kg = this fish's weight: the fish you see is the weight you catch. */
+  off: { x: number; y: number; z: number; p: number; k: number; kg: number }[];
 }
 
 function newSchool(rnd: () => number, n: number): School {
   const off: School['off'] = [];
-  for (let i = 0; i < n; i++) off.push({ x: (rnd() - 0.5) * 3.2, y: (rnd() - 0.5) * 0.8, z: (rnd() - 0.5) * 4, p: rnd() * 6.28, k: 0.8 + rnd() * 0.4 });
-  return { alive: false, x: 0, y: 0, z: 0, heading: 0, speed: 1, turn: 0, timer: 0, size: 0.4, depthFrac: 0.3, pat: PAT.SILVER, theme: POND_FISH[0].theme, asp: POND_FISH[0].asp, n, off };
+  for (let i = 0; i < n; i++) off.push({ x: (rnd() - 0.5) * 3.2, y: (rnd() - 0.5) * 0.8, z: (rnd() - 0.5) * 4, p: rnd() * 6.28, k: 0.8 + rnd() * 0.4, kg: 0 });
+  return { alive: false, x: 0, y: 0, z: 0, heading: 0, speed: 1, turn: 0, timer: 0, size: 0.4, depthFrac: 0.3, pat: PAT.SILVER, theme: POND_FISH[0].theme, asp: POND_FISH[0].asp, sid: 'rui', n, off };
 }
