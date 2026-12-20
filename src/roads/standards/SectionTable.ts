@@ -31,7 +31,9 @@ function build(id: string, lanesPerDir: number, medianTotal: number, o: BuildOpt
   return { id, lanesPerDir, elements, pavementEdge: pave, rowHalf: at };
 }
 
-export const SECTION_M8 = build('M8', 4, 6);
+/** 2026-12-20 (user: "8 lane er sob road k 6 lane banaw"): the M8 ring and the J1 arms are 3 + 3 lanes now (was 4 + 4): same V100 lane 3.65 m, median 6 m, shoulders 1.5 / 3.0 m -> pavement edge 18.45 m (was 22.1 m). Set LANES_PER_DIR_M8 = 4 to get the 8-lane road back. */
+export const LANES_PER_DIR_M8 = 3;
+export const SECTION_M8 = build('M8', LANES_PER_DIR_M8, 6);
 /** STEP 17.1g-a (user: the 6-lane road looked as wide as the 8-lane one): M6 is a V80 road, so it gets a slimmer section than the V100 M8: lane 3.5 m (V80), median 4 m, inner shoulder 1.0 m, outer shoulder 2.5 m. Pavement edge 16.0 m (was 18.45), whole paved width 32.0 m (M8 44.2 m). */
 export const SECTION_M6 = build('M6', 3, 4, { laneW: 3.5, shoulderIn: 1.0, shoulderOut: 2.5 });
 export const SECTION_M4 = build('M4', 2, 4);

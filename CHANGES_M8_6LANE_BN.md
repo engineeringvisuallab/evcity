@@ -1,0 +1,8 @@
+# 8 lane -> 6 lane (20 Dec 2026, user: "8 lane er sob road k 6 lane banaw")
+- Changed: `src/roads/standards/SectionTable.ts`: `LANES_PER_DIR_M8 = 3` (was 4): M8 ring + J1-N/E/S/W arms (ei duto-i `SECTION_M8` pore) ekhon 3 + 3 lane. Lane 3.65 m, median 6 m, shoulder 1.5 / 3.0 m same: pavement edge 22.1 m -> 18.45 m. M6-1 (island link) ager thekei 6 lane.
+- Back to 8 lane: `LANES_PER_DIR_M8 = 4`.
+- Bridge / viaduct deck width `r.halfWidth + shoulder + 0.3` theke ashe, tai ring bridge gulo nijei 3.65 m kore soru hoy.
+- Check scripts update (shudhu expected number): `scripts/ring-structures-check.ts` (deck half width section theke), `ring-markings-check.ts` (lane count section theke), `ring-ribbons-check.ts` ('N travel lanes' name).
+- Check (aager 8 lane er sathe tulona): tsc ok; ring-structures ALL PASS; road-bridges-check 10 PASS; bigwater-test ALL OK; ring-drive-check 2 FAIL ager moto (bad sample 83 -> 52, bhalo); ring-cut-check ager moto 3 FAIL (kom bad); ring-bridge-mesh-check 8 FAIL ager moto; j1-game-check 8/0; j1-arms-game-check, j1-ai-check, hk-link-check, hk-bridge-deck-check, hk-site-check ager moto same.
+- Ekhono purono "8 lane" expected thaka check: `ring-road-check` (section table number, laneCentre), `ring-facade-check` ("8 lanes, 22.1 m"; ager theke ar 4 ta FAIL ache) - game bug na, test er expected value.
+- NOT verified: game e dekha. Ekhono 8 lane dhore banano: fuel / charge station (`RoadStationSites.ts`, driveway gap 3.65 m beshi hote pare), overhead sign gantry (`RoadSignData.ts`), mall keep-clear (22.1 m half pavement, `MallSite.ts`), Hatikamrul interchange / RT-E / J1 ground junction ramps ar ring T-junction design (data 8 lane er jonno), ring U-turn lane-drop unit (default OFF). Egulo alada step e check kore thik korbo.

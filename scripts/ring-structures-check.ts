@@ -6,6 +6,7 @@
 import { TerrainGenerator } from '../src/terrain/TerrainGenerator';
 import { Config } from '../src/core/Config';
 import { STRUCT } from '../src/roads/ring/RingStructures';
+import { SECTION_M8 } from '../src/roads/standards/SectionTable';
 
 let fails = 0;
 const check = (ok: boolean, name: string, detail: string): void => { if (!ok) fails++; console.log(`  ${ok ? 'PASS' : 'FAIL'}  ${name.padEnd(78)} ${detail}`); };
@@ -58,7 +59,7 @@ for (const b of st) {
       gen.sampleGround(x, z, o); net.apply(x, z, o);
       const fin = o.h;
       if (innerPt) { nIn++; const rise = fin - nt.h; if (rise > 0.05) { riseBad++; riseWorst = Math.max(riseWorst, rise); if (riseAt.length < 3) riseAt.push(`st ${stationOf(i)} u${u} +${f(rise)}`); } }
-      if (Math.abs(u) <= 22) {
+      if (Math.abs(u) <= SECTION_M8.pavementEdge + 0.3) { // the deck half width follows the section (22.4 m with 4 lanes, 18.75 m with 3)
         nAll++;
         const slab = ring.ys[i] - STRUCT.deckDepth;
         if (fin > slab - STRUCT.groundGap + 0.02) { touchAll++; worstAll = Math.max(worstAll, fin - (slab - STRUCT.groundGap)); if (touchAt.length < 3) touchAt.push(`st ${stationOf(i)} u${u}`); }

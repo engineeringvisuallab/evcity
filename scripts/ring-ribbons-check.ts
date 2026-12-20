@@ -141,7 +141,7 @@ for (let i = 0; i < n; i++) {
 check('tilt is continuous (no step between stations)', maxStepE <= P.eFull / Math.min(P.Lr, P.Lt) * ds * 1.01, `max step ${f(maxStepE * 100, 3)} % per ${f(ds, 1)} m`);
 check('tilt between -2 % and +2 %, never above 8 %', minE >= -P.crown - 1e-12 && maxE <= P.eFull + 1e-12 && maxE <= 0.08, `from ${f(minE * 100, 1)} % to ${f(maxE * 100, 1)} %`);
 // relative gradient of the outer lane edge against the median-edge pivot
-const lanesEnd = idx('4 travel lanes') + 1, lanesStart = lanesEnd - 1; // edge indices
+const lanesEnd = idx(S.lanesPerDir + ' travel lanes') + 1, lanesStart = lanesEnd - 1; // edge indices
 let relMax = 0, shoDiff = 0;
 for (let i = 0; i < n; i++) for (let side = 0; side < 2; side++) {
   const j = i + 1 >= n ? 0 : i + 1;

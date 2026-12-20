@@ -17,18 +17,18 @@ const al = buildAlignment([...RING_PIS]);
 const len = al.length;
 const turnSign = al.rows.reduce((a, r) => a + r.delta, 0) > 0 ? 1 : -1;
 const lines = buildMarkingLines(S);
-L(`=== 4.5 RING MARKINGS DATA (M8, 4 lanes per direction, runout ${mode}) ===`);
+L(`=== 4.5 RING MARKINGS DATA (M8, ${S.lanesPerDir} lanes per direction, runout ${mode}) ===`);
 L('  PROPOSAL values (the handoff has none): line width 0.15 m, dash 3 m + gap 9 m, white lane / outer edge lines, yellow edge line next to the median');
 L('\n  id            kind                    side  colour  style   centre offset  width  paint from-to');
 for (const m of lines) L(`  ${m.id.padEnd(13)} ${m.kind.padEnd(23)} ${m.sigma > 0 ? '+n ' : '-n '}   ${m.color.padEnd(6)}  ${m.style.padEnd(6)} ${f(m.offset, 3).padStart(10)} m ${f(m.width).padStart(6)}  ${f(m.offset - m.width / 2, 3)}-${f(m.offset + m.width / 2, 3)}`);
 
 L('\n=== Checks ===');
 const perSide = lines.filter((m) => m.sigma === 1);
-check('lines per carriageway: 2 edge lines + 3 lane lines (4 lanes)', perSide.length === 5 && perSide.filter((m) => m.kind === 'lane-line').length === S.lanesPerDir - 1, `${perSide.length} per side, ${lines.length} in all`);
+check(`lines per carriageway: 2 edge lines + ${S.lanesPerDir - 1} lane lines (${S.lanesPerDir} lanes)`, perSide.length === S.lanesPerDir + 1 && perSide.filter((m) => m.kind === 'lane-line').length === S.lanesPerDir - 1, `${perSide.length} per side, ${lines.length} in all`);
 const lanes = S.elements.find((e) => e.kind === 'lanes')!;
 const laneLines = perSide.filter((m) => m.kind === 'lane-line').map((m) => m.offset);
 const gaps = [lanes.from, ...laneLines, lanes.to].map((v, i, a) => (i ? v - a[i - 1] : 0)).slice(1);
-check('lane lines split the 14.6 m into 4 lanes of exactly 3.65 m', gaps.every((g) => Math.abs(g - 3.65) < 1e-9), gaps.map((g) => f(g)).join(' + ') + ' m');
+check(`lane lines split the ${f(S.lanesPerDir * 3.65)} m into ${S.lanesPerDir} lanes of exactly 3.65 m`, gaps.every((g) => Math.abs(g - 3.65) < 1e-9), gaps.map((g) => f(g)).join(' + ') + ' m');
 // every painted band lies inside ONE ribbon element (no line crosses a slope break), edge lines inside the shoulders
 let spans = 0, crossing = 0;
 const breaks = S.elements.map((e) => e.from).concat(S.elements[S.elements.length - 1].to);
