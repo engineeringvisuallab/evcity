@@ -103,3 +103,10 @@ R2b: Notun: `src/terrain/RiverReconnect.ts`, `scripts/river-reconnect-test.ts`, 
 - Test: `npx tsx scripts/river-plan-test.ts` (ALL OK), `scripts/bigwater-test.ts`.
 - **Ja kora jay ni:** north nodi gulo west side diye ghure sea te anar. Karon north basin (level ~19 m) er dokkhine z -2000 e 76 m+ pahari bar (ridge), nodi uthte pare na. Tai north nodi east e main e-i jay, shudhu smooth kora. Loop dokkhin-poschim e kora.
 - Baki (next step): nodir pashe park (city er kache), road / rail / pad notun nodir sathe milano (ekhon ignore).
+
+
+## 10. RIVER PLAN v3 (20 Dec 2026, user er lal / sobuj marked map: `docs/river_plan_v3.png`)
+Details `CHANGES_RIVER_V3_BN.md`. `RiverPlan.designV3`: west / north / east 1 / east 2 / E3 notun boro nodi (fixed), left loop + old E2 + L1..L3 + choto stream / lake gulo muche dewa, notun lake (T, NE, E, bend chain), main river sea porjonto (z ~3420), source e ektu wide. Switch `plan.v3`.
+- Janano: west river er prothom ~1.5 km (pahar (-3270,-1630) ground 383 m) gorge hoye jay (cut ~330 m max); north river er lake T theke prothom ~1 km o gorge (~110 m). Valley diye ghurale komano jay.
+- Lal double line lake 2 (bend) theke lake 3 (top) porjonto chhilo, kintu text e na thakay kora hoyni (majhe 170 m pahari ridge).
+- Baki: ghat (`FishTrade LANDING_DEFS`), boat path, minimap, road / bridge / rail notun nodir sathe milano.

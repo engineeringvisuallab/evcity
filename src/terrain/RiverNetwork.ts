@@ -532,7 +532,10 @@ export class RiverNetwork {
     if (seg.fixed) {
       // DESIGNED RIVER: smooth flat-bottomed channel (bank slope over the outer half of the half width); beside it the bank blends into the natural ground over 70 m,
       // it only CUTS (never raises the ground): the water level was chosen below the ground over the whole width, so no dike is needed.
-      if (d < hw) out.h = bed + (ws + 0.4 - bed) * smoothstep(0.55 * hw, hw, d);
+      if (d < hw) {
+        const ch = bed + (ws + 0.4 - bed) * smoothstep(0.55 * hw, hw, d);
+        out.h = ws < 1.5 ? Math.min(out.h, ch) : ch; // at the sea mouth the channel only cuts: it never builds a bar / shoal into the sea floor (RIVER PLAN v3: river runs on into the sea)
+      }
       else if (out.h > ws + 0.4) out.h = ws + 0.4 + (out.h - ws - 0.4) * smoothstep(hw, hw + 70, d);
     } else {
     // Cross-section: flat bed -> bank edge slightly above the water -> valley side slope.

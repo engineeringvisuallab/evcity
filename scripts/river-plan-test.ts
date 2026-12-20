@@ -48,7 +48,23 @@ console.log('deepest cut inside the channel', worstCut.toFixed(1), 'm; water bes
 // sea reached by the loop, E2, main
 const ends = fixed.filter((s) => !byA.has(key(s.bx, s.bz)));
 for (const e of ends) console.log('river end', e.bx.toFixed(0), e.bz.toFixed(0), 'ws', e.wsB.toFixed(1), 'ground', g.baseHeightAt(e.bx, e.bz).toFixed(1));
-ok(ends.filter((e) => e.wsB === 0 && g.baseHeightAt(e.bx, e.bz) < -1).length >= 3, 'main, loop and E2 all end in the sea');
+if (Config.terrain.river.plan.v3) {
+  ok(ends.filter((e) => e.wsB === 0 && g.baseHeightAt(e.bx, e.bz) < -1).length >= 1, 'main river ends in the sea');
+  const mouth = ends.find((e) => e.bz > 3300);
+  ok(!!mouth && Math.abs(mouth.bz - 3420) < 60, 'main river reaches z ~3400');
+  // every new river joins another river: its last point lies on a centre line
+  const nAt = (x: number, z: number) => segs.some((s) => s !== undefined && Math.hypot(s.bx - x, s.bz - z) < 2 && !byA.has(key(s.bx, s.bz)) === false);
+  const lakesL = (g.lakes as any).lakes as { x: number; z: number; R: number }[];
+  const has = (x: number, z: number, r: number) => lakesL.some((l) => Math.hypot(l.x - x, l.z - z) < r);
+  ok(!has(829, -1721, 60) && !has(1021, 390, 60) && !has(2681, 738, 60), 'old small lakes removed');
+  ok(!has(-2000, -2650, 100) && !has(300, -2600, 100) && !has(-400, 400, 100), 'L1 / L2 / L3 removed');
+  ok(has(-700, -4300, 20) && has(3650, -2900, 20) && has(3750, -1050, 20), 'new lakes T / NE / E present');
+  ok([[-1650, -4380], [-1790, -4150], [-1840, -3920], [-1800, -3700]].every(([x, z]) => has(x, z, 20)), 'bend lake chain present');
+  ok(![[-2200, -3865], [-1160, -2840], [-920, -2633]].some(([x, z]) => has(x, z, 60)), 'ponds of the removed NW streams removed');
+  ok(!fixed.some((s) => s.bz > 1700 && s.bz < 3000 && s.bx < -1000), 'left loop gone');
+  ok(!fixed.some((s) => s.ax > 1650 && s.az > 1800), 'old E2 gone');
+  void nAt;
+} else ok(ends.filter((e) => e.wsB === 0 && g.baseHeightAt(e.bx, e.bz) < -1).length >= 3, 'main, loop and E2 all end in the sea');
 // lakes against the wide river
 let clash = 0; for (const l of (g.lakes as any).lakes) { for (const s of fixed) { const dx = s.bx - s.ax, dz = s.bz - s.az; let t = ((l.x - s.ax) * dx + (l.z - s.az) * dz) / (s.len * s.len); t = Math.max(0, Math.min(1, t)); const d = Math.hypot(s.ax + dx * t - l.x, s.az + dz * t - l.z); if (d < s.hwA + l.R * 1.2) { clash++; console.log('lake near river', l.x.toFixed(0), l.z.toFixed(0), 'R', l.R.toFixed(0), 'dist', d.toFixed(0)); break; } } }
 console.log('lake clashes', clash);

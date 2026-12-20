@@ -108,6 +108,15 @@ export const Config = {
         minHalf: 50,
         widthRate: 0.4,
         smoothPasses: 60,
+        /** v3 (user's marked map, 2026-12-20): west / north / east rivers 1, 2, E3 (width [start, end] in m), no left loop / E2 / L1..L3, new lakes, source a bit wider, main river into the sea. false = v1 plan (left loop, E2, L1..L3). */
+        v3: true as boolean,
+        westWidth: [120, 170] as [number, number],
+        northWidth: [140, 220] as [number, number],
+        e1Width: [130, 200] as [number, number],
+        e2Width: [110, 170] as [number, number],
+        e3Width: [90, 130] as [number, number],
+        extWidth: 400,
+        sourceBump: { x: 2650, z: -2925, r0: 330, r1: 650, width: 230 },
       },
     },
     /**
