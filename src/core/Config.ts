@@ -91,7 +91,9 @@ export const Config = {
      */
     bigWater: {
       enabled: true as boolean,
-      river: { factor: 4.5, add: 15, maxHalfWidth: 170, relief: 20, bankMargin: 25, minExcess: 3, taper: 1.0, bank: 22, deeper: 0.02, maxDeeper: 3, minWaterLevel: 1.5, maxZ: 2600, boostMargin: 8, boostTaper: 3 },
+      river: { factor: 4.5, add: 15, maxHalfWidth: 170, relief: 20, bankMargin: 25, minExcess: 3, taper: 1.0, bank: 22, deeper: 0.02, maxDeeper: 3, minWaterLevel: 1.5, maxZ: 2600, boostMargin: 8, boostTaper: 3,
+        /** RIVER x2 (2026-12-20): in free land the river grows to `mult` x (2.25) the old widened width (limits: factor / add / maxHalfWidth / relief; clearance to roads, bridges, buildings, rail, pads stays bankMargin). enabled = false -> the old widths. */
+        x2: { enabled: true as boolean, mult: 2.25, factor: 14, add: 40, maxHalfWidth: 420, relief: 45 } },
       hill: { level: 54, depth: 14, wall: 70 },
       /** RIVER STEP R3: the lake inside the NORTH hill (peak 348 m, x -1000, z -3540), outline NORTH_LAKE_POLY in BigWater.ts. enabled = false -> no north lake. */
       northLake: { enabled: true as boolean, level: 170, depth: 14, wall: 70 },

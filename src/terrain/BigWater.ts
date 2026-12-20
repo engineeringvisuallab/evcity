@@ -208,16 +208,28 @@ export class BigWater {
       if (dl < 1e-6) continue;
       const ux = n.dx / dl, uz = n.dz / dl; // river direction
       const px = -uz, pz = ux; // across the river
-      const cap = Math.min(cfg.maxHalfWidth, n.hw * cfg.factor + cfg.add);
-      const reach = (side: number): number => {
-        for (let r = n.hw + 10; r <= cap; r += 10) {
-          if (base(n.x + px * side * r, n.z + pz * side * r) > n.ws + cfg.relief) return r - 10;
-        }
-        return cap;
+      const clr = clearanceAt(n.x, n.z) - (n.boost ? cfg.boostMargin : cfg.bankMargin);
+      /** wanted half width for one parameter set (cap, relief) */
+      const want = (factor: number, add: number, maxHalf: number, relief: number): number => {
+        const cap = Math.min(maxHalf, n.hw * factor + add);
+        const reach = (side: number): number => {
+          for (let r = n.hw + 10; r <= cap; r += 10) {
+            if (base(n.x + px * side * r, n.z + pz * side * r) > n.ws + relief) return r - 10;
+          }
+          return cap;
+        };
+        const eL = reach(1), eR = reach(-1);
+        const lim = Math.min(eL, eR) * 0.6 + 0.5 * (eL + eR) * 0.4;
+        return Math.min(cap, lim, clr);
       };
-      const eL = reach(1), eR = reach(-1);
-      const lim = Math.min(eL, eR) * 0.6 + 0.5 * (eL + eR) * 0.4;
-      const w = Math.min(cap, lim, clearanceAt(n.x, n.z) - (n.boost ? cfg.boostMargin : cfg.bankMargin));
+      let w = want(cfg.factor, cfg.add, cfg.maxHalfWidth, cfg.relief);
+      // RIVER x2 (2026-12-20, user: "river k 2-2.5 gun korar moto jaiga ase kono kisu distub na kore"): where free land is left, go to `mult` x the old result.
+      // Never closer than bankMargin to anything that exists (clr), so a pinched place (bridge, road, building) keeps the old width.
+      const x2 = cfg.x2;
+      if (x2 && x2.enabled) {
+        const w2 = want(x2.factor, x2.add, x2.maxHalfWidth, x2.relief);
+        w = Math.max(w, Math.min(w2, Math.max(w, n.hw) * x2.mult));
+      }
       n.excess = Math.max(0, w - n.hw);
       if (n.excess < cfg.minExcess) n.excess = 0;
     }

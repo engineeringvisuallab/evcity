@@ -95,3 +95,23 @@ R2b: Notun: `src/terrain/RiverReconnect.ts`, `scripts/river-reconnect-test.ts`, 
 
 ### 8.6 Notun file (eta session e, game code e kichu bodlay nai)
 `scripts/river-plan-scan.ts`, `river-plan-scan2.ts`, `river-plan-chain2.ts`, `river-plan-chain3.ts`, `river-plan-dump.ts` (data only, `npx tsx ...`), `docs/river_plan_airport.png`.
+
+
+## 9. RIVER x2 + RIVERSIDE PROMENADE (20 Dec 2026, user: "ai river k 2-2.5 gun korar moto jaiga ase kono kisu distub na kore. r river er pase diye j road gese seta k river paser road with river er pase walking area park soho banale kono problem hobe na")
+
+### 9.1 Step X2 (DONE): river 2.25x jekhane jayga ache
+- `BigWater.plan` step 3: ager hishab (factor 4.5, add 15, max 170, relief 20) thake; tar upor `Config.terrain.bigWater.river.x2` (`mult` 2.25, `factor` 14, `add` 40, `maxHalfWidth` 420, `relief` 45) diye notun half width = min(notun limit, 2.25 x ager half width). Clearance (road / bridge / building / rail / pad theke `bankMargin` 25 m) NOT change: pinched jayga (bridge, road, building) ager motoi.
+- Switch: `Config.terrain.bigWater.river.x2.enabled = false` dile ager width.
+- Phol (`npx tsx scripts/river-x2-scan.ts`, `river-x2-ratio.ts`): extra pani 0.52 -> 0.86 km2; median wet width 102 -> 118 m, p90 145 -> 272 m, max 228 -> 314 m. Widened part length: 1.5 km e 2-2.4x, 1.2 km e 1.5-2x, 1.35 km e 1.05-1.5x, baki ~4 km e same (road / building / planned road keep-clear er karone pinched).
+- Test: `bigwater-test` ALL OK (road centre 0 of 22587, building 0 of 487), `river-reconnect-test` ALL OK, `tsc --noEmit` ok, 3 ta nodi ghat (south-river, old-river, village-river) bank dry + water point wet.
+- NOT verified: game e dekha (look, gach / ghash pani te porche kina, FPS, minimap, boat).
+- Aro choura korte hole: pinched jayga te `bankMargin` (25) ba planned road keep-clear (`planBigWater`, cls 6: 50, 4: 42, 2: 34 m) komate hobe: tahole road / building er kache pani ashbe, user er onumoti lagbe.
+
+### 9.2 Riverside road scan (`npx tsx scripts/river-road-scan.ts`, data only)
+River er pashe (water edge theke 15..130 m) cholche emon road stretch >= 150 m: 34 ta. Prokrito "pashe pashe" cholche (dmin 40-100 m, mean 73-115 m): R2-74 (2147 m, (-363,-2617) -> (1119,-2208)), R2-19 (1198 m (623,-42) -> (1722,-308) ar 1158 m (1813,-358) -> (2484,-1257)), R2-64 (902 m), R2-33 (773 m), R2-14 (606 m), R2-69 (559 m), R2-32 (525 m), R2-13, R2-58. Baki gulo (dmin 8) river par hoyar bridge approach (M8, J1-*, R4-20, R6-11 ...): oigulo te promenade hobe na.
+
+### 9.3 Step P (promenade, TODO, user er onumoti: "kono problem hobe na" -> NA, problem nai)
+- Jayga: road ar pani er majhe ager theke ~ 40-100 m free strip ache (road keep-clear + bankMargin 25), tai promenade er jonno alada jayga lagbe na; road / bridge / building ek cm-o nore na.
+- Design (photo er moto): road kerb -> 2 m verge + lamp line -> 4-5 m walking path (paving) -> 3-6 m park strip (existing game er real tree / grass, new kind na) -> railing / low wall -> pani. Bench, lamp, bin, ramp / steps pani porjonto (ghat).
+- Plan: P1 data (stretch list, strip width, level: road level theke pani + 1 m porjonto smooth dhal, `scripts/river-promenade-scan.ts`), P2 terrain grade (late layer, road er upor kaj kore na), P3 path + railing + lamp mesh, P4 trees / bench, P5 test (tsc, bigwater-test, 0 road / building change).
+- Prothome R2-74 (sobcheye lomba) diye test, tarpor baki stretch.
