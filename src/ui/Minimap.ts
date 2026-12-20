@@ -52,6 +52,8 @@ export interface MapState {
   infra?: { x: number; z: number; id: string; color: string; mark: string }[];
   /** Fuel stations / charging points (world x, z): `fuel` = pump symbol, `charge` = lightning bolt, `both` = the two side by side (every small station gives fuel AND charge). */
   stations?: { x: number; z: number; kind: 'fuel' | 'charge' | 'both' }[];
+  /** SELL HUBS (world x, z): the bazaars / hats where the load of a pickup is sold. Orange round badge with a $ sign, close and medium maps. */
+  hubs?: { x: number; z: number }[];
   /** Missions (STAGE 13): every mission pin; the tracked one pulses and gets a dashed line, an edge arrow and the distance. */
   missions?: MissionPin[];
   /** Road way to the tracked mission pin (world x, z pairs from the player). */
@@ -880,6 +882,29 @@ export class Minimap {
           badge(sx - r * 1.1, sz, '#e8590c', 'pump');
           badge(sx + r * 1.1, sz, '#2f9e44', 'bolt');
         } else badge(sx, sz, st.kind === 'fuel' ? '#e8590c' : '#2f9e44', st.kind === 'fuel' ? 'pump' : 'bolt');
+      }
+    }
+
+    // SELL HUBS (orange round badge, white $): where fish and hunted meat on a pickup are sold
+    if (s.hubs && this.zl < 3) {
+      const d = this.dpr;
+      const r = (this.zl === 0 ? 5.4 : 4.4) * d;
+      c.font = `800 ${Math.round(r * 1.4)}px sans-serif`;
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.lineWidth = 1.4 * d;
+      for (const h of s.hubs) {
+        const hx = X(h.x);
+        const hz = Z(h.z);
+        if (hx < -r - rpad || hz < -r - rpad || hx > S + r + rpad || hz > S + r + rpad) continue;
+        c.fillStyle = '#f08c00';
+        c.strokeStyle = '#fff';
+        c.beginPath();
+        c.arc(hx, hz, r, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+        c.fillStyle = '#fff';
+        c.fillText('$', hx, hz + r * 0.06);
       }
     }
 

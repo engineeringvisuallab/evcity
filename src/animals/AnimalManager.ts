@@ -71,6 +71,7 @@ interface Animal {
 const NEAR_MIN = 70; // new animals appear in this ring around the player (m)
 const NEAR_MAX = 300;
 const GONE = 480; // animals farther than this from the player are removed
+const CARCASS_LIFE = 600; // s a shot animal lies where it fell (the hunter calls a pickup with N and loads it with F)
 const SHOW = 260; // animals farther than this are hidden and not posed
 const MAX_LAND = Q.landAnimals; // 64 on the high preset
 const MAX_PREDATORS = Q.predators; // 4
@@ -1046,7 +1047,7 @@ export class AnimalManager {
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0) {
       for (const a of this.animals.slice()) {
-        if (this.dist(a, px, pz) > GONE || (a.state === 'dead' && a.deadT > 150)) this.remove(a); // (HUNTING: a carcass lies 150 s so the hunter can walk up and take it)
+        if (this.dist(a, px, pz) > GONE || (a.state === 'dead' && a.deadT > CARCASS_LIFE)) this.remove(a); // (HUNTING: a carcass lies 10 minutes: time to call a pickup (N) and load it, CARGO 2026-12-19)
       }
       this.jungleNear = this.trees.denseAt(px, pz);
       const land = this.landCount();

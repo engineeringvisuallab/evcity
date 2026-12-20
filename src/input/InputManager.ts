@@ -89,6 +89,13 @@ export class InputManager {
     return this.pressed.has(code) || this.virtualPressed.has(code) || (alt !== undefined && this.pressed.has(alt));
   }
 
+  /** The key press of this frame was used by something else: `wasPressed` is false for it from now on (the F key loads a carcass AND boards a vehicle, only one may happen). */
+  swallow(code: string): void {
+    this.pressed.delete(code);
+    this.virtualPressed.delete(code);
+    if (code === 'KeyF') { this.pressed.delete('Enter'); this.pressed.delete('NumpadEnter'); }
+  }
+
   consumeMouseDelta(): { x: number; y: number } {
     const d = { x: this.mouseDX, y: this.mouseDY };
     this.mouseDX = 0;

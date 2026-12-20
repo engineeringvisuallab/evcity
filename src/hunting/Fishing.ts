@@ -3,7 +3,7 @@
 //   wait      the float rests; a fish of THIS water (pond / river / lake / sea), at THIS hour, with THIS bait and rain, comes (FishSpecies.ts). No school near = nothing bites.
 //   nibble    the float twitches: too early a pull scares the fish. bite = the float goes under: press K at once (strike).
 //   fight     the fish runs and rests (FishFight.ts): hold K to wind in while it rests, let go while it runs; too much tension = the line snaps; slack too long = it escapes.
-//   land      the fish goes into the basket (24 max, it spoils without ice); H opens the basket / the fish market / the tackle shop (FishingUI.ts).
+//   land      the fish goes onto the bed of the pickup standing near (CARGO, 2026-12-19: no pickup near = no fishing); the load is sold at a market / hub (H, FishingUI.ts).
 //   G         change bait.   Bait is used up when a fish takes it. Rods and baits are bought in the markets for Gold.
 // Everything is built in code.
 import * as THREE from 'three';
@@ -37,6 +37,12 @@ export interface FishingDeps {
   /** BAIT-REAL: the bait is gone: the fish swims back to its school. */
   baitRelease?: () => void;
   notify: (text: string) => void;
+  /** CARGO (2026-12-19): a caught fish can only be kept on a vehicle (pickup / truck). gate() = null when fishing is allowed here, else the reason (Bangla). */
+  gate?: () => string | null;
+  /** CARGO: put the landed fish on the vehicle near the player. 'none' = no vehicle near, 'full' = no room: the fish is set free. info = text for the message. */
+  stow?: (sp: string, kg: number) => { r: 'ok' | 'none' | 'full'; info: string };
+  /** CARGO: the load line of the fishing chip (replaces the basket count). */
+  loadChip?: () => string;
   /** Where the HUD is drawn. */
   parent: HTMLElement;
   /** Hour of the day 0..24, rain 0..1, game time in seconds. */
@@ -285,6 +291,8 @@ export class Fishing {
 
   private startCharge(): void {
     if (!this.profile.hasBait()) { this.d.notify('🎣 টোপ নেই — বাজারের আড়তে গিয়ে টোপ কিনুন (H)'); return; }
+    const gate = this.d.gate?.();
+    if (gate) { this.d.notify(gate); return; }
     this.playerPos();
     const R = RODS[this.profile.rod];
     let any = false;
@@ -389,10 +397,19 @@ export class Fishing {
     this.caught++;
     if (ci) {
       const rec = this.profile.record(ci.sp.id, ci.kg);
-      const f = this.profile.add(ci.sp.id, ci.kg, this.d.now());
       const val = Math.round(ci.sp.priceKg * ci.kg);
-      if (f) this.d.notify(`🐟 ${ci.sp.bn}, ${ci.kg} কেজি${rec ? ' — 🏆 নতুন রেকর্ড!' : ''} (বাজারে ~${val} গোল্ড) · ঝুড়ি ${this.profile.basket.length}/24`);
-      else this.d.notify(`🐟 ${ci.sp.bn} ${ci.kg} কেজি ধরলেন, কিন্তু ঝুড়ি ভর্তি — ছেড়ে দিলেন (আড়তে গিয়ে মাছ বেচুন, H)`);
+      const recTxt = rec ? ' — 🏆 নতুন রেকর্ড!' : '';
+      if (this.d.stow) {
+        // CARGO: the fish goes onto the pickup, never into a basket the player carries
+        const r = this.d.stow(ci.sp.id, ci.kg);
+        if (r.r === 'ok') this.d.notify(`🐟 ${ci.sp.bn}, ${ci.kg} কেজি${recTxt} → গাড়িতে তুললেন (বাজারে ~${val} গোল্ড) · ${r.info}`);
+        else if (r.r === 'full') this.d.notify(`🐟 ${ci.sp.bn} ${ci.kg} কেজি ধরলেন, কিন্তু গাড়িতে জায়গা নেই — ছেড়ে দিলেন (বাজারে গিয়ে মাল বেচুন)`);
+        else this.d.notify(`🐟 ${ci.sp.bn} ${ci.kg} কেজি ধরলেন, কিন্তু কাছে গাড়ি নেই — ছেড়ে দিলেন (আগে N চেপে পিকআপ ডাকুন)`);
+      } else {
+        const f = this.profile.add(ci.sp.id, ci.kg, this.d.now());
+        if (f) this.d.notify(`🐟 ${ci.sp.bn}, ${ci.kg} কেজি${recTxt} (বাজারে ~${val} গোল্ড) · ঝুড়ি ${this.profile.basket.length}/24`);
+        else this.d.notify(`🐟 ${ci.sp.bn} ${ci.kg} কেজি ধরলেন, কিন্তু ঝুড়ি ভর্তি — ছেড়ে দিলেন (আড়তে গিয়ে মাছ বেচুন, H)`);
+      }
       this.sfx.chime();
     }
     this.stop();
@@ -440,7 +457,7 @@ export class Fishing {
 
   private chip(force = false): void {
     const p = this.profile, b = p.bait;
-    const txt = `🎣 ${RODS[p.rod].bn} · টোপ: ${BAITS[b].bn} ×${p.baits[b]} · ঝুড়ি ${p.basket.length}/24\nK ছিপ ফেলুন · G টোপ বদলান · H ঝুড়ি / আড়ত`;
+    const txt = `🎣 ${RODS[p.rod].bn} · টোপ: ${BAITS[b].bn} ×${p.baits[b]} · ${this.d.loadChip ? '🚚 ' + this.d.loadChip() : `ঝুড়ি ${p.basket.length}/24`}\nK ছিপ ফেলুন · G টোপ বদলান · H আড়ত / মাল বিক্রি`;
     if (force || txt !== this.lastChip) { this.lastChip = txt; this.hud.setChip(txt); }
   }
 

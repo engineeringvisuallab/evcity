@@ -91,6 +91,9 @@ import { registerProgress, storedProgress, type SavePoint } from '../save/SaveSt
 import { FishingZone } from '../fishing/FishingZone';
 import { RouteGuide } from '../missions/RouteGuide';
 import { FishTrade } from '../economy/FishTrade';
+import { CargoSystem } from '../economy/CargoSystem';
+import { SellHubs } from '../economy/SellHubs';
+import { BIRD_RANGE, LOAD_RANGE } from '../economy/CargoBed';
 import { CrimeMissions, CRIMINAL_LOOK, type CrimePerson, type VipCar } from '../missions/CrimeMissions';
 import { FishMarketUI } from '../hunting/FishingUI';
 import { HuntBag, carcassKg } from '../hunting/HuntBag';
@@ -242,6 +245,10 @@ export class Engine {
   private fishingZone!: FishingZone;
   /** Fish trade (2026-12-13): fishermen at the landings, AI fish vans to the markets, and the player's repeating fish-carrying mission (src/economy/FishTrade.ts). */
   private fishTrade!: FishTrade;
+  /** CARGO (2026-12-19): what the player catches and shoots lies on the bed of a pickup / truck (N brings one); it is sold at a market or hub (src/economy/CargoSystem.ts, SellHubs.ts). */
+  private cargo!: CargoSystem;
+  private sellHubs!: SellHubs;
+  private hubMarks: { x: number; z: number }[] = [];
   /** EVLab Tower: the podium with the Presentation Hall and the lobby, and the 350 m glass tower with stairs and glass lifts (src/evlab). */
   private evlab!: EVLabManager;
   /** CAR RACE on the outer freeway (north -> west): the course, the circles and the rules (src/race). */
@@ -972,6 +979,9 @@ export class Engine {
     });
 
     bootMark('helicopter');
+    // --- SELL HUBS: the small bazaars where a pickup load is sold, moved onto real roads (they need the road network, so before anything that lists places) ---
+    this.sellHubs = new SellHubs({ root: this.world.root, roads: this.world.terrain.roads.roads, heightAt: (x, z) => this.world.terrain.heightAt(x, z) });
+    this.hubMarks = this.sellHubs.markers();
     // --- N menu: every vehicle (incl. the tank and the helicopter), brought next to the player ---
     this.vehicleMenu = new VehicleMenu(
       container,
@@ -1100,7 +1110,11 @@ export class Engine {
     this.birds = new BirdManager(this.world.root, this.world.terrain, this.world.seed.value);
     this.animals = new AnimalManager(this.world.root, this.world.terrain, this.world.seed.value);
     this.garrison = new ArmyGarrison({ terrain: this.world.terrain, people: this.people, vehicles: this.vehicles, helis: this.helis, playerWorld: (out) => this.controlledWorld(out) });
+    this.cargo = new CargoSystem({ parent: container, vehicles: this.vehicles, now: () => this.time.elapsed, toast: (t) => this.toast?.show(t, 3400), ice: () => this.fishing?.profile.hasIce ?? false });
     this.fishing = new Fishing({
+      gate: () => { const p = this.player.getWorldPosition(this.huntPos); return this.cargo.fishGate(p.x, p.z); },
+      stow: (sp, kg) => { const p = this.player.getWorldPosition(this.huntPos); return this.cargo.stowFish(p.x, p.z, sp, kg); },
+      loadChip: () => { const p = this.player.getWorldPosition(this.huntPos); return this.cargo.loadChip(p.x, p.z); },
       root: this.world.root, terrain: this.world.terrain, playerModelRoot: this.player.model.root, origin: () => this.world.origin.origin,
       holdRod: (r, l) => this.player.model.holdRod(r, l), releaseRod: () => this.player.model.releaseRod(),
       lure: (x, z) => this.animals.lureAt(x, z), catchFish: (x, z) => this.animals.catchFish(x, z), schoolAt: (x, z) => this.animals.schoolAt(x, z),
@@ -1118,6 +1132,7 @@ export class Engine {
       blocked: () => !this.player.active || this.player.inVehicle || this.player.swimming || !!this.vehicles.driver || !!this.helis.pilot || !!this.boats.skipper || this.trainRider.riding || this.planeRider.riding || this.anyJetRiding || this.cameraController.isFreeFly || this.mall.inside || this.library.inside || this.agro.inside || this.vehicleMenu.isOpen || this.settingsMenu.isOpen || this.missions.isOpen,
       changed: () => this.fishing.refresh(),
       hunt: this.huntBag,
+      cargo: this.cargo,
     });
     // Save game: the hunting bag and the fishing kit (rod, baits, basket, records) come back from the save and go into the next one.
     this.huntBag.restore(storedProgress('evc.hunt.v1'), this.time.elapsed);
@@ -1400,6 +1415,7 @@ export class Engine {
       if (err) this.toast.show(err, 4000);
     }
     this.input.enterAsF = !this.race.startPromptShown; // Enter = F (get in / out), except at the race start where Enter starts the race
+    this.huntLoadKey(); // F next to a carcass loads it on the pickup (before F boards a vehicle)
     if (!this.trainRider.handleKeys() && !this.playerJet.handleKeys() && !this.playerPlane.handleKeys() && !this.planeRider.handleKeys() && !this.boats.handleKeys() && !this.helis.handleKeys()) this.vehicles.handleKeys();
     // P (while driving): camera at the driver's real eye position, P again: back to the chase camera. P (on foot): the player's own eyes (first person), P again: back to the orbit camera
     if (this.input.wasPressed('KeyP')) {
@@ -1485,6 +1501,7 @@ export class Engine {
     this.economy.update(this.time.elapsed);
     this.jobs.update(dt);
     this.fishTrade.update(dt);
+    { const cp = this.player.getWorldPosition(this.huntPos); this.cargo.update(dt, cp.x, cp.z, this.vehicles.driver); this.sellHubs.update(dt, cp.x, cp.z); }
     this.extras.update(dt, this.world.playerWorld);
     this.people.update(dt, this.world.playerWorld);
     this.traffic.update(dt, this.world.playerWorld);
@@ -1900,7 +1917,7 @@ export class Engine {
     for (const t of this.trains.markers()) others.push({ x: t.x, z: t.z, heading: t.heading, kind: 'train' });
     this.world.origin.toWorld(this.camera.position, this.tmpVec);
     const camera = { x: this.tmpVec.x, y: this.tmpVec.y, z: this.tmpVec.z };
-    return { me, camera, hours: this.environment.hours, viewHeading: view, others, stops: this.mapStops, stations: this.mapStations, mall: this.mall.position, library: this.library.position, building: this.protoBuilding.position, buildings: this.placedBuildings.markers, agro: this.agro.position, infra: this.world.terrain.infra.map((s) => ({ x: s.x, z: s.z, id: s.id, color: s.color, mark: s.mark })) };
+    return { me, camera, hours: this.environment.hours, viewHeading: view, others, stops: this.mapStops, stations: this.mapStations, mall: this.mall.position, library: this.library.position, building: this.protoBuilding.position, buildings: this.placedBuildings.markers, hubs: this.hubMarks, agro: this.agro.position, infra: this.world.terrain.infra.map((s) => ({ x: s.x, z: s.z, id: s.id, color: s.color, mark: s.mark })) };
   }
 
   /** The player's vehicle crossed a stop line while its light was red: a Gold fine (no police case). */
@@ -2189,8 +2206,12 @@ export class Engine {
     this.economy.fineGold(GoldConfig.huntFine, `শিকারের জরিমানা (${name})`);
     this.huntBag.fined += taken;
     if (bird) {
-      this.huntBag.add(name, kg, 'bird', this.time.elapsed);
-      this.toast?.show(`🐦 ${name} ঝুলিতে তুলে নিলেন (শিকারের ঝুলি: H)`, 2800);
+      // CARGO: a shot bird falls where it was shot; it is kept only if a pickup stands near, else it is lost
+      const p = this.player.getWorldPosition(this.huntPos);
+      const r = this.cargo.stowMeat(p.x, p.z, BIRD_RANGE, name, kg, 'bird');
+      if (r.r === 'ok') this.toast?.show(`🐦 ${name} পড়ল — গাড়িতে তুলে নিলেন · ${r.info}`, 3000);
+      else if (r.r === 'full') this.toast?.show(`🐦 ${name} পড়ল, কিন্তু গাড়িতে জায়গা নেই — পাখিটা হারিয়ে গেল`, 3200);
+      else this.toast?.show(`🐦 ${name} পড়ল, কিন্তু কাছে গাড়ি নেই — পাখিটা হারিয়ে গেল (আগে N চেপে পিকআপ ডাকুন)`, 3600);
     }
   }
 
@@ -2206,16 +2227,29 @@ export class Engine {
     }
     const c = this.huntNear;
     if (!c) { this.huntHintId = -1; return; }
-    if (this.input.wasPressed('KeyF')) {
-      if (this.animals.takeCarcass(c.id)) {
-        const kg = carcassKg(c.sp, c.scale);
-        this.huntBag.add(c.bn, kg, 'animal', this.time.elapsed, c.sp);
-        this.toast?.show(`🎒 ${c.bn} (~${kg} কেজি) ঝুলিতে তুলে নিলেন · ঝুলিতে ${this.huntBag.items.length}টা (H)`, 3000);
-      }
-      this.huntNear = null;
-      return;
+    if (this.huntHintId !== c.id || this.huntHintT <= 0) {
+      this.huntHintId = c.id; this.huntHintT = 5;
+      const p = this.player.getWorldPosition(this.huntPos);
+      const kg = carcassKg(c.sp, c.scale);
+      const pk = this.cargo.peek(p.x, p.z, LOAD_RANGE, kg);
+      this.toast?.show(pk.r === 'ok' ? `🦌 মৃত ${c.bn} (~${kg} কেজি) — F চেপে গাড়িতে তুলুন` : pk.r === 'full' ? `🦌 মৃত ${c.bn} (~${kg} কেজি) — গাড়িতে জায়গা নেই (খালি ${pk.free} কেজি)` : `🦌 মৃত ${c.bn} (~${kg} কেজি) — N চেপে পিকআপ ডাকুন, গাড়ি কাছে রেখে F চাপুন`, 3000);
     }
-    if (this.huntHintId !== c.id || this.huntHintT <= 0) { this.huntHintId = c.id; this.huntHintT = 4; this.toast?.show(`🦌 মৃত ${c.bn} — F চেপে তুলে নিন`, 2200); }
+  }
+
+  /** CARGO: F next to a shot animal puts it on the bed of the pickup / truck standing near (nothing is carried by hand). Runs BEFORE the vehicle keys: F then does not board. */
+  private huntLoadKey(): void {
+    const c = this.huntNear;
+    if (!c || !this.input.wasPressed('KeyF') || this.vehicles.driver || this.fishMarket.isOpen) return;
+    const p = this.player.getWorldPosition(this.huntPos);
+    const kg = carcassKg(c.sp, c.scale);
+    const pk = this.cargo.peek(p.x, p.z, LOAD_RANGE, kg);
+    if (pk.r === 'none') { this.toast?.show('🚚 কাছে পিকআপ নেই — N চেপে পিকআপ ডাকুন, গাড়ি মৃত প্রাণীর কাছে রেখে আবার F চাপুন', 3600); return; }
+    this.input.swallow('KeyF');
+    if (pk.r === 'full') { this.toast?.show(`🚚 গাড়িতে জায়গা নেই — ${c.bn} ~${kg} কেজি, খালি ${pk.free} কেজি (বাজারে মাল বেচে আসুন)`, 3600); return; }
+    if (!this.animals.takeCarcass(c.id)) { this.huntNear = null; return; }
+    const r = this.cargo.stowMeat(p.x, p.z, LOAD_RANGE, c.bn, kg, 'animal', c.sp);
+    this.toast?.show(`🚚 ${c.bn} (~${kg} কেজি) গাড়িতে তুললেন · ${r.info}`, 3200);
+    this.huntNear = null;
   }
   private huntPos = new THREE.Vector3();
 
@@ -2412,6 +2446,8 @@ export class Engine {
     this.toast.dispose();
     this.jobs.dispose();
     this.fishTrade.dispose();
+    this.cargo.dispose();
+    this.sellHubs.dispose();
     this.extras.dispose();
     this.economy.dispose();
     this.birds.dispose();

@@ -4,7 +4,7 @@ import { FACILITIES, WORLD_ZONES } from '../city/WorldZones';
 import { ENGINEERING_AREAS } from '../city/EngineeringZones';
 import { STATIONS } from '../rail/RailPlan';
 import { ROAD_STATION_SITES } from '../parking/RoadStationSites';
-import { FISH_MARKETS } from '../hunting/FishMarket';
+import { SELL_HUBS } from '../hunting/FishMarket';
 import { gameSites } from '../english/sites';
 import { SITE } from '../fishing/site';
 
@@ -20,7 +20,7 @@ export function namedPlaces(): NamedPlace[] {
 
   const FISH = '🐟 মাছ (Fish)';
   add('ফিশিং হারবার: মাছের হল ও বরফকল (Fish processing hub)', 1148, 2890, FISH, 'fish processing hub harbour harbor ice plant মাছ প্রসেসিং হাব');
-  for (const m of FISH_MARKETS) add(m.bn, m.x, m.z, FISH, `fish market arot মাছ বাজার ${words(m.id)}`);
+  for (const m of SELL_HUBS) add(m.bn, m.x, m.z, FISH, `fish market arot sell hub bazar hat মাছ বাজার আড়ত হাট ${words(m.id)}`);
   add('ফিশিং ব্রিজ (মাছ ধরার সেতু)', SITE.x, SITE.z0 - 6, FISH, 'fishing bridge ghat pier');
   add('দক্ষিণ নদীর মাছের ঘাট', 103, 1007, FISH, 'fishing ghat south river');
   add('পুরান বাজার নদীর ঘাট', 503, 410, FISH, 'fishing ghat old bazar river');

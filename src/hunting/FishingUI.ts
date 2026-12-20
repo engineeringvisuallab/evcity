@@ -7,7 +7,9 @@ import { UI_FONT } from '../ui/theme';
 import { BAITS, BAIT_ORDER, FISH_BY_ID, RODS, ROD_ORDER, type BaitId, type RodId } from './FishSpecies';
 import { BASKET_MAX, type FishProfile } from './FishBasket';
 import { meatFresh, meatOffer, type HuntBag } from './HuntBag';
-import { FISH_MARKETS, HAGGLE_MAX, MarketLedger, dayRate, marketAt, nearestMarket, offerFor, sellFish, type Buyer, type FishMarketSpot } from './FishMarket';
+import { SELL_HUBS, HAGGLE_MAX, MarketLedger, dayRate, marketAt, nearestMarket, offerFor, sellFish, type Buyer, type FishMarketSpot } from './FishMarket';
+import { SELL_RANGE, canSellHere, fishFresh, sellBedFish, sellBedMeat } from '../economy/CargoBed';
+import type { CargoSystem } from '../economy/CargoSystem';
 
 const N = (n: number): string => bnDigits(Math.round(n).toLocaleString('en-US'));
 const KG = (n: number): string => bnDigits(n.toFixed(2).replace(/\.?0+$/, '')) + ' কেজি';
@@ -91,18 +93,20 @@ export interface FishMarketDeps {
   blocked: () => boolean;
   /** Called when a purchase changes the bait / rod (the fishing HUD chip refreshes). */
   changed: () => void;
-  /** The hunting bag (animals shot and picked up). */
+  /** The hunting bag (animals shot and picked up). Since 2026-12-19 nothing is added to it: it only holds what an old save had. */
   hunt: HuntBag;
+  /** The vehicles with an open bed (pickup / truck): what the player catches and shoots is carried there. */
+  cargo: CargoSystem;
 }
 
-type Tab = 'basket' | 'shop' | 'log' | 'hunt';
+type Tab = 'load' | 'basket' | 'shop' | 'log' | 'hunt';
 
 /** The H panel (modal, like the N vehicle menu): mouse + click buttons, Esc / H close it. */
 export class FishMarketUI {
   private overlay = document.createElement('div');
   private panel = document.createElement('div');
   private style = document.createElement('style');
-  private tab: Tab = 'basket';
+  private tab: Tab = 'load';
   private buyer = 0;
   private sel = -1;
   private note = '';
@@ -111,6 +115,7 @@ export class FishMarketUI {
   private rounds = new Map<number, number>();
   private lastMarket: string | null = null;
   private lastMeat: string | null = null;
+  private lastLoad: string | null = null;
   private scanT = 0;
 
   constructor(private d: FishMarketDeps) {
@@ -142,6 +147,7 @@ export class FishMarketUI {
 
   open(): void {
     this.note = ''; this.sel = -1;
+    this.tab = 'load';
     this.overlay.style.display = 'flex';
     if (document.pointerLockElement) document.exitPointerLock(); // the mouse is needed for the buttons
     this.render();
@@ -185,6 +191,11 @@ export class FishMarketUI {
     if (this.isOpen && this.tab === 'shop' && !m) { this.tab = 'basket'; this.render(); }
     if (m && m.id !== this.lastMeat && this.d.hunt.items.length > 0 && !this.isOpen) this.d.toast(`🥩 ${m.bn} — H চেপে শিকারের ঝুলিতে মাংস বেচুন`);
     this.lastMeat = m ? m.id : null;
+    const pos = this.d.playerXZ();
+    const nl = this.d.cargo.near(pos.x, pos.z, SELL_RANGE);
+    const lm = m && nl && !nl.bed.isEmpty() && marketAt(nl.x, nl.z)?.id === m.id ? m.id : null;
+    if (lm && lm !== this.lastLoad && !this.isOpen) this.d.toast(`🚚 ${m!.bn} — গাড়ির মাল বেচতে H চাপুন`);
+    this.lastLoad = lm;
   }
 
   private act(a: string): void {
@@ -224,6 +235,8 @@ export class FishMarketUI {
       }
       if (total > 0) { this.d.earn(total, 'শিকারের মাংস বিক্রি'); this.say(`মাংসের আড়তদার ${KG(kg)} মাংস কিনল: +${N(total)} ${bn.gold.unit}${refused ? ` (${bnDigits(String(refused))}টা কিনল না)` : ''}`); }
       else if (refused) this.say('আড়তদার এই প্রাণী কেনে না — ফেলে দিন।', true);
+    } else if (k === 'bsell' || k === 'bsellall' || k === 'bsellm' || k === 'bsellmall' || k === 'bdropf' || k === 'bdropm') {
+      this.actLoad(k, Number(v), m, now);
     } else if (k === 'drop') { const it = this.d.hunt.remove(Number(v)); if (it) this.say(`${it.name} ফেলে দিলেন`); }
     else if (k === 'usebait') { p.bait = v as BaitId; this.d.changed(); }
     else if (k === 'rod') {
@@ -241,16 +254,55 @@ export class FishMarketUI {
 
   private say(t: string, bad = false): void { this.note = t; this.noteBad = bad; }
 
+  /** CARGO: selling / dropping what lies on the bed of the vehicle near the player. Both the player and the vehicle must be inside the same market. */
+  private actLoad(k: string, id: number, m: FishMarketSpot | null, now: number): void {
+    const pos = this.d.playerXZ();
+    const nl = this.d.cargo.near(pos.x, pos.z, SELL_RANGE);
+    if (!nl) { this.say('কাছে গাড়ি নেই।', true); return; }
+    const bed = nl.bed, ice = this.d.profile.hasIce;
+    if (k === 'bdropf') { const f = bed.removeFish(id); if (f) this.say(`${FISH_BY_ID[f.sp]?.bn ?? f.sp} ফেলে দিলেন`); return; }
+    if (k === 'bdropm') { const it = bed.removeMeat(id); if (it) this.say(`${it.name} নামিয়ে ফেলে দিলেন`); return; }
+    const why = canSellHere(m, marketAt(nl.x, nl.z));
+    if (why || !m) { this.say(why ?? 'বাজারের ভেতরে দাঁড়ান।', true); return; }
+    const buyer = m.buyers[this.buyer] ?? m.buyers[0];
+    let gold = 0, kg = 0, mGold = 0, mKg = 0, refused = 0;
+    if (k === 'bsell' || k === 'bsellall') {
+      const r = sellBedFish(bed, k === 'bsell' ? [id] : bed.fish.map((f) => f.id), m, buyer, now, ice, this.ledger, this.rounds);
+      gold = r.gold; kg = r.kg;
+      this.d.profile.earned += gold;
+    }
+    if (k === 'bsellm' || k === 'bsellmall' || k === 'bsellall') {
+      const r = sellBedMeat(bed, k === 'bsellm' ? [id] : bed.meat.map((q) => q.id), m, now);
+      mGold = r.gold; mKg = r.kg; refused = r.refused;
+    }
+    this.sel = -1;
+    if (gold > 0) this.d.earn(gold, `মাছ বিক্রি (${buyer.bn})`);
+    if (mGold > 0) this.d.earn(mGold, 'শিকারের মাংস বিক্রি');
+    const parts: string[] = [];
+    if (gold > 0) parts.push(`${buyer.bn} ${KG(kg)} মাছ কিনল: +${N(gold)} ${bn.gold.unit}`);
+    if (mGold > 0) parts.push(`মাংসের আড়তদার ${KG(mKg)} মাংস কিনল: +${N(mGold)} ${bn.gold.unit}`);
+    if (refused) parts.push(`${bnDigits(String(refused))}টা প্রাণী আড়তদার কিনল না — নামিয়ে ফেলুন`);
+    if (parts.length) this.say(parts.join(' · '), gold + mGold === 0);
+  }
+
   private render(): void {
     const now = this.d.now();
     const pos = this.d.playerXZ();
     const m = marketAt(pos.x, pos.z);
     const buyer = m ? m.buyers[Math.min(this.buyer, m.buyers.length - 1)] : null;
-    const tabs: [Tab, string][] = [['basket', m ? '🐟 ঝুড়ি ও বিক্রি' : '🐟 ঝুড়ি'], ['shop', '🛒 টোপ-ছিপের দোকান'], ['hunt', `🦌 শিকারের ঝুলি (${bnDigits(String(this.d.hunt.items.length))})`], ['log', '📖 রেকর্ড']];
+    const nearL = this.d.cargo.near(pos.x, pos.z, SELL_RANGE);
+    const oldBasket = this.d.profile.basket.length > 0, oldBag = this.d.hunt.items.length > 0;
+    if ((this.tab === 'basket' && !oldBasket) || (this.tab === 'hunt' && !oldBag)) this.tab = 'load';
+    const tabs: [Tab, string][] = [['load', `🚚 গাড়ির মাল${nearL ? ` (${bnDigits(String(nearL.bed.count()))})` : ''}`]];
+    if (oldBasket) tabs.push(['basket', `🧺 পুরনো ঝুড়ি (${bnDigits(String(this.d.profile.basket.length))})`]);
+    tabs.push(['shop', '🛒 টোপ-ছিপের দোকান']);
+    if (oldBag) tabs.push(['hunt', `🎒 পুরনো ঝুলি (${bnDigits(String(this.d.hunt.items.length))})`]);
+    tabs.push(['log', '📖 রেকর্ড']);
     let h = `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><div style="font-size:22px;font-weight:800;flex:1">🎣 মাছ ধরা ও আড়ত</div><div class="g">💰 ${N(this.d.balance())} ${bn.gold.unit}</div><button data-act="close">বন্ধ [H]</button></div>`;
     h += `<div class="dim" style="margin:4px 0 10px">${m ? `আপনি এখন: <b>${m.bn}</b> এ — ক্রেতাদের দর দেখে বেচুন।` : this.farText(pos)}</div>`;
     h += `<div style="display:flex;gap:6px;margin-bottom:8px">${tabs.map(([t, l]) => `<button data-act="tab:${t}" class="${this.tab === t ? 'on' : ''}"${t === 'shop' && !m ? ' disabled' : ''}>${l}</button>`).join('')}</div>`;
-    if (this.tab === 'basket') h += this.renderBasket(m, buyer, now);
+    if (this.tab === 'load') h += this.renderLoad(m, buyer, now, nearL);
+    else if (this.tab === 'basket') h += this.renderBasket(m, buyer, now);
     else if (this.tab === 'shop' && m) h += this.renderShop();
     else if (this.tab === 'hunt') h += this.renderHunt();
     else h += this.renderLog();
@@ -262,7 +314,44 @@ export class FishMarketUI {
     const { m, dist } = nearestMarket(pos.x, pos.z);
     const dx = m.x - pos.x, dz = m.z - pos.z;
     const dir = Math.abs(dx) > Math.abs(dz) * 2 ? (dx > 0 ? 'পূর্ব' : 'পশ্চিম') : Math.abs(dz) > Math.abs(dx) * 2 ? (dz > 0 ? 'দক্ষিণ' : 'উত্তর') : `${dz > 0 ? 'দক্ষিণ' : 'উত্তর'}-${dx > 0 ? 'পূর্ব' : 'পশ্চিম'}`;
-    return `মাছ বেচতে আড়তে যান। সবচেয়ে কাছের: <b>${m.bn}</b> — ${N(dist)} মিটার ${dir} দিকে।`;
+    return `মাল বেচতে গাড়ি নিয়ে বাজারে (আড়তে) যান, তারপর নেমে H চাপুন। সবচেয়ে কাছের: <b>${m.bn}</b> — ${N(dist)} মিটার ${dir} দিকে।`;
+  }
+
+  /** CARGO: the "গাড়ির মাল" tab: what lies on the pickup / truck near the player, and the prices when the vehicle stands in a market too. */
+  private renderLoad(m: FishMarketSpot | null, buyer: Buyer | null, now: number, nl: { name: string; x: number; z: number; bed: import('../economy/CargoBed').CargoBed } | null): string {
+    if (!nl) return '<div style="padding:26px 10px;text-align:center;opacity:.8;line-height:1.7">🚚 কাছে কোনো পিকআপ বা ট্রাক নেই।<br>মাছ ধরা ও শিকারের মাল শুধু গাড়িতে রাখা যায়: <b>N</b> চেপে পিকআপ ডাকুন, গাড়ি কাছে রেখে মাছ ধরুন বা মৃত প্রাণীর কাছে গিয়ে <b>F</b> চেপে গাড়িতে তুলুন। তারপর গাড়ি চালিয়ে বাজারে যান।</div>';
+    const bed = nl.bed, ice = this.d.profile.hasIce;
+    let h = `<div class="dim">🚚 <b>${nl.name}</b>: ${KG(bed.totalKg())} / ${KG(bed.capKg)} · ${bnDigits(String(bed.count()))}টা · গড় টাটকা ${PCT(bed.avgFresh(now, ice))}${ice ? ' · ❄ বরফের বাক্স আছে' : ' · বরফ নেই (মাল ধীরে ধীরে পচে, দাম কমে)'}</div>`;
+    const why = canSellHere(m, marketAt(nl.x, nl.z));
+    if (why) h += `<div style="margin:8px 0;padding:8px 12px;border-radius:10px;background:rgba(220,60,60,.22)">${why}</div>`;
+    if (bed.isEmpty()) return h + '<div style="padding:22px 0;text-align:center;opacity:.7">গাড়ি খালি — মাছ ধরুন (K) বা শিকার তুলুন (F)।</div>';
+    const sell = !why && !!m && !!buyer;
+    if (sell && m && buyer) {
+      h += `<div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0">${m.buyers.map((b, i) => `<button data-act="buyer:${i}" class="${b === buyer ? 'on' : ''}">${bnDigits(String(i + 1))}. ${b.bn}</button>`).join('')}</div>`;
+      h += `<div class="dim" style="margin-bottom:6px">💬 ${buyer.bn}: "${buyer.say}"</div>`;
+    }
+    let total = 0;
+    for (const f of bed.fish) {
+      const sp = FISH_BY_ID[f.sp];
+      if (!sp) continue;
+      const fresh = fishFresh(f, now, ice);
+      let right = `<span class="dim">বাজারদর ~${N(sp.priceKg * f.kg * fresh)}</span><button data-act="bdropf:${f.id}">ফেলে দিন</button>`;
+      if (sell && m && buyer) {
+        const r = this.rounds.get(f.id) ?? 0;
+        const o = offerFor(f, fresh, m, buyer, now, this.ledger, r);
+        total += o.gold;
+        right = `<span class="g">${N(o.gold)} ${bn.gold.unit}</span><button data-act="haggle:${f.id}"${r >= HAGGLE_MAX ? ' disabled' : ''}>দর আবার (${bnDigits(String(HAGGLE_MAX - r))})</button><button data-act="bsell:${f.id}">বিক্রি</button>`;
+      }
+      h += `<div class="row"><div style="flex:1">🐟 <b>${sp.bn}</b> · ${KG(f.kg)}<div class="dim">${fresh >= 0.85 ? 'টাটকা' : fresh >= 0.65 ? 'একটু বাসি' : 'বাসি'} ${PCT(fresh)}${m ? ` · আজকের দর ${PCT(dayRate(f.sp, now))}` : ''}</div></div>${right}</div>`;
+    }
+    for (const it of bed.meat) {
+      const offer = sell && m ? meatOffer(it, now, m.sweet) : null;
+      if (offer !== null) total += offer;
+      const price = sell ? (offer === null ? '<span class="dim">কেনে না</span>' : `<span class="g">${N(offer)} ${bn.gold.unit}</span>`) : '';
+      h += `<div class="row"><div style="flex:1">${it.kind === 'bird' ? '🐦' : '🦌'} <b>${it.name}</b> · ${KG(it.kg)}<div class="dim">টাটকা ${PCT(meatFresh(it, now))}</div></div>${price}${sell && offer !== null ? `<button data-act="bsellm:${it.id}">বিক্রি</button>` : ''}<button data-act="bdropm:${it.id}">ফেলে দিন</button></div>`;
+    }
+    if (sell) h += `<div style="display:flex;align-items:center;gap:10px;margin-top:10px"><div style="flex:1" class="dim">সব মিলিয়ে ~${N(total)} ${bn.gold.unit} (একই মাছ বেশি বেচলে দর পড়ে যায়)</div><button data-act="bsellall" style="padding:9px 16px">সব বিক্রি</button></div>`;
+    return h;
   }
 
   private renderBasket(m: FishMarketSpot | null, buyer: Buyer | null, now: number): string {
@@ -310,12 +399,12 @@ export class FishMarketUI {
 
   private renderHunt(): string {
     const b = this.d.hunt;
-    let h = `<div class="dim">⚠ শিকার বেআইনি — গুলি করে মারলে প্রতিটি প্রাণীর জন্য ${N(GoldConfig.huntFine)} ${bn.gold.unit} জরিমানা। মৃত প্রাণীর কাছে গিয়ে <b>F</b> চেপে ঝুলিতে তুলে নিন।</div>`;
+    let h = `<div class="dim">⚠ শিকার বেআইনি — গুলি করে মারলে প্রতিটি প্রাণীর জন্য ${N(GoldConfig.huntFine)} ${bn.gold.unit} জরিমানা। এই ঝুলিতে পুরনো সেভের মাল আছে — বাজারে (আড়তে) এসে বেচুন। এখন থেকে মৃত প্রাণী শুধু পিকআপে তোলা যায়।</div>`;
     h += `<div class="row"><div style="flex:1">ঝুলিতে: <b>${bnDigits(String(b.items.length))}</b>টা · মোট ${KG(b.totalKg())}</div><div>এ পর্যন্ত শিকার: <b>${bnDigits(String(b.shot))}</b>টা · জরিমানা: <span class="g">${N(b.fined)} ${bn.gold.unit}</span></div></div>`;
     if (!b.items.length) return h + '<div style="padding:22px 0;text-align:center;opacity:.7">ঝুলি খালি।</div>';
     const m = this.here();
     const now = this.d.now();
-    h += m ? `<div class="dim" style="margin:6px 0">🥩 <b>${m.bn}</b> এর মাংসের আড়তদার — শিকারের মাংস এখানে বিক্রি করুন (টাটকা মাংসে বেশি দাম, ৩০ মিনিটে প্রায় অর্ধেক)।<button data-act="sellmeatall" style="margin-left:8px">সব বিক্রি</button></div>` : '<div class="dim" style="margin:6px 0">🥩 মাংস বেচতে যেকোনো মাছের আড়ত / বাজারে যান (আড়ত: ' + FISH_MARKETS.map((x) => x.bn).join(' · ') + ')।</div>';
+    h += m ? `<div class="dim" style="margin:6px 0">🥩 <b>${m.bn}</b> এর মাংসের আড়তদার — শিকারের মাংস এখানে বিক্রি করুন (টাটকা মাংসে বেশি দাম, ৩০ মিনিটে প্রায় অর্ধেক)।<button data-act="sellmeatall" style="margin-left:8px">সব বিক্রি</button></div>` : '<div class="dim" style="margin:6px 0">🥩 মাংস বেচতে যেকোনো আড়ত / হাট / বাজারে যান (মিনিম্যাপে $ চিহ্ন)।</div>';
     for (const it of b.items) {
       const offer = m ? meatOffer(it, now, m.sweet) : null;
       const price = m ? (offer === null ? '<span class="dim">কেনে না</span>' : `<span class="g">${N(offer)} ${bn.gold.unit}</span> · টাটকা ${PCT(meatFresh(it, now))}`) : '';
@@ -328,10 +417,11 @@ export class FishMarketUI {
     const p = this.d.profile;
     const rows = Object.entries(p.best).sort((a, b) => b[1] - a[1]);
     let h = `<div class="row"><div style="flex:1">মোট ধরা মাছ: <b>${bnDigits(String(p.caught))}</b> টা</div><div>মোট আয়: <span class="g">${N(p.earned)} ${bn.gold.unit}</span></div></div>`;
+    h += `<div class="row"><div style="flex:1">এ পর্যন্ত শিকার: <b>${bnDigits(String(this.d.hunt.shot))}</b>টা</div><div>জরিমানা: <span class="g">${N(this.d.hunt.fined)} ${bn.gold.unit}</span></div></div>`;
     h += `<div class="dim" style="margin:8px 0 2px">প্রজাতি ধরে সেরা মাছ (${bnDigits(String(rows.length))}/${bnDigits(String(Object.keys(FISH_BY_ID).length))} ধরা হয়েছে)</div>`;
     if (!rows.length) h += '<div style="padding:18px 0;text-align:center;opacity:.7">এখনও কোনো মাছ ধরেননি।</div>';
     for (const [id, kg] of rows) h += `<div class="row"><div style="flex:1"><b>${FISH_BY_ID[id].bn}</b></div><div>${KG(kg)} 🏆</div></div>`;
-    h += `<div class="dim" style="margin-top:10px">আড়তগুলো: ${FISH_MARKETS.map((x) => x.bn).join(' · ')}</div>`;
+    h += `<div class="dim" style="margin-top:10px">বিক্রির জায়গা (আড়ত / হাট / বাজার): মোট ${bnDigits(String(SELL_HUBS.length))}টা — মিনিম্যাপে $ চিহ্ন, ০ চেপে নাম লিখে খুঁজুন</div>`;
     return h;
   }
 

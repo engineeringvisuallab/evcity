@@ -65,6 +65,7 @@
     "test:eng-zones": "tsx scripts/eng-zones-test.ts",
     "test:geotech": "tsx scripts/geotech-test.ts",
     "test:fish": "tsx scripts/fish-trade-test.ts",
+    "test:cargo": "tsx scripts/cargo-test.ts",
     "test:salt": "tsx scripts/salt-site-test.ts",
     "test:gas": "tsx scripts/gas-site-test.ts",
     "test:campus": "tsx scripts/campus-test.ts",
@@ -130,7 +131,7 @@
     "test:rain": "tsx scripts/rain-test.ts",
     "test:rollover": "tsx scripts/rollover-roof-test.ts",
     "test:crime": "tsx scripts/crime-mission-test.ts",
-    "test:fishing": "tsx scripts/fishing-test.ts && tsx scripts/fishing-sim-test.ts && tsx scripts/fish-match-test.ts && tsx scripts/hunting-test.ts"
+    "test:fishing": "tsx scripts/fishing-test.ts && tsx scripts/fishing-sim-test.ts && tsx scripts/fish-match-test.ts && tsx scripts/hunting-test.ts && tsx scripts/cargo-test.ts"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",
