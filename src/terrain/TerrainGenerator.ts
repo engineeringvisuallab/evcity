@@ -321,7 +321,15 @@ export class TerrainGenerator {
         || this.library.near(x, z) || this.protoBuilding.near(x, z) || this.agro.near(x, z) || this.stationPads.near(x, z) || this.farmPads.near(x, z) || hkPadNear(x, z)) return true;
       for (const s of this.infra) if (s.near(x, z)) return true;
       for (const a of ENGINEERING_AREAS) if (x > a.x0 - 25 && x < a.x1 + 25 && z > a.z0 - 25 && z < a.z1 + 25) return true;
-      if (this.residentialFlat.weightAt(x, z) > 0.02) return true;
+      // RIVER x2 (2026-12-20): the flat residential zone is only a faded grading area beside the river; real objects (buildings, roads, planned streets) block below, and so does every plot pad (+ PLOT_KEEP m).
+      if (Config.terrain.bigWater.river.x2.enabled && Config.terrain.bigWater.river.x2.residential) {
+        for (const p of this.residentialFlat.plotPads) {
+          const dx = x - p.x, dz = z - p.z;
+          if (dx * dx + dz * dz > (Math.hypot(p.hw, p.hd) + 25) ** 2) continue;
+          const lx = Math.abs(dx * p.c - dz * p.s) - p.hw, lz = Math.abs(dx * p.s + dz * p.c) - p.hd;
+          if (lx < 20 && lz < 20) return true;
+        }
+      } else if (this.residentialFlat.weightAt(x, z) > 0.02) return true;
       const cx = Math.floor(x / H), cz = Math.floor(z / H);
       for (let j = -1; j <= 1; j++) {
         for (let i = -1; i <= 1; i++) {

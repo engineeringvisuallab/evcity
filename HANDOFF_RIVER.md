@@ -115,3 +115,9 @@ River er pashe (water edge theke 15..130 m) cholche emon road stretch >= 150 m: 
 - Design (photo er moto): road kerb -> 2 m verge + lamp line -> 4-5 m walking path (paving) -> 3-6 m park strip (existing game er real tree / grass, new kind na) -> railing / low wall -> pani. Bench, lamp, bin, ramp / steps pani porjonto (ghat).
 - Plan: P1 data (stretch list, strip width, level: road level theke pani + 1 m porjonto smooth dhal, `scripts/river-promenade-scan.ts`), P2 terrain grade (late layer, road er upor kaj kore na), P3 path + railing + lamp mesh, P4 trees / bench, P5 test (tsc, bigwater-test, 0 road / building change).
 - Prothome R2-74 (sobcheye lomba) diye test, tarpor baki stretch.
+
+### 9.4 X2 fix (20 Dec 2026, user: "kono change to dekhteci na")
+- Karon: shahor er (screenshot area x -1600..1700, z -900..1300) 4.3 km nodi er 3.5 km te flat residential zone (`residentialFlat.weightAt > 0.02`) bank er pasheई 265 m choura blocker chilo, tai ager BigWater o ekhane kichu choura kore ni, x2 o na.
+- Fix: `Config.terrain.bigWater.river.x2.residential = true`: `TerrainGenerator.planBigWater` er blocked() e zone ke blocker dhorena; asol building, road, planned street, power line ar PLOT PAD (+20 m) ei blocker. `residential = false` dile ager moto.
+- Phol: extra pani 0.86 -> 1.34 km2 (original 0.52 theke). Screenshot area: 20 part choura, median 1.48x, p90 3.9x (original width er tulonay). Test: bigwater-test ALL OK (road 0/22587, building 0/487), river-reconnect-test ALL OK, tsc ok, 3 ghat ok.
+- Ekhono pinched: free land (nodi bank theke nearest building / road porjonto) median 54 m, p10 31 m; bankMargin 25 m bad dile 2.25x er jonno ~72 m lage. Aro choura korte hole bankMargin komate hobe (user er onumoti).
