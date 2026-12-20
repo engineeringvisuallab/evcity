@@ -123,7 +123,7 @@ export class BigWater {
     const pieces: { a: number; b: number; seg: number; t0: number; t1: number }[] = [];
     segs.forEach((s, si) => {
       const n = Math.max(1, Math.ceil(s.len / 40));
-      const lockedSeg = s.steps > 0 || Math.min(s.wsA, s.wsB) < cfg.minWaterLevel || Math.max(s.az, s.bz) > cfg.maxZ;
+      const lockedSeg = s.fixed === true || s.steps > 0 || Math.min(s.wsA, s.wsB) < cfg.minWaterLevel || Math.max(s.az, s.bz) > cfg.maxZ;
       let prev = -1;
       for (let k = 0; k <= n; k++) {
         const t = k / n;

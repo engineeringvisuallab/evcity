@@ -31,6 +31,7 @@ import { BUILDING_PLACEMENTS } from '../buildings/Placements';
 import { FILL_PLACEMENTS } from '../buildings/PlacementsFill';
 import { BigWater } from './BigWater';
 import { RiverReconnect } from './RiverReconnect';
+import { planLakes } from './RiverPlan';
 import { ENGINEERING_AREAS } from '../city/EngineeringZones';
 import { POWER_LINES } from '../power/PowerRoutesData';
 import { POLE_LINES } from '../power/PoleLinesData';
@@ -133,8 +134,11 @@ export class TerrainGenerator {
     this.riverReconnect = new RiverReconnect(this.rivers);
     this.lakes = new LakeSet(seed, base, this.sites, this.rivers);
     this.rivers.moveStpReach(); // STP reach: after the lakes (their RNG sees the old river), before roads / rail / pads
+    this.rivers.applyPlan(); // RIVER PLAN (2026-12-20): new main river 100-400 m, left loop, extra rivers; before roads / rail / pads (Config.terrain.river.plan)
     // STEP HK-10a: the ponds inside the Hatikamrul loops (only with the switch ON; they are added AFTER every older lake)
     if (Config.roads.hatikamrul.enabled) for (const p of HK_INFIELD_PONDS) this.lakes.addFixedPond(p.x, p.z, p.R, p.level, p.depth, HK_POND_WOBBLE);
+    // RIVER PLAN: three new lakes (after every older lake: their random numbers do not move)
+    if (Config.terrain.river.plan.enabled) for (const p of planLakes(base)) this.lakes.addFixedPond(p.x, p.z, p.R, p.level, p.depth, 0.1);
     // roads are planned on the natural ground INCLUDING the island (the island roads and the long bridge to the island need it)
     this.roads = new RoadNetwork(this.sites, (x, z, o) => this.sampleGround(x, z, o));
     // the port needs the finished roads (it keeps clear of them); it is ready before the railway is planned

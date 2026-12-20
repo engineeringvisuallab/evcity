@@ -2,6 +2,8 @@
 
 Update: 30 Nov 2026. Project: evcity.zip. Niyom: ek ek choto step, protibar changed file zip, user ke dekhano, game nosto kora jabe na (ager road / bridge / building / pad e ek cm-o na).
 
+> **UPDATE 20 Dec 2026: NOTUN RIVER PLAN (section 8) ager R4 / R5 (12 -> 70 m width, dike plan) er jayga nibe. Dekho `docs/river_plan_airport.png`.** Ager section gulo (R1, R2b, R3) data / history hishebe thakbe.
+
 ## 1. User er order (shob)
 - Game er nodi gulo size susomo na: kothao 50 m, kothao 100 m, kothao 10 m hobe na. Width ek smooth curve hobe (jhorna soru, tarpor dhire dhire choura, tarpor sea porjonto ek-i).
 - Pani nodi te susomo vabe pahari jhorna theke boye sea te giye porbe (flat dhap + hotath drop thakbe na).
@@ -50,3 +52,54 @@ Update: 30 Nov 2026. Project: evcity.zip. Niyom: ek ek choto step, protibar chan
 ## 7. File list (R2b)
 R3 changed: `src/terrain/BigWater.ts` (NORTH_LAKE_POLY, applyHill parameter), `src/core/Config.ts` (`terrain.bigWater.northLake`); notun `scripts/north-lake-poly.ts`, `scripts/north-lake-test.ts`.
 R2b: Notun: `src/terrain/RiverReconnect.ts`, `scripts/river-reconnect-test.ts`, `scripts/river-r1.ts`, `scripts/river-r1b.ts`, `scripts/river-r2a.ts`, `scripts/north-hill-scan.ts`, `docs/river_r1.json`, `docs/river_r1b.json`, `docs/river_r2a.json`, `HANDOFF_RIVER.md`, `CHANGES_RIVER_BN.md`. Changed: `src/core/Config.ts` (`terrain.river.reconnect`), `src/terrain/TerrainGenerator.ts` (import, field, plan call, sample() hook).
+
+
+## 8. NOTUN RIVER PLAN v2 (20 Dec 2026, user er notun order, ager R4 / R5 bad)
+
+### 8.1 User er order
+- River jevabe ashe (pahari jhorna theke sea porjonto) width **barbe: 100 m theke 500 m porjonto**. Smooth curve, kothao choto-boro hobe na.
+- Jaygar bhedel, onno jinish (road, bridge, rail, building, pad ...) **sob ignore**.
+- Old airport er jayga (pad) theke nodi soriye dibe, **old airport er samner (dokkhin-purbo) pahar er jhorna** theke nodi niye jabe. User image e (`docs/river_plan_airport.png` er ager version) lal dag diye airport pad er nodi mukhte bolechhe, ar dokkhin-purbo pahar ta gol kore dekhiyechhe.
+- Image: `docs/river_plan_airport.png`.
+
+### 8.2 Ager obostha (scan scripts: `scripts/river-plan-scan.ts`, `river-plan-scan2.ts`, `river-plan-chain2.ts`, `river-plan-chain3.ts`, `river-plan-dump.ts`)
+- Old airport `AIRPORT_POS` (2500, -4000), runway 1400 m west-east, pad flat 35 m, `airportKeepout` ~x 1720..3280, z -4130..-3550.
+- Main nodi (11 010 m) source (3863,-4220) ws 55.4, jay airport pad er upor diye (3000,-3885) -> (2524,-3715) -> (2231,-3332) -> (2241,-3084) -> join (2360,-2863) (main d 2463). `RiverReconnect` R2b oi pad er niche channel abar kate.
+- **Dokkhin-purbo pahar e ager theke ekta puro nodi ache (RiverNetwork segment 13 theke 9603 m, sea porjonto):** source (3240,-2934) ws 228 m, ground 225; (3160,-3003) ws 188; (3080,-3075) ws 126; **(3000,-3137) 2 waterfall step**, ws 43; pool / flat (2920,-3173) ws 24.4 (400 m e 204 m drop); tarpor (2600,-3013) -> (2360,-2863) (d 1056, ws 22.2) -> ager valley ei shesh porjonto (ws 17 -> 14.9 -> 14.5 -> 0), mouth (-582,2868). Half width 10.5 theke 43 m.
+- Airport pad theke ei nodi **min 387 m dure** (prothom 3 km te).
+- Ar duto choto pahari nala (3943,-3143)->(3640,-2862) pond 139 m, (3560,-2823)->(3320,-2876) pond 189 m: alada pond e shesh, notun plan e chhui na.
+
+### 8.3 Notun plan (simple)
+1. **Ager prothom reach bhore dewa**: main nodi source (3863,-4220) theke join (2360,-2863) porjonto 2.46 km (airport pad er upor diye). Jomi natural level e. `RiverReconnect` e oi stretch (563..1781 m) bad (`reconnect` er `skip` / alada range).
+2. **Notun main nodi = segment 13 chain** (9603 m): source = ei jhorna (3240,-2934), cascade (2 ta step ager theke ache) pool (2920,-3173) porjonto, tarpor join (2360,-2863) diye ager valley, sea porjonto (-582,2868). Ager main nodi er je ongsho join er niche (d 2463 theke mouth), shey ongsho ar segment 13 er niche ongsho ekoi nodi; duto mile gele ek nodi hishebe (main) lock koro.
+3. **Width**: jhorna cascade (d 0..400 m) choto nala (half width 5..10 m, ager moto). Pool (d ~400 m) theke wet width **100 m**, tarpor smooth curve diye mouth e **500 m**: W(d) = 100 + 400 * smoothstep((d - 400) / 9200), half width 50 -> 250 m.
+4. **Gobhirota**: ~3 m (100 m) -> ~8 m (500 m), mouth e sea level er sathe mile.
+5. **Pani level**: natural jomi - gobhirota er running minimum, monotone, smooth; mouth 0. Ager flat 24.4 / 17 / 14.9 dhap ar hotath drop bad. Pool ws ~24.4 theke shuru.
+6. **Config**: `Config.terrain.bigWater.river.maxHalfWidth` 170 -> 260+, `bank` 22 -> 40..90 (width er sathe), `relief`/`taper` (taper 1.0 enough, half width 200 m / 9 km). Main nodi (segment 13 + join er niche) `lockedSeg` e, jeno BigWater nijer moto widen na kore.
+
+### 8.4 Ja bhange (user ignore bolechhe, tobe janano hocche)
+- 500 m chowra nodi je road, bridge, rail, building er upor diye jay segulo kete jabe / pani er niche jabe. `road-bridges-check`, ring checks, `river-reconnect-test` fail korte pare (ager baseline nibe na).
+- Ghat 3 ta (`FishTrade.ts` `LANDING_DEFS`: south-river (103,1007), old-river (503,410), village-river (2834,-1072)) notun bank e sarate hobe. Boat path, minimap, fish landing / van road update.
+- Ager prothom reach er upor jodi bridge / road thake (airport er dokkhin) setao ignore.
+- `HANDOFF_RIVER.md` section 3 er R4 / R5 ar section 6 er plan eta diye bodle gelo.
+
+### 8.5 Notun step list
+| step | ki | status |
+|---|---|---|
+| N0 | User confirm: jhorna = (3240,-2934) er dokkhin-purbo pahar, airport pad er nodi bhore dewa | WAITING (image dekhiye) |
+| N1 | Data only: notun centreline (segment 13 chain), W(d), ws profile, cut / fill JSON (`scripts/river-n1.ts`, `docs/river_n1.json`), image | TODO |
+| N2 | Ager prothom reach bhore dewa; `RiverReconnect` airport stretch bad | TODO |
+| N3 | Widen 100 -> 500 m (`BigWater` limit, bank, depth) + pani level | TODO |
+| N4 | Ghat, boat path, minimap, fish landing sarano | TODO |
+| N5 | Test: `tsc`, `bigwater-test`, `river-reconnect-test` (notun baseline), game e dekha | TODO |
+
+### 8.6 Notun file (eta session e, game code e kichu bodlay nai)
+`scripts/river-plan-scan.ts`, `river-plan-scan2.ts`, `river-plan-chain2.ts`, `river-plan-chain3.ts`, `river-plan-dump.ts` (data only, `npx tsx ...`), `docs/river_plan_airport.png`.
+
+## 9. RIVER PLAN v2 DONE (20 Dec 2026): `src/terrain/RiverPlan.ts`
+- User er order: main nodi 100 m -> **400 m** (besir vag jaygay), shesh 1 km te mouth e 500 m; sob ignore; sundor smooth nodi; left side e nodi continue kore loop; aro nodi / lake.
+- Kora hoyeche: (1) old airport reach + er feeder 32 segment soriye dewa. (2) jhorna = notun main nodi, path smooth (Catmull-Rom 50 m + 60 pass smooth), pool (d 402 m) theke 100 m, 3 km e 400 m. Jomi uchu hole nodi chhoto hoy (`relief` 30 m, `minHalf` 50 m). (3) pani level: jomi - 1.2 m er running minimum, kokhono uthe na, `maxDrop` 0.03. (4) **left loop**: main nodi (80,1240) theke bhenge west/south diye alada mouth (-1050,3200) e shagore (220 m wide); duto mouth er majhe dwip. (5) E2 east nodi (3100,1900) -> shagor, E3 north nodi (520,-3900) -> north nodir sathe join, lake L1 (-2000,-2650), L2 (300,-2600), L3 (-400,400), prottek R 250. (6) baki sob nodi (north / west) position smooth (Laplacian 3 pass).
+- Switch: `Config.terrain.river.plan.enabled = false` -> ager nodi. Plan on thakle `RiverReconnect` bondho, `BigWater` plan er nodi (`fixed`) e hat dey na.
+- Test: `npx tsx scripts/river-plan-test.ts` (ALL OK), `scripts/bigwater-test.ts`.
+- **Ja kora jay ni:** north nodi gulo west side diye ghure sea te anar. Karon north basin (level ~19 m) er dokkhine z -2000 e 76 m+ pahari bar (ridge), nodi uthte pare na. Tai north nodi east e main e-i jay, shudhu smooth kora. Loop dokkhin-poschim e kora.
+- Baki (next step): nodir pashe park (city er kache), road / rail / pad notun nodir sathe milano (ekhon ignore).

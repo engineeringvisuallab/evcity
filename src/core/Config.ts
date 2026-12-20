@@ -81,6 +81,34 @@ export const Config = {
       maxLakes: 3,
       /** RIVER STEP R2b (src/terrain/RiverReconnect.ts): the main river was BURIED under level pads (airport, farm fields) in four stretches; a late layer re-cuts the same channel through them. enabled = false -> the old world. `buriedBy` = pad higher than the river ground by this (m) counts as buried, `margin` = extra length (m) cut before / after, `wall` = gorge wall slope (m per m), `maxWall` = widest wall (m) the layer looks at, `minWaterLevel` = below this (sea mouth) nothing is done. */
       reconnect: { enabled: true as boolean, buriedBy: 1.5, margin: 60, wall: 0.5, maxWall: 90, minWaterLevel: 1.5 },
+      /**
+       * RIVER PLAN (2026-12-20, src/terrain/RiverPlan.ts, HANDOFF_RIVER.md section 8). enabled = false -> the old rivers (and the old reconnect layer).
+       * source = the jhorna (spring) in the south-east hill = start of the new main river; oldSource = start of the old main river that ran over the old airport pad (that reach is removed).
+       * poolWs = the first node below this water level is the pool at the foot of the cascade: from there the river is `widthMin` wide, growing smoothly over `growLen` m to `widthMain` (m),
+       * and opening to `widthMouth` in the last `mouthLen` m. depthMin / depthMax = water depth (m) at 100 / 400 m width. bankDrop = water level kept this far below the lowest ground over the width.
+       * maxDrop = steepest drop (m per m) of the water level. relief = how far (m) the ground beside the river may rise above the water before the river stays narrower there (no canyon walls), minHalf = smallest half width, widthRate = max change of the half width per metre along the river, smoothPasses = smoothing of the main centre line (wide rivers need gentle bends). loopFrom = where the left loop leaves the main river, loopWidth = its full width (m).
+       */
+      plan: {
+        enabled: true as boolean,
+        source: { x: 3240, z: -2934 },
+        oldSource: { x: 3863, z: -4220 },
+        poolWs: 25,
+        widthMin: 100,
+        widthMain: 400,
+        widthMouth: 500,
+        growLen: 3000,
+        mouthLen: 1000,
+        depthMin: 2.5,
+        depthMax: 6,
+        bankDrop: 1.2,
+        maxDrop: 0.03,
+        loopFrom: { x: 80, z: 1240 },
+        loopWidth: 220,
+        relief: 30,
+        minHalf: 50,
+        widthRate: 0.4,
+        smoothPasses: 60,
+      },
     },
     /**
      * BIG WATER (2026-11-30, src/terrain/BigWater.ts): wider rivers + the middle hill lake, a LATE terrain layer (no road / rail / pad / building moves).
