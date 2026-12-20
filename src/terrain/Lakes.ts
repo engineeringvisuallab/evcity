@@ -114,13 +114,6 @@ export class LakeSet {
     this.lakes.push(L);
   }
 
-  /** RIVER PLAN v3: delete every lake / pond whose centre is within `tol` m of (x, z). Returns how many were removed. Call after all lakes are added (their random numbers stay as they were). */
-  removeNear(x: number, z: number, tol: number): number {
-    let n = 0;
-    for (let i = this.lakes.length - 1; i >= 0; i--) if (Math.hypot(this.lakes[i].x - x, this.lakes[i].z - z) < tol) { this.lakes.splice(i, 1); n++; }
-    return n;
-  }
-
   get count(): number {
     return this.lakes.filter((l) => !l.isPond).length;
   }

@@ -1,6 +1,5 @@
 import { Config } from '../core/Config';
 import type { TerrainSample } from './Lakes';
-import { planRiver } from './RiverPlan';
 
 const smoothstep = (a: number, b: number, x: number): number => {
   const t = x <= a ? 0 : x >= b ? 1 : (x - a) / (b - a);
@@ -23,8 +22,6 @@ export interface RiverSegment {
   hwB: number;
   /** Number of waterfall steps inside this segment (0 = smooth). */
   steps: number;
-  /** RIVER PLAN (2026-12-20): a designed river: its width is final (BigWater leaves it alone) and apply() uses the wide-river cross-section that never walls the banks up. */
-  fixed?: boolean;
 }
 
 export interface PondSpec {
@@ -109,12 +106,7 @@ export class RiverNetwork {
   private readonly GN = Math.ceil(13400 / 160);
   private cells: number[][] = [];
 
-  private baseFn: (x: number, z: number) => number = () => 0;
-  /** With the river plan the nearest river is the one with the smallest EDGE distance (a wide river wins over a narrow stream beside it). */
-  private edgeNearest = false;
-
   constructor(base: (x: number, z: number) => number) {
-    this.baseFn = base;
     const R = Config.terrain.river;
     const C = R.gridStep;
     const extent = (Config.world.size / 2 + Config.world.chunkMargin * Config.world.chunkSize + 240) * 2;
@@ -370,17 +362,6 @@ export class RiverNetwork {
     this.buildIndex();
   }
 
-  /**
-   * RIVER PLAN (2026-12-20, HANDOFF_RIVER.md section 8): airport reach removed, jhorna becomes the main river (100 -> 400 m), left loop, extra rivers, smoothed streams.
-   * Call it AFTER moveStpReach() and BEFORE the roads are planned. Switch: Config.terrain.river.plan.enabled = false -> the old rivers.
-   */
-  applyPlan(): void {
-    if (!Config.terrain.river.plan.enabled) return;
-    planRiver(this, this.baseFn);
-    this.edgeNearest = true;
-    this.buildIndex();
-  }
-
   /** Spatial index of the segments (built once; rebuilt after moveStpReach). */
   private buildIndex(): void {
     this.cells = Array.from({ length: this.GN * this.GN }, () => [] as number[]);
@@ -465,7 +446,6 @@ export class RiverNetwork {
     let best = Infinity;
     let bi = -1;
     let bt = 0;
-    let bd2 = 0;
     for (let n = 0; n < list.length; n++) {
       const s = this.segments[list[n]];
       const dx = s.bx - s.ax;
@@ -475,16 +455,14 @@ export class RiverNetwork {
       const ex = s.ax + dx * t - x;
       const ez = s.az + dz * t - z;
       const d2 = ex * ex + ez * ez;
-      const score = this.edgeNearest ? Math.sqrt(d2) - (s.hwA + (s.hwB - s.hwA) * t) : d2;
-      if (score < best) {
-        best = score;
-        bd2 = d2;
+      if (d2 < best) {
+        best = d2;
         bi = list[n];
         bt = t;
       }
     }
     if (bi < 0) return null;
-    return { seg: this.segments[bi], t: bt, d: Math.sqrt(bd2) };
+    return { seg: this.segments[bi], t: bt, d: Math.sqrt(best) };
   }
 
   /** True if (x,z) lies inside the area influenced by a river (used to keep lakes away from rivers). */
@@ -522,22 +500,13 @@ export class RiverNetwork {
     if (!n) return;
     const { seg, t, d } = n;
     const hw = seg.hwA + (seg.hwB - seg.hwA) * t;
-    const Vw = seg.fixed ? hw + 70 : hw * 3.2 + 70;
+    const Vw = hw * 3.2 + 70;
     if (d >= Vw) return;
 
     const ws = this.wsAt(seg, t);
     const wd = seg.wdA + (seg.wdB - seg.wdA) * t;
     const bed = ws - wd;
 
-    if (seg.fixed) {
-      // DESIGNED RIVER: smooth flat-bottomed channel (bank slope over the outer half of the half width); beside it the bank blends into the natural ground over 70 m,
-      // it only CUTS (never raises the ground): the water level was chosen below the ground over the whole width, so no dike is needed.
-      if (d < hw) {
-        const ch = bed + (ws + 0.4 - bed) * smoothstep(0.55 * hw, hw, d);
-        out.h = ws < 1.5 ? Math.min(out.h, ch) : ch; // at the sea mouth the channel only cuts: it never builds a bar / shoal into the sea floor (RIVER PLAN v3: river runs on into the sea)
-      }
-      else if (out.h > ws + 0.4) out.h = ws + 0.4 + (out.h - ws - 0.4) * smoothstep(hw, hw + 70, d);
-    } else {
     // Cross-section: flat bed -> bank edge slightly above the water -> valley side slope.
     // A waterfall step only shapes the channel and its banks; the wider valley follows the smooth slope.
     let P: number;
@@ -552,7 +521,6 @@ export class RiverNetwork {
     // At the river mouth (water at about sea level) the valley walls must never RAISE the ground: the sea floor / low shore beside
     // the mouth would otherwise be filled up to the valley slope (a land bar and walls that closed the river off from the sea).
     out.h = d >= hw && ws < 1.5 && blended > out.h ? out.h : blended;
-    }
 
     if (d < hw + 4) {
       out.water = ws;

@@ -33,7 +33,7 @@ export class RiverReconnect {
   private planned = false;
 
   constructor(private readonly rivers: RiverNetwork) {
-    this.enabled = Config.terrain.river.reconnect.enabled && !Config.terrain.river.plan.enabled; // the river plan makes the main river anew (before the pads)
+    this.enabled = Config.terrain.river.reconnect.enabled;
   }
 
   get active(): boolean {

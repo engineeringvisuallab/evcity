@@ -10,8 +10,7 @@ const g = new TerrainGenerator(Config.world.seed);
 const bw: any = g.bigWater;
 console.log('stats', JSON.stringify(bw.stats));
 ok(bw.active, 'planned');
-// RIVER PLAN: the designed rivers are wide already (BigWater leaves them alone), so the old extra area is smaller
-ok(bw.stats.extraAreaM2 > (Config.terrain.river.plan.enabled ? (Config.terrain.river.plan.v3 ? 2e4 : 2e5) : 4e5), `extra river water ${(bw.stats.extraAreaM2 / 1e6).toFixed(2)} km2`);
+ok(bw.stats.extraAreaM2 > 4e5, `extra river water ${(bw.stats.extraAreaM2 / 1e6).toFixed(2)} km2`);
 ok(bw.stats.lakeAreaM2 > 4e5, `hill lake ${(bw.stats.lakeAreaM2 / 1e6).toFixed(2)} km2`);
 const a = g.makeSample(), b = g.makeSample();
 const diff = (x: number, z: number): boolean => {
