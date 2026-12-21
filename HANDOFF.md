@@ -668,3 +668,6 @@ See HANDOFF_JUNCTION_300FT.md section 26. Switch: Config.roads.junctionJ300.enab
 
 ## River South RS-1 (21 Dec 2026)
 DONE. Bistarito: `HANDOFF_RIVER_SOUTH_BN.md` section 6. Porer step RS-2a (M8 uchu bridge), user er "ok" er por.
+
+## River South RS-2a (21 Dec 2026)
+DONE: M8 uchu lomba bridge. Bistarito: `HANDOFF_RIVER_SOUTH_BN.md` section 7. Porer step RS-2b (R4-20 bridge, R6-3 matha chhata), user er "ok" er por.

@@ -22,6 +22,8 @@ export const outOfUserRiver = (b: { x: number; z: number }): boolean => userRive
 // RS-1 (user 21 Dec 2026): the wide southern river mouth, between the two red lines (docs/river_south_trace.json: top line + bottom line reversed).
 // The water is at USER_RIVER_LEVEL where it leaves the user river and falls smoothly to the sea (0) over `ramp` m.
 export const SOUTH_RIVER = { enabled: true, ramp: 500 };
+// RS-2a: the long high M8 bridge. crest = deck level (m above the sea) over the middle of the river at x, z; flat = half length of the flat top; grade = fall to both sides
+export const M8_SOUTH = { x: -400, z: 2300, crest: 30, flat: 40, grade: 0.035, from: [-96, 2145], to: [-663, 2320] };
 export const SOUTH_RIVER_POLY: readonly (readonly [number, number])[] = [[-841, 2805], [-732, 2578], [-593, 2321], [-449, 2062], [-314, 1807], [-169, 1580], [-68, 1385], [201, 1377], [160, 1500], [90, 1685], [25, 1815], [-74, 1974], [-200, 2204], [-324, 2422], [-446, 2666], [-557, 2918]];
 
 /** signed distance (m) to the southern bank line, negative inside; Infinity far away */

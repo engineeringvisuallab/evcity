@@ -1,5 +1,5 @@
 # HANDOFF_RIVER_SOUTH_BN.md - dokkhin er nodi mohona choura (user 21 Dec 2026)
-Obostha: RS-1 DONE (section 6). RS-2a user er "ok" er por.
+Obostha: RS-1, RS-2a DONE (section 6, 7). RS-2b user er "ok" er por.
 Trace: `docs/river_south_trace.json` (top / bottom line, world x,z). Chobi: `docs/river_south_plan.png` (holud = road, magenta = rail).
 Camera fit (screenshot X -69, Y 2091, Z 661): 33 point er 20 ta 10 px er moddhe, median 8.5 px. World e bhul dhoro +-15 m.
 Scan: `npx tsx scripts/river-south-scan.ts`
@@ -68,3 +68,14 @@ Lomba dag ar mukh er dag e KI korte hobe (bad / rakha / notun junction) bola nai
 - bigwater-test FAIL: road centre 165 of 22960. RS-1 er AGEO fail chhilo (19). Baki 146 notun nodir road (M8 / R6-3 / R4-20) theke dhore neoa; RS-2 er por abar chalate hobe. Ager 19 er karon dekha hoy nai.
 - Water-edge "deyal" (pani er pashe 1 m+ nichu shukna mati): 6 ta grid point baki.
 - NOT verified: game e dekha (dhalu pani, boat, gach, bank er chehara, gari road e, tower pani te, FPS, minimap).
+
+## 7. RS-2a DONE (21 Dec 2026): M8 uchu lomba bridge
+- `UserRiver.ts` `M8_SOUTH`: crest 30 m (majh nodi, x -400 z 2300), flat +-40 m, dhal 3.5%, bridge from / to.
+- `RoadNetwork.liftSouthM8()` (TerrainGenerator theke, liftBridges er por): M8 profile tola, ager nodir bridge point 16..92 porjonto (608 m), nodir bhitore hNat = bed (pier pani r tola porjonto). `SOUTH_RIVER.enabled = false` -> off.
+- `RingBridgeGeometry.ts`: cable-stayed (S1) mast / cable same; deck 200 m er beshi hole cable er baire twin pier (viaductPiers).
+- Deck: majhe 30 m, kinar r dike 23.8 m (puro bridge 30 m flat NOY: flat rakhle paschim e Hatikamrul slip er jog bhangto).
+- Check: south-m8-check ALL OK (dhal max 3.91%); ring-drive-check ager (RS-1 er ageo) 2 FAIL, hubohu eki (52 sample); ring-structures, ring-bridge-physics, road-bridges, river-south, river-reconnect OK; tsc, build ok.
+- ring-bridge-mesh-check 7 FAIL (S8..S21 pier check, RS-2a er ageo chhilo). bigwater-test FAIL 165 point (RS-1 er motoi). ring-profile-check 1 FAIL ager moto kina RS-2a er por abar chalano hoy nai.
+- SABDHAN: `scripts/power-route-check.ts` `PowerRoutesData.ts` + `docs/power_routes.json` notun kore LEKHE; chalale `git checkout` diye ferot. (Ei step e ferot ana hoyeche.) Or FAIL (span limit) ache; ager obosthay chalano hoy nai.
+- M8 er upor grid-stp line (tower (-175,2275)-(-275,2175)) jay, deck ekhon ~24.7: conductor clearance RS-4 e dekhte hobe.
+- NOT verified: game e dekha (bridge er chehara, pier, gari chalano, AI traffic, FPS).

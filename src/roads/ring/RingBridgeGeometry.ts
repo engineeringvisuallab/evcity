@@ -290,6 +290,7 @@ export function cableStayed(roads: RoadNetwork, b: BridgeSpec): MeshData {
       cable(m, fm.x + fm.nx * CS.mastU * side, my, fm.z + fm.nz * CS.mastU * side, fa.x + fa.nx * CS.planeU * side, fa.y + 0.15, fa.z + fa.nz * CS.planeU * side, CS.cableT, COL.cable);
     }
   }
+  if (s1 - s0 > VI.longAbove) viaductPiers(m, r, s0, s1, [sm - 30, sm + 62]); // RS-2a: a long deck also stands on piers, outside the cable fans
   return m.d;
 }
 
@@ -402,10 +403,17 @@ export function viaduct(roads: RoadNetwork, b: BridgeSpec): MeshData {
   deck(m, roads, r, b);
   const ap = Math.ceil(STRUCT.approach / r.step);
   const s0 = r.cum[b.i0 + ap], s1 = r.cum[b.i1 - ap];
+  viaductPiers(m, r, s0, s1);
+  return m.d;
+}
+
+/** evenly spaced twin-column piers between s0 and s1; none inside `skip` */
+function viaductPiers(m: Mesher, r: RoadSpec, s0: number, s1: number, skip?: readonly [number, number]): void {
   const L = s1 - s0;
   const n = Math.max(1, Math.round(L / (L > VI.longAbove ? VI.spanLong : VI.spanShort)));
   for (let i = 1; i < n; i++) {
     const s = s0 + (L * i) / n;
+    if (skip && s > skip[0] && s < skip[1]) continue;
     const f = frameAt(r, s);
     const k = Math.round(s / r.step);
     let low = Infinity;
@@ -418,7 +426,6 @@ export function viaduct(roads: RoadNetwork, b: BridgeSpec): MeshData {
     }
     prism(m, f, under - VI.capH, under, VI.capA, 2 * VI.capHalf, VI.capA, 2 * VI.capHalf, COL.pier);
   }
-  return m.d;
 }
 
 

@@ -1,4 +1,4 @@
-import { USER_RIVER_LEVEL, userRiverDist } from '../terrain/UserRiver';
+import { M8_SOUTH, SOUTH_RIVER, USER_RIVER_LEVEL, southRiverDist, southRiverLevel, userRiverDist } from '../terrain/UserRiver';
 import { Config } from '../core/Config';
 import { ROAD_CORRECTIONS, ROAD_FIXES, replaceCorner, straightenThrough, type RoadFix } from './RoadCorrections';
 import { DISTRICT_LINKS, DISTRICT_LINK_SNAP, ISLAND_PLAN, MAIN_EDGES, MAIN_NODES, PRIMARY, SECONDARY } from './RoadPlan';
@@ -3622,6 +3622,51 @@ export class RoadNetwork {
       this.buildSegments();
     }
     return log;
+  }
+
+  /** RS-2a (user 21 Dec 2026: "M8 onek uchu lomba bridge"): raises M8 over the southern river mouth and stretches its old river bridge over the whole new water. Call once, after all roads exist. */
+  liftSouthM8(): string {
+    const C = M8_SOUTH;
+    const r = this.roads.find((q) => q.name === 'M8');
+    if (!SOUTH_RIVER.enabled || !r) return 'off';
+    const n = r.xs.length;
+    const near = (x: number, z: number): number => { let k = 0, d = Infinity; for (let i = 0; i < n; i++) { const q = Math.hypot(r.xs[i] - x, r.zs[i] - z); if (q < d) { d = q; k = i; } } return k; };
+    const mid = near(C.x, C.z), a = near(C.from[0], C.from[1]), e = near(C.to[0], C.to[1]);
+    const i0 = Math.min(a, e), i1 = Math.max(a, e);
+    let d = new Float64Array(n);
+    for (let i = 0; i < n; i++) d[i] = Math.max(0, C.crest - C.grade * Math.max(0, Math.abs(r.cum[i] - r.cum[mid]) - C.flat) - r.ys[i]);
+    for (let pass = 0; pass < 2; pass++) { // round the start of the climb and the crest
+      const s = d.slice();
+      for (let i = 2; i < n - 2; i++) s[i] = (d[i - 2] + d[i - 1] + d[i] + d[i + 1] + d[i + 2]) / 5;
+      d = s;
+    }
+    for (let i = 0; i < n; i++) r.ys[i] += d[i]; // nothing moves from 10 points past the bridge (the Hatikamrul slips join there)
+    const b = this.bridges.find((q) => q.roadId === r.id && q.i1 >= i0 && q.i0 <= i1);
+    if (!b) return 'M8: old river bridge not found';
+    b.i0 = Math.min(b.i0, i0);
+    b.i1 = Math.max(b.i1, i1);
+    let top = 0;
+    for (let i = b.i0; i <= b.i1; i++) {
+      r.bridgeOf[i] = b.id;
+      top = Math.max(top, r.ys[i]);
+      if (southRiverDist(r.xs[i], r.zs[i]) < 0) r.hNat[i] = Math.min(r.hNat[i], southRiverLevel(r.xs[i], r.zs[i]) - 5.6); // the piers go down to the new river bed
+    }
+    b.lengthM = (b.i1 - b.i0) * r.step;
+    b.spanM = b.lengthM - 40;
+    b.maxSpanM = 48;
+    b.waterY = 0;
+    b.clearanceM = top - 2.6;
+    b.centerX = r.xs[(b.i0 + b.i1) >> 1];
+    b.centerZ = r.zs[(b.i0 + b.i1) >> 1];
+    this.chunkSegs.clear();
+    this.padCells.clear();
+    this.chunkPads.clear();
+    this.cells.clear();
+    this.j1Cells.clear();
+    this.autoCells.clear();
+    this.regCache = null;
+    this.buildSegments();
+    return `M8 bridge ${b.lengthM.toFixed(0)} m, points ${b.i0}..${b.i1}, deck top ${top.toFixed(1)} m`;
   }
 
   /** STEP 5+7 EV: road tunnels (sea links): point range i0..i1 of road `roadId` runs inside the mountain; the terrain is left natural there (no road cell). */
