@@ -27,7 +27,23 @@ interface Lake {
   isPond: boolean;
   /** STEP HK-10a: a fixed (designed) pond: the residential flat ground fades out over a SHORT distance beside it (see FIXED_BANK_SCALE). */
   fixed?: boolean;
+  /** 21 Dec 2026: a drawn outline [x, z][] replaces the round shore. */
+  poly?: readonly (readonly [number, number])[];
 }
+
+/** 21 Dec 2026 (user screenshot, red outline): the lake east of the J1-E crossing, traced by fitting the screenshot camera. */
+const EAST_LAKE_POLY: readonly (readonly [number, number])[] = [[1016, 256], [1034, 278], [1065, 286], [1156, 283], [1192, 331], [1225, 452], [1166, 546], [1154, 603], [1133, 689], [1142, 757], [1071, 814], [1031, 849], [967, 810], [930, 778], [887, 742], [859, 657], [900, 550], [900, 489], [900, 441], [839, 406], [856, 366], [899, 306], [949, 270], [982, 258]];
+/** signed distance (m) to an outline, negative inside */
+const polyDist = (P: readonly (readonly [number, number])[], x: number, z: number): number => {
+  let inside = false, dmin = Infinity;
+  for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+    const ax = P[j][0], az = P[j][1], ex = P[i][0] - ax, ez = P[i][1] - az;
+    if ((az > z) !== (P[i][1] > z) && x < (ex * (z - az)) / ez + ax) inside = !inside;
+    const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez)));
+    dmin = Math.min(dmin, Math.hypot(x - ax - ex * t, z - az - ez * t));
+  }
+  return inside ? -dmin : dmin;
+};
 
 /** RING 5.4: points of the ring centreline (every 20 m). A lake is never placed so that its water reaches the road (the road would hang over the lake). */
 let ringPts: { x: number; z: number }[] | null = null;
@@ -92,6 +108,9 @@ export class LakeSet {
       this.lakes.push(this.make(x, z, R, level, 3 + R * 0.02, 0.3, rng, false));
       made++;
     }
+    // the outline lake: the round lake at (1020, 390) keeps its level and depth, only its shore changes (no other lake moves)
+    const east = this.lakes.find((l) => Math.hypot(l.x - 1020, l.z - 390) < 60);
+    if (east) { east.poly = EAST_LAKE_POLY; east.x = 1022; east.z = 560; east.R = 310; east.wobble = 0; east.reject2 = 480 ** 2; }
     for (const p of rivers.ponds) this.lakes.push(this.make(p.x, p.z, 70, p.level, 2.5, 0.1, rng, true));
   }
 
@@ -136,7 +155,7 @@ export class LakeSet {
       const th = Math.atan2(dz, dx);
       const Rt = L.R * (1 + L.wobble * (0.55 * Math.sin(2 * th + L.p1) + 0.3 * Math.sin(3 * th + L.p2) + 0.15 * Math.sin(5 * th + L.p3)));
       const e0 = Math.sqrt(d2) - Rt * 1.08;
-      const e = L.fixed && e0 > 0 ? e0 * FIXED_BANK_SCALE : e0;
+      const e = L.poly ? polyDist(L.poly, x, z) : L.fixed && e0 > 0 ? e0 * FIXED_BANK_SCALE : e0;
       if (e < out.d) { out.d = e; out.level = L.level; }
     }
   }
@@ -148,6 +167,14 @@ export class LakeSet {
       const dz = z - L.z;
       const d2 = dx * dx + dz * dz;
       if (d2 > L.reject2) continue;
+      if (L.poly) {
+        const sd = polyDist(L.poly, x, z);
+        if (sd >= 48) continue;
+        const prof = sd < 0 ? L.level - L.depth * smoothstep(0, 60, -sd) : L.level + 0.35 * sd;
+        out.h = prof + (out.h - prof) * (sd < 0 ? 0 : smoothstep(0, 48, sd));
+        if (sd < 8) { out.water = L.level; out.fx = 0; out.fz = 0; }
+        continue;
+      }
       const d = Math.sqrt(d2);
       const th = Math.atan2(dz, dx);
       const Rt = L.R * (1 + L.wobble * (0.55 * Math.sin(2 * th + L.p1) + 0.3 * Math.sin(3 * th + L.p2) + 0.15 * Math.sin(5 * th + L.p3)));

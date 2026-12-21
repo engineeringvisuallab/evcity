@@ -1465,6 +1465,7 @@ export class RoadNetwork {
       // RE-9 (user: 'bridge remove, ground e road'): J1-E viaduct station range 2768.5 .. 2880.4 (= stem d 156 .. 268 from the T) is NOT registered as a structure: the finished heights stay, the terrain follows (embankment, daylight slopes).
       const armData = Config.roads.junctionRteArmGround.enabled && a.name === 'J1-E' ? { ...a, structs: a.structs.filter(([s0, s1]) => !(s0 >= 2750 && s1 <= 2900)) } : a;
       this.bridgeArm(this.roads[this.roads.length - 1], armData);
+      if (a.name === 'J1-E') this.bridgeWetGaps(this.roads[this.roads.length - 1]); // 21 Dec 2026: the enlarged east lake gets a deck wherever the design has none
     }
   }
 
@@ -1548,6 +1549,7 @@ export class RoadNetwork {
     const el = (kind: string): number => c.elements.find((e) => e.kind === kind)?.width ?? 0;
     const sec = { halfWidth: c.pavementEdge, medianHalf: el('median'), shyMedian: el('shoulder-in'), laneW: c.laneW, lanesPerDir: c.lanesPerDir, shyOuter: el('shoulder-out'), shoulder: el('ditch') };
     for (const d0 of R4_NEW_LINE_DATA) {
+      if (Config.roads.r4Removed.includes(d0.name)) continue;
       let d = d0;
       const trim = j300Active() ? J300_TRIM_ROADS.find((q) => q.name === d0.name) : undefined; // J9-a: drop the old stub between the J4-R4 join and the ring (the R4 arm replaces it)
       if (trim) { const tl = trimLineAtPoint(d0.pts, d0.ys, trim.x, trim.z); if (tl) { bendTailToHeading(tl.pts, j300R4JoinHeading()); /* J10 step 0: last 90 m turn into the arm heading (switch ON only) */ const structs = d0.structs?.filter((q) => q[1] <= tl.keptLength + 0.5); d = { ...d0, pts: tl.pts, ys: tl.ys, s: d0.s.slice(0, tl.pts.length), structs: structs && structs.length ? structs : undefined }; } }

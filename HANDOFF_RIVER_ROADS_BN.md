@@ -116,3 +116,9 @@ pani | wall + railing | park + walkway ~20 m (gach, bench, lamp) | footpath 3 m 
 ## 15. 4 lane (21 Dec 2026, user screenshot)
 - `R6-RVW1/2`, `R6-RVE1/2` ar `R6-16` ekhon 4 lane (R4 section); naam R6-* e ache (`RoadNetwork.layoutR6Roads`). Road level / centreline bodlay nai.
 - Screenshot e rail purono (J1-E er niche): v1.1 rail file game e boshse kina user ke jachai korte hobe.
+
+## 16. East lake boro + R6-16 / R4-13 bad (21 Dec 2026, user screenshot)
+- Lake (1020,390): R 120 gol -> `Lakes.ts EAST_LAKE_POLY` (screenshot camera fit), prai 0.15 km2, level 27.14 same. Housing ar baganbari (850,480) shukna rakha.
+- J1-E: lake er upor baki faka tukra te bridge (`bridgeWetGaps`).
+- R6-16 off (`roads.r6Link.enabled=false`), R4-13 off (`roads.r4Removed`). R6-8 uttor mukh ar R2-43 matha ekhon khola.
+- PASS: tsc, build, road-bridges, bigwater, river-reconnect. Game e dekha hoy nai.
