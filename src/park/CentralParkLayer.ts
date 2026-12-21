@@ -296,22 +296,27 @@ export class CentralParkLayer {
 
   private benches(s: Soup): void {
     for (const b of parkBenches()) {
-      const y = this.groundAt(b.x, b.z);
       const c = Math.cos(b.yaw), sn = Math.sin(b.yaw); // b.yaw = polar angle of the bench: (c, sn) points away from the fountain
-      const yaw = Math.atan2(-c, -sn); // box local +z = towards the fountain, local x = along the promenade
-      s.box(b.x, y + 0.46, b.z, 0.9, 0.035, 0.24, yaw, WOOD); // seat
-      s.box(b.x + c * 0.22, y + 0.78, b.z + sn * 0.22, 0.9, 0.2, 0.025, yaw, WOOD); // back, on the promenade side
-      for (const sx of [-0.8, 0.8]) s.box(b.x - sn * sx, y + 0.22, b.z + c * sx, 0.04, 0.22, 0.22, yaw, IRON); // legs
+      addBench(s, b.x, this.groundAt(b.x, b.z), b.z, c, sn);
     }
   }
 
   private lamps(s: Soup, glow: Soup): void {
-    for (const l of parkLamps()) {
-      const y = this.groundAt(l.x, l.z);
-      s.box(l.x, y + 0.2, l.z, 0.2, 0.2, 0.2, 0, IRON); // base
-      s.box(l.x, y + 1.9, l.z, 0.055, 1.7, 0.055, 0, IRON); // post
-      s.box(l.x, y + 3.75, l.z, 0.24, 0.05, 0.24, 0, IRON); // cap
-      glow.box(l.x, y + 3.5, l.z, 0.17, 0.2, 0.17, 0, col(0xffedb8)); // lantern
-    }
+    for (const l of parkLamps()) addLamp(s, glow, l.x, this.groundAt(l.x, l.z), l.z);
   }
+}
+
+/** Bench at (x, y, z); (c, sn) = unit vector from the front of the bench to its back. */
+export function addBench(s: Soup, x: number, y: number, z: number, c: number, sn: number): void {
+  const yaw = Math.atan2(-c, -sn);
+  s.box(x, y + 0.46, z, 0.9, 0.035, 0.24, yaw, WOOD); // seat
+  s.box(x + c * 0.22, y + 0.78, z + sn * 0.22, 0.9, 0.2, 0.025, yaw, WOOD); // back
+  for (const sx of [-0.8, 0.8]) s.box(x - sn * sx, y + 0.22, z + c * sx, 0.04, 0.22, 0.22, yaw, IRON); // legs
+}
+
+export function addLamp(s: Soup, glow: Soup, x: number, y: number, z: number): void {
+  s.box(x, y + 0.2, z, 0.2, 0.2, 0.2, 0, IRON); // base
+  s.box(x, y + 1.9, z, 0.055, 1.7, 0.055, 0, IRON); // post
+  s.box(x, y + 3.75, z, 0.24, 0.05, 0.24, 0, IRON); // cap
+  glow.box(x, y + 3.5, z, 0.17, 0.2, 0.17, 0, col(0xffedb8)); // lantern
 }

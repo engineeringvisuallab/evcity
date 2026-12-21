@@ -1,5 +1,6 @@
 import { inFishingZone } from '../fishing/site';
 import { inPark, parkTreesInChunk } from '../park/CentralPark';
+import { inRiverWalk } from '../park/RiverWalk';
 import { hkLoopTrees, inHkGarden, inHkInfield } from '../roads/ring/HkInfieldData';
 import { hkFrame, hkRamps } from '../roads/ring/HkRamps';
 import { Config } from '../core/Config';
@@ -198,7 +199,7 @@ export class TreePlacer {
     if (this.gen.railForm.inCorridor(x, z, 3)) return true;
     if (tunnelNoPlant(this.gen, x, z)) return true; // 2026-12-12: no tree in / over the open part of a road tunnel (mouth, cut, thin cover)
     if (inFishingZone(x, z)) return true; // the walk to the fishing bridge
-    if (inPark(x, z, 1)) return true; // the Central station park has its own planted trees (parkTreesInChunk)
+    if (inPark(x, z, 1) || inRiverWalk(x, z)) return true; // the Central station park has its own planted trees (parkTreesInChunk)
     if (inHkGarden(x, z, 1)) return true; // STEP HK-10c: the HK pond gardens have their own planted trees (below)
     if (inHkInfield(x, z, 1)) return true; // STEP HK-10d: the whole infield of the four HK loops is planted by hkLoopTrees (no random jungle tree)
     if (this.nearHkLoop(x, z)) return true; // HK-fix4: no tree on the loop ramps

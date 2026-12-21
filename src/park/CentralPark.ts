@@ -8,6 +8,7 @@
 //   8 sectors      each a LAWN with an oval flower BED (stone kerb): the bed has a main flower and, in the middle oval, a second one (two colours); flowering krishnachura / rain trees on the outer lawn (shade for the benches).
 // The hotel that stood here is gone (the user removed it). Anything that really stands in the park (rail piers / the viaduct footprint) is left alone by the callers
 // (railForm.inCorridor), not by this file.
+import { riverWalkTrees } from './RiverWalk';
 import { GrassType, TreeKind } from '../vegetation/TreeTypes';
 
 export const PARK = {
@@ -148,9 +149,8 @@ export function parkTrees(): ParkTree[] {
 
 /** Park trees inside the chunk whose minimum corner is (ox, oz), size S, as a list per kind (chunk-local x, y, z, scale, yaw, tint). `footY(h, kind, scale)` gives the trunk foot from the ground height. */
 export function parkTreesInChunk(ox: number, oz: number, S: number, groundAt: (x: number, z: number) => number, footY: (h: number, kind: number, scale: number) => number, free: (x: number, z: number) => boolean): { kind: number; v: number[] }[] {
-  if (ox > PARK.x + PARK.R || ox + S < PARK.x - PARK.R || oz > PARK.z + PARK.R || oz + S < PARK.z - PARK.R) return [];
   const out = new Map<number, number[]>();
-  for (const t of parkTrees()) {
+  for (const t of [...parkTrees(), ...riverWalkTrees()]) { // + RIVER WALK palms / shade trees
     if (t.x < ox || t.x >= ox + S || t.z < oz || t.z >= oz + S) continue;
     if (!free(t.x, t.z)) continue; // never into the railway viaduct / a road
     let l = out.get(t.kind);

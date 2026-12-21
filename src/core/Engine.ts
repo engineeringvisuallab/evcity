@@ -1,4 +1,5 @@
 import { tunnelBays } from '../roads/sealink/TunnelBays';
+import { RiverWalkLayer } from '../park/RiverWalkLayer';
 import { CentralParkLayer } from '../park/CentralParkLayer';
 import * as THREE from 'three';
 import { bootMark } from './BootTimer';
@@ -389,6 +390,7 @@ export class Engine {
   private stationSigns: StationSignLayer;
   private stationArch: THREE.Group | null = null;
   private centralPark: CentralParkLayer;
+  private riverWalk: RiverWalkLayer;
   private trainBoard: StationBoard;
   private trainAnnouncer: TrainAnnouncer;
   /** The player as a train passenger (F at a platform next to a standing train; F again at a station to get off). */
@@ -541,6 +543,7 @@ export class Engine {
     this.world.root.add(this.stationArch);
     this.hkGarden = new HkGardenLayer(this.world.root, (x, z) => this.world.terrain.heightAt(x, z)); // STEP HK-10c: empty unless Config.roads.hatikamrul.enabled
     this.centralPark = new CentralParkLayer(this.world.root, (x, z) => this.world.terrain.heightAt(x, z)); // 2026-11-22: park + fountain inside the Central station ring
+    this.riverWalk = new RiverWalkLayer(this.world.root, (x, z) => this.world.terrain.heightAt(x, z), roads); // promenade on both river banks
     this.trainBoard = new StationBoard(this.trains.fleet, this.rail);
 
     bootMark('roads & bridges');
@@ -605,7 +608,7 @@ export class Engine {
     // ROAD SIGN BOARDS: overhead gantries with Bangla + English boards (both faces); posts and bases are solid
     this.roadSigns = new RoadSignLayer(this.world.root);
     this.roadSignPhysics = new SignPhysics(physics, this.world.origin, this.roadSigns.solidGroups);
-    this.ringStructurePhysics = new RingStructurePhysics(physics, this.world.origin, [...this.ringStructures.solids, ...this.stackJ1.solids, ...this.rteLayer.solids, ...this.j300Layer.solids, ...this.hkInterchange.solids, ...this.hkInterchange.safetySolids, ...this.hkInterchange.pavingSolids]);
+    this.ringStructurePhysics = new RingStructurePhysics(physics, this.world.origin, [...this.ringStructures.solids, ...this.riverWalk.solids, ...this.stackJ1.solids, ...this.rteLayer.solids, ...this.j300Layer.solids, ...this.hkInterchange.solids, ...this.hkInterchange.safetySolids, ...this.hkInterchange.pavingSolids]);
 
     bootMark('parking lots');
     // concrete jump ramps (airport runways): solid wedges for the reels slow-motion jumps
@@ -1784,6 +1787,7 @@ export class Engine {
     this.stationSigns.update(this.camera.position.x + this.world.origin.origin.x, this.camera.position.z + this.world.origin.origin.z);
     this.roadSigns.update(this.camera.position.x + this.world.origin.origin.x, this.camera.position.z + this.world.origin.origin.z);
     this.centralPark.update(this.camera.position.x + this.world.origin.origin.x, this.camera.position.z + this.world.origin.origin.z);
+    this.riverWalk.update(this.camera.position.x + this.world.origin.origin.x, this.camera.position.z + this.world.origin.origin.z);
     this.hkGarden.update(this.camera.position.x + this.world.origin.origin.x, this.camera.position.z + this.world.origin.origin.z);
     const board = this.trainBoard.update(px, pz);
     this.hud.setTrainBoard(board ? formatBoard(board) : null);
@@ -2474,6 +2478,7 @@ export class Engine {
     if (this.stationArch) { this.world.root.remove(this.stationArch); this.stationArch.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); }); }
     this.roadSigns.dispose();
     this.centralPark.dispose();
+    this.riverWalk.dispose();
     this.hkGarden.dispose();
     this.trains.dispose();
     this.trainLayer.dispose();
