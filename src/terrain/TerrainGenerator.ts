@@ -1,3 +1,4 @@
+import { userRiverDist } from './UserRiver';
 import { Config } from '../core/Config';
 import { Seed, mulberry32 } from '../world/Seed';
 import { Noise2D } from './Noise';
@@ -458,7 +459,7 @@ export class TerrainGenerator {
     // BIG WATER (LAST of all, gives way to roads / junction pads like the pads above): wider rivers + the middle hill lake
     if (this.bigWater.active && this.bigWater.near(x, z)) {
       this.roads.maskAt(x, z, 1, this.bwMask);
-      const k = this.roads.liftedDeckAt(x, z) ? 1 : 1 - this.bwMask[1];
+      const k = this.roads.liftedDeckAt(x, z) || userRiverDist(x, z) < 0 ? 1 : 1 - this.bwMask[1]; // every road in the widened river is on a deck: no earth dam
       if (k > 0) this.bigWater.apply(x, z, out, k);
     }
   }

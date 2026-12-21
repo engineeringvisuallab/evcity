@@ -1,3 +1,4 @@
+import { USER_RIVER_LEVEL, userRiverDist } from '../terrain/UserRiver';
 import { Config } from '../core/Config';
 import { ROAD_CORRECTIONS, ROAD_FIXES, replaceCorner, straightenThrough, type RoadFix } from './RoadCorrections';
 import { DISTRICT_LINKS, DISTRICT_LINK_SNAP, ISLAND_PLAN, MAIN_EDGES, MAIN_NODES, PRIMARY, SECONDARY } from './RoadPlan';
@@ -1711,6 +1712,7 @@ export class RoadNetwork {
       this.natural(r.xs[i], r.zs[i], this.scratch);
       const w = this.scratch.water;
       if (!Number.isNaN(w) && this.scratch.h < w + 0.3 && this.scratch.h > 2) lev[i] = w;
+      if (userRiverDist(r.xs[i], r.zs[i]) < 0) lev[i] = USER_RIVER_LEVEL; // 21 Dec 2026: the river widened to the yellow line
     }
     const ap = Math.ceil(STRUCT.approach / r.step);
     const zones: { a: number; b: number }[] = [];

@@ -122,3 +122,9 @@ pani | wall + railing | park + walkway ~20 m (gach, bench, lamp) | footpath 3 m 
 - J1-E: lake er upor baki faka tukra te bridge (`bridgeWetGaps`).
 - R6-16 off (`roads.r6Link.enabled=false`), R4-13 off (`roads.r4Removed`). R6-8 uttor mukh ar R2-43 matha ekhon khola.
 - PASS: tsc, build, road-bridges, bigwater, river-reconnect. Game e dekha hoy nai.
+
+## 17. S2: nodi holud line porjonto (21 Dec 2026, user: "river er upore ja ja pore sob remove / relocate")
+- `src/terrain/UserRiver.ts`: holud line polygon (0.43 km2, level 14.9), puro ta pani. Off korte BigWater / filter theke soraben.
+- 11 building bad, 10 pole + 10 tower par e sorano, R2-19 e bridge (24 m), J1-E bridge er niche mati er baadh bad.
+- road-bridges 10/10, river-reconnect OK, tsc, build PASS. bigwater-test er 1 FAIL iccha kore: J1-E 19 + R2-19 3 ta road point er niche ekhon pani (bridge).
+- Game e dekha hoy nai: rail pier, power wire, J1-E bridge check korte hobe.

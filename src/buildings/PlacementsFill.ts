@@ -4,6 +4,7 @@
 import type { BuildingPlacement } from './Placements';
 
 import { notRiverRemoved } from './RiverRemoved';
+import { outOfUserRiver } from '../terrain/UserRiver';
 const FILL_RAW: readonly BuildingPlacement[] = [
   { id: 'villa', x: 743.2, z: 155.6, yaw: -1.0553, W: 24, D: 28, zone: 's0-suburb', seed: 563237 },
   { id: 'house-tin', x: 758.8, z: 186.4, yaw: -1.0429, W: 11, D: 12, zone: 's0-green', seed: 197897 },
@@ -393,4 +394,4 @@ const FILL_RAW: readonly BuildingPlacement[] = [
   { id: 'townhouse-3', x: -590.5, z: -53.7, yaw: 0.0236, W: 10, D: 12, zone: 's0-suburb', seed: 507522 }, // PLOTS: moved from (-586.5, -55.7) into free plot land
 ];
 /** RIVER x2: the fill buildings that stand in the widened river / its park are dropped (RiverRemoved.ts). */
-export const FILL_PLACEMENTS: readonly BuildingPlacement[] = FILL_RAW.filter(notRiverRemoved);
+export const FILL_PLACEMENTS: readonly BuildingPlacement[] = FILL_RAW.filter(notRiverRemoved).filter(outOfUserRiver);

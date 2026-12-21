@@ -1,3 +1,4 @@
+import { USER_RIVER_LEVEL, userRiverDist } from './UserRiver';
 import { Config } from '../core/Config';
 import type { TerrainSample } from './Lakes';
 import type { RiverNetwork } from './RiverNetwork';
@@ -334,6 +335,7 @@ export class BigWater {
   /** Cheap pre-check: can the layer change the ground at (x, z)? */
   near(x: number, z: number): boolean {
     if (!this.planned) return false;
+    if (userRiverDist(x, z) < 30) return true;
     if (x > this.hx0 && x < this.hx1 && z > this.hz0 && z < this.hz1) return true;
     if (x > this.nx0 && x < this.nx1 && z > this.nz0 && z < this.nz1) return true;
     return this.cellsIdx.has((Math.floor(x / this.GC) + 200) * 1000 + (Math.floor(z / this.GC) + 200));
@@ -343,6 +345,14 @@ export class BigWater {
   apply(x: number, z: number, out: TerrainSample, keep: number): void {
     if (!this.planned || keep <= 0) return;
     this.applyRiver(x, z, out, keep);
+    const sd = userRiverDist(x, z);
+    if (sd < 30) {
+      const ws = USER_RIVER_LEVEL;
+      const nh = sd < 0 ? ws + 0.4 - 6 * smoothstep(0, 40, -sd) : ws + 0.4 + 0.22 * sd;
+      const target = sd < 0 ? nh : nh + (out.h - nh) * smoothstep(0, 30, sd);
+      if (target < out.h) out.h += (target - out.h) * keep;
+      if (sd < 0) { out.water = ws; if (!out.fx && !out.fz) { out.fx = -0.4; out.fz = 0.7; } }
+    }
     if (x > this.hx0 && x < this.hx1 && z > this.hz0 && z < this.hz1) this.applyHill(x, z, out, keep, HILL_LAKE_POLY, Config.terrain.bigWater.hill);
     if (x > this.nx0 && x < this.nx1 && z > this.nz0 && z < this.nz1) this.applyHill(x, z, out, keep, NORTH_LAKE_POLY, Config.terrain.bigWater.northLake);
   }
