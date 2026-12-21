@@ -1,5 +1,5 @@
-import { setWalkLevels } from '../park/RiverWalk';
-import { userRiverDist } from './UserRiver';
+import { setWalkLevels, walkFill } from '../park/RiverWalk';
+import { USER_RIVER_LEVEL, userRiverDist } from './UserRiver';
 import { Config } from '../core/Config';
 import { Seed, mulberry32 } from '../world/Seed';
 import { Noise2D } from './Noise';
@@ -463,6 +463,12 @@ export class TerrainGenerator {
       this.roads.maskAt(x, z, 1, this.bwMask);
       const k = this.roads.liftedDeckAt(x, z) || userRiverDist(x, z) < 0 ? 1 : 1 - this.bwMask[1]; // every road in the widened river is on a deck: no earth dam
       if (k > 0) this.bigWater.apply(x, z, out, k);
+    }
+    // W1: real earth under the river walkway (after the river carve; only adds earth)
+    const rd = userRiverDist(x, z);
+    if (rd > -8 && rd < 80 && (Number.isNaN(out.water) || rd < 3 || out.water <= USER_RIVER_LEVEL + 0.1)) { // higher water = a stream / nala: stays open
+      const h = walkFill(x, z, out.h);
+      if (h > out.h) { out.h = h; out.water = NaN; out.fx = 0; out.fz = 0; }
     }
   }
 

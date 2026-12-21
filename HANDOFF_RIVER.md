@@ -146,3 +146,5 @@ River er pashe (water edge theke 15..130 m) cholche emon road stretch >= 150 m: 
 - Check: tsc ok; r6-game-check, b7-r6new-check, b7-r4new-check, road-bridges-check, r6-profile-check ager moto (notun fail nai); bigwater-test + river-reconnect-test ALL OK.
 - NOT done: junction pad / tapering at the two joints (R4-13 4 lane -> R6-16 6 lane step), road sign, fuel station, AI traffic graph check; game e dekha NOT verified.
 - "6 lane road M8 a shesh hobe": R6-8 er dokkhin mukh J1-E (JX-2) te, J1-E M8 e ses; ei link diye R4-13 city road er sathe juro. Alada M8-e direct line chaile bolte hobe.
+
+## W1 (21 Dec 2026): walkway real terrain. CHANGES_RIVER_FILL_W1_BN.md dekho.

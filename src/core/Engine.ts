@@ -543,7 +543,7 @@ export class Engine {
     this.world.root.add(this.stationArch);
     this.hkGarden = new HkGardenLayer(this.world.root, (x, z) => this.world.terrain.heightAt(x, z)); // STEP HK-10c: empty unless Config.roads.hatikamrul.enabled
     this.centralPark = new CentralParkLayer(this.world.root, (x, z) => this.world.terrain.heightAt(x, z)); // 2026-11-22: park + fountain inside the Central station ring
-    this.riverWalk = new RiverWalkLayer(this.world.root, (x, z) => this.world.terrain.heightAt(x, z), roads); // promenade on both river banks
+    this.riverWalk = new RiverWalkLayer(this.world.root, (x, z) => this.world.terrain.heightAt(x, z)); // promenade on both river banks
     this.trainBoard = new StationBoard(this.trains.fleet, this.rail);
 
     bootMark('roads & bridges');

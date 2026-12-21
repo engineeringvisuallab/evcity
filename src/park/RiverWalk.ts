@@ -5,7 +5,7 @@ import { TreeKind } from '../vegetation/TreeTypes';
 import type { ParkTree } from './CentralPark';
 
 export const WALK = { y: 17.0, water: -10, land: 2, step: 4, balconyEvery: 30, lampEvery: 6, benchEvery: 5, buoyEvery: 12 }; // *Every = in samples of `step` m
-export interface WalkPt { x: number; z: number; nx: number; nz: number; s: number; y: number; e: number } // y = deck level, e = land edge (d) of the walkway // n = unit normal towards the land
+export interface WalkPt { x: number; z: number; nx: number; nz: number; s: number; y: number; e: number; open?: boolean } // y = deck level, e = land edge (d) of the walkway // n = unit normal towards the land
 
 function bank(line: readonly (readonly [number, number])[]): WalkPt[] {
   const cum = [0];
@@ -28,6 +28,27 @@ function bank(line: readonly (readonly [number, number])[]): WalkPt[] {
 }
 
 let banks: WalkPt[][] | null = null;
+// W1: the walkway stands on filled earth. FILL_FROM: terrain cells must not stick out beyond the wall at WALK.water
+const FILL_FROM = WALK.water + 5, CELL = 32;
+let grid: Map<string, WalkPt[]> | null = null;
+
+/** filled ground height (never lower than h: earth is only added) */
+export function walkFill(x: number, z: number, h: number): number {
+  if (!grid) return h;
+  let p: WalkPt | undefined, best = Infinity;
+  const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL);
+  for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) for (const q of grid.get(`${cx + i},${cz + j}`) ?? []) {
+    const d = (q.x - x) ** 2 + (q.z - z) ** 2;
+    if (d < best) { best = d; p = q; }
+  }
+  if (!p || p.open) return h;
+  const d = (x - p.x) * p.nx + (z - p.z) * p.nz, along = Math.abs((x - p.x) * p.nz - (z - p.z) * p.nx);
+  if (d < FILL_FROM || along > 6) return h;
+  const top = p.y - 0.15;
+  if (d <= p.e + 0.5) return Math.max(h, top);
+  return p.e > WALK.land ? h : Math.max(h, top - (d - p.e) * 0.5); // no road: earth slope 1:2
+}
+
 /** the two banks (the two end caps of the outline are left open) */
 export const walkBanks = (): WalkPt[][] => (banks ??= [bank(USER_RIVER_POLY.slice(0, 11)), bank(USER_RIVER_POLY.slice(11))]);
 export const walkAt = (p: WalkPt, d: number): [number, number] => [p.x + p.nx * d, p.z + p.nz * d];
@@ -60,6 +81,22 @@ export function setWalkLevels(roads: readonly BankRoad[]): void {
       p.y = lo === undefined ? found[hi!] : hi === undefined ? found[lo] : found[lo] + ((found[hi] - found[lo]) * (i - lo)) / (hi - lo);
     });
     for (let i = 1; i < b.length; i++) b[i].y = Math.max(b[i - 1].y - 0.24, Math.min(b[i - 1].y + 0.24, b[i].y)); // at most 6 %
+  }
+  // a road inside the strip at or below walkway level keeps its place: no fill, no walkway there
+  const near = roads.filter((r) => !r.name.startsWith('R6-RV'));
+  grid = new Map();
+  for (const b of walkBanks()) for (const p of b) {
+    p.open = near.some((r) => {
+      for (let i = 0; i < r.xs.length; i++) {
+        const dx = r.xs[i] - p.x, dz = r.zs[i] - p.z;
+        if (Math.abs(dx) > 90 || Math.abs(dz) > 90 || r.ys[i] > p.y + 5) continue;
+        const d = dx * p.nx + dz * p.nz;
+        if (Math.abs(dx * p.nz - dz * p.nx) < r.halfWidth + 4 && d > WALK.water - r.halfWidth && d < p.e + r.halfWidth) return true;
+      }
+      return false;
+    });
+    const k = `${Math.floor(p.x / CELL)},${Math.floor(p.z / CELL)}`;
+    (grid.get(k) ?? grid.set(k, []).get(k)!).push(p);
   }
   trees = null;
 }
