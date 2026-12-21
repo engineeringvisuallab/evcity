@@ -306,8 +306,8 @@ export class TerrainGenerator {
     // RIVER x2: inside the reach box the keep-clear of things that are only PLANNED (not built) or thin (planned centrelines, housing streets, power towers, poles) is cut to about the thing's own width + 8 m,
     // so the river can reach the yellow line there; the real roads, bridges, buildings, rails and plot pads keep their full margin.
     const tight = (x: number, z: number, r: number, t: number): number => (X2.enabled && X2.tightPlanned && x > RC.x0 && x < RC.x1 && z > RC.z0 && z < RC.z1 ? Math.min(r, Math.max(2, t)) : r);
-    const MG = Config.terrain.bigWater.river.bankMargin; // radius = wanted road-centre-to-water gap - bankMargin (the layer adds bankMargin again)
-    const tightCls: Record<string, number> = { 6: 42 - MG, 4: 36 - MG, 2: 32 - MG, A: 32 - MG, C: 28 - MG, L: 24 - MG };
+    const MG = X2.reachMargin; // radius = wanted road-centre-to-water gap - reachMargin (the layer adds reachMargin again)
+    const tightCls: Record<string, number> = { 6: 50 - MG, 4: 44 - MG, 2: 40 - MG, A: 40 - MG, C: 34 - MG, L: 30 - MG };
     const lineT = (pts: ReadonlyArray<ReadonlyArray<number | string>>, r: number, t: number): void => {
       for (let i = 0; i < pts.length; i++) {
         const px = pts[i][0] as number, pz = pts[i][1] as number;
@@ -318,15 +318,15 @@ export class TerrainGenerator {
       }
     };
     for (const r of CENTRE_ROADS) lineT(r.pts, cls[String(r.cls)] ?? 40, tightCls[String(r.cls)] ?? 24); // planned centrelines (not built yet): keep clear
-    for (const r of HOUSING_STREETS) lineT(r.pts, cls[r.cls] ?? 30, 26 - MG);
-    for (const p of POWER_LINES) lineT(p.towers, 50, 8);
-    for (const p of POLE_LINES) lineT(p.poles, 40, 3);
+    for (const r of HOUSING_STREETS) lineT(r.pts, cls[r.cls] ?? 30, 34 - MG);
+    for (const p of POWER_LINES) lineT(p.towers, 50, 16 - MG);
+    for (const p of POLE_LINES) lineT(p.poles, 40, 12 - MG);
     const m = this.bwMask;
     const blocked = (x: number, z: number): boolean => {
       if (this.roads.liftedDeckAt(x, z)) return false; // under the inside of a lifted bridge deck the river may be widened
       this.roads.vegMaskAt(x, z, 1, m);
       if (m[0] > 0 || m[1] > 0.01) return true;
-      if (this.railForm.inCorridor(x, z, 50)) return true;
+      if (this.railForm.inCorridor(x, z, Config.terrain.bigWater.river.x2.enabled && x > Config.terrain.bigWater.river.x2.reach.x0 && x < Config.terrain.bigWater.river.x2.reach.x1 && z > Config.terrain.bigWater.river.x2.reach.z0 && z < Config.terrain.bigWater.river.x2.reach.z1 ? Config.terrain.bigWater.river.x2.railKeep : 50)) return true;
       if (this.airport.near(x, z) || this.airportSea.near(x, z) || this.army.near(x, z) || this.mall.near(x, z) || this.evlab.near(x, z)
         || this.library.near(x, z) || this.protoBuilding.near(x, z) || this.agro.near(x, z) || this.stationPads.near(x, z) || this.farmPads.near(x, z) || hkPadNear(x, z)) return true;
       for (const s of this.infra) if (s.near(x, z)) return true;

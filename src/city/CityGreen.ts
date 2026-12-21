@@ -27,7 +27,7 @@ export class CityGreen {
   /** Greenness 0..1 at world (x, z). `fadeOut` = soft edge outside the city (m). */
   at(x: number, z: number, fadeOut: number = Config.terrain.cityGreen.fadeOut): number {
     let best = hkLawnAt(x, z); // STEP HK-10b: the striped lawns inside the Hatikamrul east loops (0 with the switch OFF)
-    if (this.gen) best = Math.max(best, this.gen.bigWater.parkAt(x, z)); // RIVER PARK (2026-12-20): lawn beside the widened river
+    if (this.gen) best = Math.max(best, Math.min(1, this.gen.bigWater.parkCode(x, z))); // RIVER PARK (2026-12-20): lawn beside the widened river
     if (best >= 1) return 1;
     for (let i = 0; i < this.sites.length; i++) {
       const d = Math.hypot(x - this.sites[i].x, z - this.sites[i].z);
@@ -81,7 +81,9 @@ export function buildCityMask(gen: TerrainGenerator, cx: number, cz: number, n: 
   let any = false;
   for (let j = 0; j < vn; j++) {
     for (let i = 0; i < vn; i++) {
-      const v = green.at(ox + i * step, oz + j * step, G.fadeOut) * G.amount;
+      let v = green.at(ox + i * step, oz + j * step, G.fadeOut) * G.amount;
+      const pk = gen.bigWater.parkCode(ox + i * step, oz + j * step); // RIVER PARK: 1..3 = lawn / promenade paving (see TerrainMaterial)
+      if (pk > 0) v = pk;
       if (v > 0) any = true;
       mask[j * vn + i] = v;
     }

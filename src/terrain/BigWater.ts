@@ -18,6 +18,8 @@ import type { RiverNetwork } from './RiverNetwork';
  * Everything is a pure function of the world seed (every worker builds the same plan). `Config.terrain.bigWater.enabled = false` -> the old world exactly.
  */
 
+/** bank points of the river fishing ghats (FishTrade.ts LANDING_DEFS): the widened water keeps 3 m away from them */
+const GHAT_BANKS: ReadonlyArray<readonly [number, number]> = [[103, 1007], [503, 410], [2834, -1072]];
 const smoothstep = (a: number, b: number, x: number): number => {
   const t = x <= a ? 0 : x >= b ? 1 : (x - a) / (b - a);
   return t * t * (3 - 2 * t);
@@ -208,7 +210,9 @@ export class BigWater {
       if (dl < 1e-6) continue;
       const ux = n.dx / dl, uz = n.dz / dl; // river direction
       const px = -uz, pz = ux; // across the river
-      const clr = clearanceAt(n.x, n.z) - (n.boost ? cfg.boostMargin : cfg.bankMargin);
+      const X2m = cfg.x2, inReach = X2m.enabled && n.x > X2m.reach.x0 && n.x < X2m.reach.x1 && n.z > X2m.reach.z0 && n.z < X2m.reach.z1;
+      // RIVER x2 (user OK 2026-12-21): inside the reach box the water may come to `reachMargin` m of a road / building / rail (was bankMargin 25 m); a bridge approach (boost) keeps its own margin
+      const clr = clearanceAt(n.x, n.z) - (n.boost ? cfg.boostMargin : inReach ? Math.min(cfg.bankMargin, X2m.reachMargin) : cfg.bankMargin);
       /** wanted half width for one parameter set (cap, relief) */
       const want = (factor: number, add: number, maxHalf: number, relief: number): number => {
         const cap = Math.min(maxHalf, n.hw * factor + add);
@@ -230,6 +234,8 @@ export class BigWater {
         const w2 = want(x2.factor, x2.add, x2.maxHalfWidth, x2.relief);
         w = Math.max(w, Math.min(w2, Math.max(w, n.hw) * x2.mult));
       }
+      // the 3 river fishing ghats (FishTrade.ts LANDING_DEFS bank points) stay dry: the water edge never comes closer than 3 m to a bank point
+      for (const gb of GHAT_BANKS) { const gd = Math.hypot(n.x - gb[0], n.z - gb[1]); if (gd < 120) w = Math.min(w, Math.max(n.hw, gd - 3)); }
       n.excess = Math.max(0, w - n.hw);
       if (n.excess < cfg.minExcess) n.excess = 0;
     }
@@ -298,8 +304,9 @@ export class BigWater {
     this.planned = true;
   }
 
-  /** RIVER PARK: 0..1 = lawn strip beside the (widened) water, `width` m wide, soft over the last 8 m. Only inside Config...x2.reach. */
-  parkAt(x: number, z: number): number {
+  /** RIVER PARK code for the terrain shader (aCity): 0 = no park; 1 + lawn (0..1) + promenade paving (0..1). lawn = clamp(code - 1), paving = clamp(code - 2).
+   *  From the water edge: 2 m grass-free bank, then `pathWidth` m of paving, lawn out to `width` m. Only inside Config...x2.reach. */
+  parkCode(x: number, z: number): number {
     if (!this.planned) return 0;
     const X2 = Config.terrain.bigWater.river.x2;
     if (!X2.enabled || !X2.park.enabled) return 0;
@@ -316,9 +323,12 @@ export class BigWater {
       const e = Math.hypot(q.ax + dx * t - x, q.az + dz * t - z) - (q.w2A + (q.w2B - q.w2A) * t);
       if (e < best) best = e;
     }
-    const w = X2.park.width;
-    if (best < 2 || best > w) return 0;
-    return smoothstep(2, 6, best) * (1 - smoothstep(w - 8, w, best));
+    const w = X2.park.width, pe = X2.park.pathWidth + 4;
+    if (best < 1.5 || best > w) return 0;
+    const bank = smoothstep(1.5, 4, best);
+    const lawn = bank * (1 - smoothstep(w - 8, w, best));
+    const path = bank * (1 - smoothstep(pe, pe + 4, best));
+    return lawn > 0.001 ? 1 + lawn + path : 0;
   }
 
   /** Cheap pre-check: can the layer change the ground at (x, z)? */

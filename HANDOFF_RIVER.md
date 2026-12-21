@@ -130,3 +130,12 @@ River er pashe (water edge theke 15..130 m) cholche emon road stretch >= 150 m: 
 - Phol: extra pani 1.42 km2 (original 0.52); reach e nodi 3.56 km, tar 1.72 km ekhono ager width (railway / built road / hand building). Mean half width 32 -> 45 m.
 - Test: bigwater-test ALL OK (road 0/22587, building 0/474), river-reconnect-test ALL OK, tsc ok, 3 ghat ok. NOT verified: game e dekha.
 - 6 lane road extension (M8 porjonto): NOT done, kon line / kothay theke shuru bujha jay ni (screenshot theke). Need: road er start (existing road shesh) er X, Z.
+
+### 9.6 Fix: "kono change dekhteci na" (21 Dec 2026, user OK: margin komano)
+- Dekha jay ni karon: (1) park lawn er rong shahor er lawn er motoi (kono parthokko na), (2) nodi aro choura hoy ni: 25 m margin + power tower / planned road / railway keep-clear.
+- Ekhon: `x2.reachMargin 12` (road / building / rail theke pani min 12 m, ager 25), `x2.railKeep 30` (rail line theke, ager 50), planned road / housing street / tower / pole er "road-centre theke pani" gap `TerrainGenerator.planBigWater` e (6 lane 50 m, 4 lane 44, 2 lane 40, A 40, C 34, L 30, housing 34, tower 16, pole 12). Power tower gulo nodir pashe chhilo, oitai sobcheye boro limiter chhilo.
+- Park (shader): `BigWater.parkCode` -> aCity 1..3: 1..2 lawn (ujjol shobuj), 2..3 promenade paving (hal-ka dhusor, nodi theke 4..14 m), lawn 40 m porjonto. `TerrainMaterial.ts` e "RIVER PARK" block. Vertex 5 m jaal, tai path 10 m choura (path er sharp edge hoy na); asol path mesh / railing / lamp / bench = Step P3 / P4, TODO.
+- Phol: extra pani 1.46 km2; reach e mean half width 32 -> 51 m (1.6x); median wet width 126 m. 106 building remove (`RiverRemoved.ts`, scripts/river-clear-buildings.ts, 3 bar chalale stable). Test: bigwater-test ALL OK (road 0/22587, building 0/465), river-reconnect ALL OK, tsc ok, ghat ok.
+- Je jayga ekhono ager width: railway pashe, built road / bridge approach, hand-placed + plot building (ei gulo remove kora hoy ni). 2.25x shob jayga te korte hole rail / road / bridge soranor deal.
+- 6 lane road extension: NOT done (shuru-r X, Z lagbe).
+- 9.6b: 3 ta nodi ghat er bank point (103,1007), (503,410), (2834,-1072) theke pani min 3 m dure thake (`GHAT_BANKS` in BigWater.ts); noile old-river ghat er bank pani te dube jachchilo.

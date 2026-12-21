@@ -215,6 +215,15 @@ const FRAG_COLOR = /* glsl */ `
     cs = mix(cs, vec3(0.66, 0.63, 0.56), wetBand * 0.7);
     col = mix(col, cs, charSand);
   }
+  // RIVER PARK (2026-12-21): vCity 1..2 = park lawn, 2..3 = promenade paving (BigWater.parkCode): a bright park green and a light paved walkway beside the widened river
+  if (vCity >= 1.0) {
+    float pLawn = clamp(vCity - 1.0, 0.0, 1.0);
+    float pPath = clamp(vCity - 2.0, 0.0, 1.0);
+    vec3 pg = mix(vec3(0.16, 0.40, 0.11), vec3(0.25, 0.51, 0.17), nMid * 0.6 + nHi * 0.4);
+    vec3 pv = mix(vec3(0.60, 0.58, 0.54), vec3(0.72, 0.70, 0.65), nHi);
+    col = mix(col, pg, pLawn * 0.95);
+    col = mix(col, pv, pPath * 0.97);
+  }
   // SEABED (sea below sea level, lakes / rivers below the water level near the camera): rippled sand, dark algae patches,
   // fading into blue-green gloom with depth - instead of a plain dark mud.
   float inW = smoothstep(-0.1, 0.4, uWaterY - h);
