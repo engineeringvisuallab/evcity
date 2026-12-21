@@ -44,7 +44,7 @@ export function walkFill(x: number, z: number, h: number): number {
   if (!p || p.open) return h;
   const d = (x - p.x) * p.nx + (z - p.z) * p.nz, along = Math.abs((x - p.x) * p.nz - (z - p.z) * p.nx);
   if (d < FILL_FROM || along > 6) return h;
-  const top = p.y - 0.15;
+  const top = p.y - (d < -1.5 ? 0.15 : 0.02); // under the paving: a bit lower; the green is the terrain itself
   if (d <= p.e + 0.5) return Math.max(h, top);
   return p.e > WALK.land ? h : Math.max(h, top - (d - p.e) * 0.5); // no road: earth slope 1:2
 }

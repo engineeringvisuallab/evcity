@@ -8,7 +8,7 @@ import type { RingSolid } from '../roads/ring/RingStructureLayer';
 const SHOW = 800, PIECE = 24; // samples per mesh
 const BED = USER_RIVER_LEVEL - 8; // wall foot, under the river bed
 const col = (h: number): THREE.Color => new THREE.Color(h);
-const STONE = col(0xcbc5b6), STONE2 = col(0xbdb6a6), BIKE = col(0x3f6f9e), GRASS = col(0x4f7a33), CONC = col(0x9d9a92), IRON = col(0x2d3035), BUOY = col(0xe8641e);
+const STONE = col(0xcbc5b6), STONE2 = col(0xbdb6a6), BIKE = col(0x3f6f9e), CONC = col(0x9d9a92), IRON = col(0x2d3035), BUOY = col(0xe8641e);
 
 export class RiverWalkLayer {
   readonly solids: RingSolid[] = [];
@@ -61,16 +61,12 @@ export class RiverWalkLayer {
       strip(p, q, W, -4, 0, i % 2 ? STONE : STONE2);
       strip(p, q, -4, -1.8, 0, BIKE);
       strip(p, q, -1.8, -1.5, 0.12, CONC); // kerb
-      strip(p, q, -1.5, L, 0.06, GRASS);
-      flat(p, q, W, L);
+      flat(p, q, W, -1.5); // the green beyond is terrain only: one surface under the player
       // closed ends where the walkway stops (road crossing / high ground)
       if (i === 0 || open[i - 1]) wall(p, W, p, p.e);
       if (i + 2 >= b.length || open[i + 2]) wall(q, W, q, q.e);
       // land side: green verge up to the road edge; without a road, a short ramp to the ground
-      if (p.e > L && q.e > L) {
-        quad(s, [at(p, L, p.y + 0.02), at(q, L, q.y + 0.02), at(q, q.e, q.y + 0.02), at(p, p.e, p.y + 0.02)], GRASS);
-        quad(null, [at(p, L, p.y), at(q, L, q.y), at(q, q.e, q.y), at(p, p.e, p.y)], CONC);
-      } else {
+      if (!(p.e > L && q.e > L)) { // no road beside: short ramp or rail at the land edge
         const d2 = L + 2.5, g = (w: WalkPt): number => Math.min(w.y + 0.4, this.groundAt(...walkAt(w, d2)) + 0.05);
         const ramp: [number, number, number][] = [at(p, L, p.y), at(q, L, q.y), at(q, d2, g(q)), at(p, d2, g(p))];
         if (Math.min(g(p) - p.y, g(q) - q.y) > -2) { quad(s, ramp, STONE2); quad(null, ramp, CONC); } else rail(at(p, L, p.y), at(q, L, q.y));
