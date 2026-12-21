@@ -72,3 +72,25 @@ B er kaj (`src/rail/RailPlan.ts`): `RAIL_UNDER_BRIDGE_FORCE` theke `J1-E|east-1`
 
 ## 9. Check kora hoy nai
 tsc / build / test / game e dekha kichui chalano hoy nai (code bodlay nai). Upor er level gulo generator theke mapa; notun level gulo (35, 42, 44 m) hishab / proshtab.
+
+## 10. Reference chobi (user, 21 Dec): nodir par ghese road ("ami amon kichu chacchi")
+R4 er section 5 er "par theke 45..115 m dure" ei section diye bodlabe.
+- R4: nodir par ghese, 3+3 lane (6 lane), majhe divider. Nodir dike shokto wall + railing.
+- Jomir dike: choto service road, footpath, tarpor building (nodi mukhi).
+- Kothao kothao (bank / bend e) road pani-r upor pillar e (elevated).
+- Level: pani prai 15 m (R3 bridge er kache mapa), jomi 27..32 m. Chobir moto dekhate road ~19..20 m, mane par 7..12 m kete terrace.
+- X1 er notun option C (S1 e jachai): R4 ~19.5 m hole rail shudhu 24 -> ~27 m, J1-E (34.6 m) er niche-i thake. B er 42 m viaduct lagbe na. R4 er upor clearance target 5.5 m.
+- T1 (~31 m) ar R4-13 (~28 m) e ramp dhal 4 % er moddhe.
+- THIK HOYECHE (user, 21 Dec): pani ar road-er majhe park + walkway OBOSSHOI thakbe, footpath o thakbe.
+
+### 10.1 Cross section (nodi theke shohor, width proshtab)
+pani | wall + railing | park + walkway ~20 m (gach, bench, lamp) | footpath 3 m | road 3+3 lane (divider) | service road | footpath 3 m | building
+- R4 centreline nodi par theke prai 40 m. Ekhonkar trace 45..115 m dure, tai jayga ache; S1 e line ke par-er sathe soman doorotte ansbo.
+- Elevated (pani-r upor) ongsho holeo niche walkway cholte thakbe, kothao bhangbe na.
+
+## 11. STEP A DONE: nodir dui par-e road (user: "age road bosai 2 pase, pore ja korar korbe")
+- 9 ta 6-lane road: `R6-RVW1..5` (poschim par), `R6-RVE1..4` (pub par), holud line theke 40 m dangay. Data `src/roads/r6/R6RiverData.ts` (generator `scripts/river-roads.ts write`), switch `Config.roads.riverRoads.enabled`.
+- 102 fill building remove (`RiverRemoved.ts`). `RoadNetwork.reprofileResidential`: R6-RV road purono road er level bodlay na.
+- PASS: tsc, npm run build, river-roads-check (rail level, purono road level same), bigwater-test, river-reconnect-test, road-bridges-check. Game e dekha hoy NAI.
+- Faka (iccha kore): mosque, mall, district court, primary school, rail, boro road er jayga.
+- BAKI: (1) purono choto road er sathe gaye gaye / upore pora: RVE3-R4-13 240 m, RVW4-R2-28 271 m, RVW1-R2-19 271 m, RVW2-R2-19 184 m; (2) road matha jog, junction pad, AI traffic check; (3) RVW5 sesh e 9 m fill; (4) R6-16 ekhono ache; (5) nodi choura, park / walkway, footpath, service road.
