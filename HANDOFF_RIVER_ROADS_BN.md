@@ -128,3 +128,8 @@ pani | wall + railing | park + walkway ~20 m (gach, bench, lamp) | footpath 3 m 
 - 11 building bad, 10 pole + 10 tower par e sorano, R2-19 e bridge (24 m), J1-E bridge er niche mati er baadh bad.
 - road-bridges 10/10, river-reconnect OK, tsc, build PASS. bigwater-test er 1 FAIL iccha kore: J1-E 19 + R2-19 3 ta road point er niche ekhon pani (bridge).
 - Game e dekha hoy nai: rail pier, power wire, J1-E bridge check korte hobe.
+
+## 18. S1 DONE (v1.5): RVE1 + RVE2 jora
+- Ekhon ek ta road `R6-RVE1` (RVE2 nai); east-1 rail ar J1-E er niche diye, matir level e. Data `R6RiverData.ts`, script `scripts/river-join-s1.ts` (river-roads.ts abar chalale er pore eta-o chalate hobe).
+- Notun tukra te max grade 2.8 %, matir theke max 0.83 m. Rail pier centreline theke >= 20 m, tai sorate hoy nai. J1-E stayed bridge er pylon o road e nai.
+- PASS: tsc, build, river-roads-check, road-bridges-check. bigwater-test er 1 FAIL ager (section 17, 22 point). Game e dekha hoy nai.
