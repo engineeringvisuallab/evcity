@@ -74,7 +74,7 @@ const HAND_PLACEMENTS: readonly BuildingPlacement[] = [
   { id: 'upazila_complex', x: -2416, z: -866, yaw: 3.1416, W: 90, D: 70, zone: 'west-farms' }, // moved from (-2500, -860) off the road / railway (70 m)
   { id: 'fire_station', x: -79.3, z: 171.7, yaw: -2.2671, W: 54, D: 46, zone: 'metro-core' }, // moved from (-64, 176) beside road 154, facing it (user 2026-11-21)
   { id: 'post_office', x: 321, z: -54.8, yaw: 0.9071, W: 38, D: 34, zone: 'metro-core' }, // moved from (306, -65) beside road 44, facing it (user 2026-11-21)
-  { id: 'district_court', x: 148, z: 742, yaw: -3.1416, W: 80, D: 66, zone: 'metro-core' }, // moved from (200, 510) off the road / railway (237.8 m)
+  { id: 'district_court', x: -196, z: 1020, yaw: 1.5708, W: 80, D: 66, zone: 'metro-core' }, // T3a: moved from (148, 742) off the river road, now faces R2-29; earlier (200, 510)
   { id: 'dc_office', x: -151, z: 75, yaw: -2.2633, W: 96, D: 76, zone: 'metro-core' }, // moved from (-175, -10) off the road / railway (53.8 m); 2026-11-21: from (-211, -50), turned to face the J1-S 8-lane arm; moved to (-151, 75) because a 96 x 76 block facing the road no longer fits at the old spot (road / mall / parking clash)
   { id: 'city_hall', x: -26, z: -147, yaw: 2.501, W: 100, D: 84, zone: 'metro-core' }, // moved from (-55, -55) off the road / railway (96 m); 2026-11-21: 20 m south + 10 m west of (-55, -151) (user: a bit west), turned to face the J1 E arm; 2026-11-21: moved again from (-65, -171) to (-26, -147) (user)
 ];

@@ -90,7 +90,7 @@ export const RAIL_UNDER_BRIDGE_DROP: Readonly<Record<string, number>> = { 'J1-W|
 export const RAIL_UNDER_BRIDGE_FORCE: ReadonlySet<string> = new Set(['R6-11|ring-northeast' /* STEP 21.6f */]);
 
 /** River road X1 (21 Dec 2026): the rail is held high here (it goes OVER the J1-E bridge), so the river bank road passes under it at ground level. Key = rail edge id. */
-export const RAIL_POINT_FLOOR: Readonly<Record<string, { x: number; z: number; half: number; y: number }>> = { 'east-1': { x: 735, z: 246, half: 40, y: 35 } };
+export const RAIL_POINT_FLOOR: Readonly<Record<string, { x: number; z: number; half: number; y: number }>> = { 'east-1': { x: 735, z: 246, half: 40, y: 35 }, 'south-1': { x: 89, z: 885, half: 30, y: 32.8 } /* T3a: the river road R6-RVW1 passes under it at ground level */ };
 
 /** Gentle-line design limits (a heavy railway: far gentler than a road). */
 export const RAIL_DESIGN = {

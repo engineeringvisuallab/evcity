@@ -146,3 +146,12 @@ pani | wall + railing | park + walkway ~20 m (gach, bench, lamp) | footpath 3 m 
 - PASS: tsc, build, river-t2-check, road-bridges, river-reconnect. FAIL: river-roads-check SH-23+24 level 0.26 m bodleche (ichchakrito jog er jonno); bigwater 19 point (ager moto pani-r upor bridge); road-signs-test er FAIL ager motoi.
 - Game e dekha hoy nai. Charge point cp-45 ekhon R2-19 er bodole RVW1 er pashe (~20 m).
 - BAKI: R2-28 x RVW1 (~200 m), R4-14 x RVE1 (112 m), SH-19 x RVW2 (40 m) overlap; T3 (district court, junction pad, marking, AI traffic) theke.
+
+## 21. T3a DONE (v1.8): district court er faka jora
+- `R6-RVW1` + `R6-RVW2` ekhon ek road `R6-RVW1` (`scripts/river-join-t3.ts`), matir level e, max grade 2.4 %.
+- `south-1` rail crossing e 26.5 -> 33.1 m (`RailPlan.RAIL_POINT_FLOOR`), road er upor 7.9 m, rail grade 2.49 %. Pier road centreline theke >= 16.5 m.
+- `district_court` (148,742) -> (-196,1020), mukh R2-29 er dike (road theke prai 40 m, driveway nai).
+- v1.7 er bhul thik: R2-19 er S curve er upor 2 ta bari (1629.5,-320), (1643.7,-320) bad (`RiverRemoved.ts`).
+- PASS: tsc, build, road-bridges, river-reconnect, river-t2-check. FAIL: river-roads-check rail level (ichchakrito) ar SH-23+24 (ager); bigwater 19 (ager); rail-plan-test er 4 ta FAIL ager, tobe terrain probe 90 -> 106.
+- Game e dekha hoy nai.
+- BAKI T3b: road matha, J1-E crossing (463,144) pad / marking, AI traffic; overlap R2-28, R4-14, SH-19. Tarpor T4, T5, T6.
