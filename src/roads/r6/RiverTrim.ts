@@ -1,0 +1,33 @@
+// RIVER ROADS T2 (user 21 Dec 2026: "purono road er upore pora ongsho thik koro"): R6-RVW1 replaces the western ~1 km of R2-19, which lay on / beside it.
+// R2-19 now starts on the east end of R6-RVW1 (smooth S curve, level matched); the 5 side roads that ended on the old piece stop where they cross R6-RVW1.
+import { trimLineAtPoint } from '../junction/J300Switch';
+
+/** where each side road crosses R6-RVW1 */
+const END_AT: Record<string, readonly [number, number]> = { 'R2-18': [599, -64], 'SH-23+24': [743, -201], 'SH-21+22': [982, -323], 'L-31': [1390, -329], 'C-5': [1577, -320] };
+/** R6-RVW1 east end (x, z, level) and its heading there; R2-19 is met again at x = JOIN_X */
+const RV = { x: 1586.9, z: -320, y: 31.94, tx: 0.999, tz: 0.04 }, JOIN_X = 1690;
+
+type Line = { name: string; pts: number[][]; ys: number[]; s?: number[]; structs?: number[][] };
+
+export function riverTrim<T extends Line>(d: T): T {
+  if (d.name === 'R2-19') {
+    const k = d.pts.findIndex((p) => p[0] >= JOIN_X && p[1] < -250);
+    if (k < 1) return d;
+    const p1 = d.pts[k], y1 = d.ys[k], L = Math.hypot(p1[0] - RV.x, p1[1] - RV.z), n = Math.round(L / 10), head: number[][] = [], hy: number[] = [];
+    for (let i = 0; i < n; i++) {
+      const t = i / n, t2 = t * t, t3 = t2 * t, a = 2 * t3 - 3 * t2 + 1, b = (t3 - 2 * t2 + t) * L, c = -2 * t3 + 3 * t2, e = (t3 - t2) * L;
+      head.push([a * RV.x + b * RV.tx + c * p1[0] + e, a * RV.z + b * RV.tz + c * p1[1]]);
+      hy.push(RV.y + (y1 - RV.y) * t);
+    }
+    const pts = [...head, ...d.pts.slice(k)], s = [0];
+    for (let i = 1; i < pts.length; i++) s.push(s[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    const shift = d.s ? s[n] - d.s[k] : 0;
+    return { ...d, pts, ys: [...hy, ...d.ys.slice(k)], s, structs: d.structs?.map((q) => [q[0] + shift, q[1] + shift, ...q.slice(2)]) };
+  }
+  const at = END_AT[d.name];
+  if (!at) return d;
+  const t = trimLineAtPoint(d.pts, d.ys, at[0], at[1]);
+  if (!t) return d;
+  const structs = d.structs?.filter((q) => q[1] <= t.keptLength + 0.5);
+  return { ...d, pts: t.pts, ys: t.ys, s: d.s?.slice(0, t.pts.length), structs: structs?.length ? structs : undefined };
+}

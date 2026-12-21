@@ -26,6 +26,7 @@ import { ISLAND_LINK_DATA } from './island/IslandLinkData';
 import { R6_LINE_DATA } from './r6/R6LineData';
 import { R6_LINK_DATA } from './r6/R6LinkData';
 import { R6_RIVER_DATA } from './r6/R6RiverData';
+import { riverTrim } from './r6/RiverTrim';
 import { R6_NEW_LINE_DATA } from './r6/R6NewLineData';
 import { r6TenWithLink } from './r6/R6TenLink';
 import { R6_SLIP_DATA } from './r6/R6SlipData';
@@ -1112,7 +1113,7 @@ export class RoadNetwork {
         if (zoneWeight(a.xs[e], a.zs[e]) <= 0.01) continue;
         let hit: { b: RoadSpec; dy: number } | null = null;
         for (const b of this.roads) {
-          if (b === a || isRes(b)) continue;
+          if (b === a || isRes(b) || b.name.startsWith('R6-RV')) continue; // RIVER ROADS T2: side roads end ON the river road
           const t = distTo(b, a.xs[e], a.zs[e]);
           if (t.d < JD && Math.abs(a.ys[e] - t.y) > DY && (!hit || Math.abs(a.ys[e] - t.y) > Math.abs(hit.dy))) hit = { b, dy: t.y - a.ys[e] };
         }
@@ -1591,7 +1592,8 @@ export class RoadNetwork {
     const c4 = CLASS_R4_OPEN;
     const el4 = (kind: string): number => c4.elements.find((e) => e.kind === kind)?.width ?? 0;
     const sec4 = { halfWidth: c4.pavementEdge, medianHalf: el4('median'), shyMedian: el4('shoulder-in'), laneW: c4.laneW, lanesPerDir: c4.lanesPerDir, shyOuter: el4('shoulder-out'), shoulder: el4('ditch') };
-    for (const d of R2_NEW_LINE_DATA) {
+    for (const d0 of R2_NEW_LINE_DATA) {
+      const d = Config.roads.riverRoads.enabled ? riverTrim(d0) : d0; // RIVER ROADS T2
       const four = d.name === 'R2-77';
       const m = d.pts.length;
       const cum = [0];
@@ -1625,7 +1627,8 @@ export class RoadNetwork {
     const el = (kind: string): number => c.elements.find((e) => e.kind === kind)?.width ?? 0;
     const sec = { halfWidth: c.pavementEdge, medianHalf: 0, shyMedian: 0, laneW: c.laneW, lanesPerDir: c.lanesPerDir, shyOuter: el('kerb'), shoulder: el('verge-drain') };
     // STEP CITY-SHP-2: the drawn C streets use exactly the same section / speed / grade as the C lines
-    for (const d of [...(Config.roads.cNew.enabled ? C_NEW_LINE_DATA : []), ...(Config.roads.shpCity.enabled ? CITY_SHP_LINE_DATA.filter((q) => q.cls === 'C') : [])]) {
+    for (const d0 of [...(Config.roads.cNew.enabled ? C_NEW_LINE_DATA : []), ...(Config.roads.shpCity.enabled ? CITY_SHP_LINE_DATA.filter((q) => q.cls === 'C') : [])]) {
+      const d = Config.roads.riverRoads.enabled ? riverTrim(d0) : d0; // RIVER ROADS T2
       const m = d.pts.length;
       const cum = [0];
       for (let i = 1; i < m; i++) cum.push(cum[i - 1] + Math.hypot(d.pts[i][0] - d.pts[i - 1][0], d.pts[i][1] - d.pts[i - 1][1]));
@@ -1657,7 +1660,8 @@ export class RoadNetwork {
     const el = (kind: string): number => c.elements.find((e) => e.kind === kind)?.width ?? 0;
     const sec = { halfWidth: c.pavementEdge, medianHalf: 0, shyMedian: 0, laneW: c.laneW, lanesPerDir: c.lanesPerDir, shyOuter: el('kerb'), shoulder: el('verge-drain') };
     // STEP CITY-SHP-2: the drawn L streets use exactly the same section / speed / grade as the L lines
-    for (const d of [...(Config.roads.lNew.enabled ? L_NEW_LINE_DATA : []), ...(Config.roads.shpCity.enabled ? CITY_SHP_LINE_DATA.filter((q) => q.cls === 'L') : [])]) {
+    for (const d0 of [...(Config.roads.lNew.enabled ? L_NEW_LINE_DATA : []), ...(Config.roads.shpCity.enabled ? CITY_SHP_LINE_DATA.filter((q) => q.cls === 'L') : [])]) {
+      const d = Config.roads.riverRoads.enabled ? riverTrim(d0) : d0; // RIVER ROADS T2
       const m = d.pts.length;
       const cum = [0];
       for (let i = 1; i < m; i++) cum.push(cum[i - 1] + Math.hypot(d.pts[i][0] - d.pts[i - 1][0], d.pts[i][1] - d.pts[i - 1][1]));

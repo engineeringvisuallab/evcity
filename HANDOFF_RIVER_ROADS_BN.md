@@ -138,3 +138,11 @@ pani | wall + railing | park + walkway ~20 m (gach, bench, lamp) | footpath 3 m 
 - `baganbari` (850,480) -> (810,560), lake theke dure (`Placements.ts`). Road level / rail pier ager moto. tsc, build PASS. Game e dekha hoy nai.
 - `scripts/object-clear-check.ts`: pani / road e pora building khoje. Baki: district_court (148,742) `R6-RVW1` er upor (T3).
 - BAKI (ek session e ek ta): T2 poschim par er road purono road er sathe jora / upore pora thik (chobi 2); T3 district court er kacher faka + matha, J1-E crossing pad / marking; T4 bhanga road matha (chobi 1); T5 nodi par hoye engineering site road, 4 lane, notun bridge (chobi 3); T6 bridge er niche road check, wall + railing, walkway, park; shob test.
+
+## 20. T2 DONE (v1.7): poschim par er purono road jora
+- `R2-19` er poschim er ~1 km (`R6-RVW1` er upore / gaye) bad; R2-19 ekhon RVW1 er pub matha (1587,-320) theke S curve e shuru. Code `src/roads/r6/RiverTrim.ts`.
+- R2-18, SH-23+24, SH-21+22, L-31, C-5 ekhon RVW1 e giye sesh (gap <= 0.4 m, level farak <= 0.23 m). `trimResidentialStubs` R6-RV road dhore na.
+- RVW1 er niche porá 7 vacant plot bad (`PlacementsVacant.ts`; `city-vacant-build.ts` abar chalale filter ta abar boshate hobe).
+- PASS: tsc, build, river-t2-check, road-bridges, river-reconnect. FAIL: river-roads-check SH-23+24 level 0.26 m bodleche (ichchakrito jog er jonno); bigwater 19 point (ager moto pani-r upor bridge); road-signs-test er FAIL ager motoi.
+- Game e dekha hoy nai. Charge point cp-45 ekhon R2-19 er bodole RVW1 er pashe (~20 m).
+- BAKI: R2-28 x RVW1 (~200 m), R4-14 x RVE1 (112 m), SH-19 x RVW2 (40 m) overlap; T3 (district court, junction pad, marking, AI traffic) theke.

@@ -140,7 +140,9 @@ const VACANT_ALL: readonly VacantPlot[] = [
 ] as unknown as readonly VacantPlot[];
 
 /** Config.city.plots.vacant = false gives an empty list (no wall, no gate, no tree of these plots). */
-export const VACANT_PLOTS: readonly VacantPlot[] = Config.city.plots.vacant ? VACANT_ALL : [];
+/** RIVER ROADS T2: these lots lie under R6-RVW1 */
+const ON_RIVER_ROAD: ReadonlySet<string> = new Set(['V-637', 'V-638', 'V-639', 'V-640', 'V-793', 'V-794', 'V-859']);
+export const VACANT_PLOTS: readonly VacantPlot[] = Config.city.plots.vacant ? VACANT_ALL.filter((p) => !(Config.roads.riverRoads.enabled && ON_RIVER_ROAD.has(p.id))) : [];
 
 /** Is (x, z) inside a vacant plot (+ margin m)? Used to drop the city-fill houses that stand inside one. */
 export function insideVacantPlot(x: number, z: number, margin = 0): boolean {
