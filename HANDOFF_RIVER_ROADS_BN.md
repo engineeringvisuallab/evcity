@@ -155,3 +155,11 @@ pani | wall + railing | park + walkway ~20 m (gach, bench, lamp) | footpath 3 m 
 - PASS: tsc, build, road-bridges, river-reconnect, river-t2-check. FAIL: river-roads-check rail level (ichchakrito) ar SH-23+24 (ager); bigwater 19 (ager); rail-plan-test er 4 ta FAIL ager, tobe terrain probe 90 -> 106.
 - Game e dekha hoy nai.
 - BAKI T3b: road matha, J1-E crossing (463,144) pad / marking, AI traffic; overlap R2-28, R4-14, SH-19. Tarpor T4, T5, T6.
+
+## 22. Lal dag step 2 DONE (screenshot, 21 Dec): CRR-E1-a -> R6-RVW1
+- `riverExtend` (`RiverTrim.ts`): CRR-E1-a R2-28 par hoye (352, 368) te R6-RVW1 e jora, ~29 m, dhal 6.0 %. Switch `Config.roads.riverRoads.enabled`.
+- R2-28 loop (X) age thekei bad (section 17-21 er code).
+- PASS: river-e1-join-check, road-bridges-check 10/10, river-reconnect-test. river-t2-check output e gap <= 0.4 m.
+- tsc: TrafficManager.ts e 2 ta error ager file-eo ache (ekhankar TS 6.0.3; project chay ^7). vite build chalano hoy nai. Game e dekha hoy nai.
+- Junction pad / marking / AI traffic ei notun jog e nai.
+- BAKI step 1: R2-28 er uttor bak (263,190) theke CRR-N1-a porjonto ~108 m notun road (user er ok er por).

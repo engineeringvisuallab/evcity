@@ -1,6 +1,7 @@
 // RIVER ROADS T2 (user 21 Dec 2026: "purono road er upore pora ongsho thik koro"): R6-RVW1 replaces the western ~1 km of R2-19, which lay on / beside it.
 // R2-19 now starts on the east end of R6-RVW1 (smooth S curve, level matched); the 5 side roads that ended on the old piece stop where they cross R6-RVW1.
 import { trimLineAtPoint } from '../junction/J300Switch';
+import type { CorridorPiece } from '../crr/CorridorRoadData';
 
 /** where each side road crosses R6-RVW1 */
 const END_AT: Record<string, readonly [number, number]> = { 'R2-18': [599, -64], 'SH-23+24': [743, -201], 'SH-21+22': [982, -323], 'L-31': [1390, -329], 'C-5': [1577, -320] };
@@ -46,4 +47,17 @@ export function riverSplit<T extends Line>(d: T): T[] {
     return { ...d, pts, ys, s, structs: undefined };
   };
   return [part(west.pts, west.ys), part(back.pts.reverse(), back.ys.reverse())];
+}
+
+/** user 21 Dec 2026 (red line on the screenshot): CRR-E1-a goes on past its T on R2-28 and meets the river road R6-RVW1. */
+const E1_JOIN = [352.3, 368] as const;
+
+export function riverExtend(d: CorridorPiece): CorridorPiece {
+  if (d.name !== 'CRR-E1-a') return d;
+  const a = d.pts[d.pts.length - 1], n = 6, pts = d.pts.slice(), cap = d.cap ? d.cap.slice() : d.cap;
+  for (let i = 1; i <= n; i++) {
+    pts.push([a[0] + ((E1_JOIN[0] - a[0]) * i) / n, a[1] + ((E1_JOIN[1] - a[1]) * i) / n]);
+    cap?.push(cap[cap.length - 1]);
+  }
+  return { ...d, pts, cap, nodes: [...d.nodes, { x: E1_JOIN[0], z: E1_JOIN[1], road: 'R6-RVW1', why: 'join to the river road' }] };
 }

@@ -26,7 +26,7 @@ import { ISLAND_LINK_DATA } from './island/IslandLinkData';
 import { R6_LINE_DATA } from './r6/R6LineData';
 import { R6_LINK_DATA } from './r6/R6LinkData';
 import { R6_RIVER_DATA } from './r6/R6RiverData';
-import { riverSplit, riverTrim } from './r6/RiverTrim';
+import { riverExtend, riverSplit, riverTrim } from './r6/RiverTrim';
 import { R6_NEW_LINE_DATA } from './r6/R6NewLineData';
 import { r6TenWithLink } from './r6/R6TenLink';
 import { R6_SLIP_DATA } from './r6/R6SlipData';
@@ -627,7 +627,7 @@ export class RoadNetwork {
     const before = this.roads.length;
     for (const piece of CORRIDOR_ROAD_DATA) {
       try {
-        this.layoutCorridorPiece(piece);
+        this.layoutCorridorPiece(Config.roads.riverRoads.enabled ? riverExtend(piece) : piece); // CRR-E1-a on to R6-RVW1
       } catch (err) {
         console.warn(`[corridor road ${piece.name}] skipped: ${err instanceof Error ? err.message : String(err)}`); // a wrong piece must never break the world build
       }
