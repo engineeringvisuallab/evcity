@@ -1,0 +1,74 @@
+# HANDOFF_RIVER_ROADS_BN.md - nodi holud line porjonto + notun road R3 / R4 (21 Dec 2026)
+
+Obostha: SHUDHU PLAN. Game code e kichu bodlano hoy nai.
+Chobi: `docs/river_roads_plan.png`, coordinate: `docs/river_roads_trace.json`.
+Coordinate gulo user er screenshot theke camera fit kore trace kora (screen e majhari bhul ~3 px, world e dhoro +-30 m). S1 e thik curve banate hobe.
+
+## 1. User er order
+1. Nodi holud line porjonto choura. Badha remove / relocate. Lagle rail station sorano, bridge boro kora jabe.
+2. Road "2" (X deya) uthe R3 route e jabe, R4 er sathe jog.
+3. R3 engineering site er pash diye.
+4. R4 nodir pash diye, R3 er sathe mile. Raste 6 lane road ar rail onek uchu diye jabe. Building remove kora jabe.
+
+## 2. Game data te ja pawa gelo
+| chobi te | code e |
+|---|---|
+| road 2 | `R6-16` (6 lane, 825 m, `src/roads/r6/R6LinkData.ts`, `Config.roads.r6Link`) |
+| boro 6 lane road | `J1-E` (code e nam M8 arm; 20 Dec theke 3+3 lane) |
+| R4 er raster rail | `east-1` |
+| engineering site | Mechanical Works (pad x 1485..1865, z 225..432) - DHORE NEWA |
+| R4 er dokkhin matha | `R4-13` (4 lane) |
+
+## 3. Nodi (holud line)
+- Holud area 0.46 km2; ekhon pani 0.22 km2, notun ~0.24 km2. Width upor theke niche barbe, prai 170..270 m (trace onujayi).
+- Fill building holud line er 25 m er moddhe: 47. Hand-placed building: 0.
+- Pani te porbe: `J1-E` ~210 m (bridge lomba), rail `south-1` ~460 m (bridge / pier), `R2-19` ~24 m ((1003,-306), par ektu sorano ba choto bridge).
+- Rail station sorano lagbe na (central station holud line er baire).
+- Kaj: `BigWater.ts` e ei polygon ke nijer "user bank" hishebe nite hobe (ekhonkar x2 niyom road / rail theke 12 / 30 m dure thake, tai holud porjonto jay na). Tarpor `scripts/river-clear-buildings.ts` abar (2 bar). Park strip 40 m R4 er sathe milbe ki na dekhte hobe.
+- `HANDOFF_RIVER.md` section 8 (100 -> 500 m, airport nodi sorano) alada boro plan; ei kaj ta shudhu shahorer ongsho. Pore 8 korle ei par abar milate hobe.
+
+## 4. R3 (6 lane, ~1.0 km)
+(1625,-327) [R2-19 er kache] -> nodi bridge -> (1445,-65) junction T1 -> rail er upor bridge -> (1435,283) -> (1469,626) R6-8 / J1-E jog.
+- R6-16 bad: `Config.roads.r6Link.enabled = false`. `R6-8` er uttor mukh (218 m) R3 er sathe miliye notun kore.
+- Nodi bridge ~180-200 m.
+- Rail `east-1` ekhane prai matir level e (27 m), level crossing hobe na: rail top theke road >= 7.4 m, mane road ~35 m (ekhon jomi ~31-32).
+- T1 ager aka jaygay rail er upor porto, tai ~140 m poschime (1445,-65): nodi o rail er majhe. Rail theke ~90 m; ramp dhal S1 e check.
+- R2-19 er sathe jog / crossing (1623,-304): junction lagbe.
+- Fill building R3 er 30 m e ~7 ta (trace line er hishab).
+
+## 5. R4 (4 lane dhora, ~1.3 km)
+T1 -> (1126,-82) -> (1012,-52) -> (889,24) -> (787,149) -> (728,242) -> (685,400) -> (650,562) -> (610,690) `R4-13` e jog.
+- Notun par theke 45..115 m dure, majhe park / hata path possible.
+- Fill building ~10 ta; `primary-school` (hand-placed) sorate hobe.
+
+## 6. X1: R4 x J1-E x rail (sobcheye kothin jayga, ~(715,270))
+Ekhon: jomi 27 m, J1-E 34.6 m, rail 24 m (J1-E er NICHE, jomir 3 m niche).
+R4 matite gele rail er sathe dhakka.
+
+| | ki | bhalo / kharap |
+|---|---|---|
+| **B (recommend)** | Shudhu rail uchu: ~42 m, J1-E er UPOR diye. R4 duitar niche | J1-E o tar jog thake. Rail station (34 m) theke ~425 m e 8 m = 1.9 % (limit 2.5 %) |
+| A | Rail ~35 m, J1-E ~44 m (dui ta-i uchu) | J1-E / R4-13 jog (860,389, 32 m) matro 170 m dure: 11 m utha = 6.5 %, jog bhangbe ba sorate hobe |
+
+B er kaj (`src/rail/RailPlan.ts`): `RAIL_UNDER_BRIDGE_FORCE` theke `J1-E|east-1` bad; `RAIL_OVER_ROAD_RISE` e `J1-E|east-1` (~7.4) jog.
+- Nodi par hoye rail er onno dike ~600 m viaduct diye namte hobe (2.5 %).
+- J1-E er niche R4 er clearance ~5 m (7.1 m - deck): R4 0.5-1 m namate hobe (target 5.5 m).
+- Rail pier jeno R4 ar J1-E er carriageway te na pore (lomba span).
+
+## 7. Step (ek session e ek step, protita te changed-files zip, user er OK)
+| step | kaj | check |
+|---|---|---|
+| S1 | Data only: holud polygon, R3 / R4 curve (radius, dhal), X1 / X2 / T1 level, chobi | radius, grade, clearance PASS/FAIL |
+| S2 | Nodi choura + building remove + J1-E / south-1 bridge | bigwater-test, river-reconnect-test |
+| S3 | X1: rail uchu | rail profile check (grade <= 2.5 %) |
+| S4 | R6-16 bad, R3 + nodi bridge + rail bridge | road-bridges-check, r6-game-check |
+| S5 | R4 + T1 + R4-13 jog + school sorano | junction / clearance check |
+| S6 | Jog gulor pad, marking, AI traffic, minimap, park; shob test, game e dekha | tsc, npm run build |
+
+## 8. User er theke jante hobe
+- X1 e B naki A? (na bolle B)
+- R4 koy lane? (na bolle 4, R4-13 er moto)
+- "Engineer site" = Mechanical Works to?
+
+## 9. Check kora hoy nai
+tsc / build / test / game e dekha kichui chalano hoy nai (code bodlay nai). Upor er level gulo generator theke mapa; notun level gulo (35, 42, 44 m) hishab / proshtab.
