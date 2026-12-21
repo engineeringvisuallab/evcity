@@ -23,6 +23,7 @@ import { J1_ARM_DATA, type J1ArmData } from './junction/J1ArmData';
 import { SEA_LINK_PLANS, designSeaLink } from './sealink/SeaLinkDesign';
 import { ISLAND_LINK_DATA } from './island/IslandLinkData';
 import { R6_LINE_DATA } from './r6/R6LineData';
+import { R6_LINK_DATA } from './r6/R6LinkData';
 import { R6_NEW_LINE_DATA } from './r6/R6NewLineData';
 import { r6TenWithLink } from './r6/R6TenLink';
 import { R6_SLIP_DATA } from './r6/R6SlipData';
@@ -1504,7 +1505,7 @@ export class RoadNetwork {
     if (!Config.roads.r6Roads.enabled) return;
     const sec = sectionFields(SECTION_M6);
     const r7Data = R6_LINE_DATA.find((q) => q.name === 'R6-7');
-    for (const d0 of Config.roads.r6New.enabled ? [...R6_LINE_DATA, ...R6_NEW_LINE_DATA] : R6_LINE_DATA) { // STEP B7a-2: the new lines only when the switch is on (default off)
+    for (const d0 of [...(Config.roads.r6New.enabled ? [...R6_LINE_DATA, ...R6_NEW_LINE_DATA] : R6_LINE_DATA), ...(Config.roads.r6Link.enabled ? R6_LINK_DATA : [])]) { // R6-16 LINK (21 Dec 2026): the link R4-13 -> R6-8 across the river // STEP B7a-2: the new lines only when the switch is on (default off)
       const d = d0.name === 'R6-10' && r7Data ? r6TenWithLink(r7Data, d0) : d0; // STEP R6-10-JOIN: R6-10 now starts on R6-7 (link curve + new levels, r6/R6TenLink.ts)
       if (j300Active() && J300_DROP_ROADS.includes(d.name)) continue; // J9-a: the 300 ft junction arm replaces the old R6-9
       const m = d.pts.length;
