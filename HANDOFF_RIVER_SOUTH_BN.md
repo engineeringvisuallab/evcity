@@ -1,5 +1,5 @@
 # HANDOFF_RIVER_SOUTH_BN.md - dokkhin er nodi mohona choura (user 21 Dec 2026)
-Obostha: RS-1, RS-2a DONE (section 6, 7). RS-2b user er "ok" er por.
+Obostha: RS-1, RS-2a DONE (section 6, 7). RS-2b DONE (section 8). RS-3a user er "ok" er por.
 Trace: `docs/river_south_trace.json` (top / bottom line, world x,z). Chobi: `docs/river_south_plan.png` (holud = road, magenta = rail).
 Camera fit (screenshot X -69, Y 2091, Z 661): 33 point er 20 ta 10 px er moddhe, median 8.5 px. World e bhul dhoro +-15 m.
 Scan: `npx tsx scripts/river-south-scan.ts`
@@ -79,3 +79,12 @@ Lomba dag ar mukh er dag e KI korte hobe (bad / rakha / notun junction) bola nai
 - SABDHAN: `scripts/power-route-check.ts` `PowerRoutesData.ts` + `docs/power_routes.json` notun kore LEKHE; chalale `git checkout` diye ferot. (Ei step e ferot ana hoyeche.) Or FAIL (span limit) ache; ager obosthay chalano hoy nai.
 - M8 er upor grid-stp line (tower (-175,2275)-(-275,2175)) jay, deck ekhon ~24.7: conductor clearance RS-4 e dekhte hobe.
 - NOT verified: game e dekha (bridge er chehara, pier, gari chalano, AI traffic, FPS).
+
+## 8. RS-2b DONE (21 Dec 2026): R4-20 bridge, R6-3 matha
+- `RoadNetwork.liftSouthR420()`: R4-20 bridge 384 m (point 172..220), deck pani theke kompokkhe 8.1 m, dhal max 6.0 %. Road age thekei uchu chhilo, tola shudhu 0.5 m.
+- `RiverTrim.southTrim()`: R6-3 ekhon (-357, 2573) theke shuru (pani theke 38 m); matha ta kono road e jora NAI (ager mathao khola chhilo).
+- Switch: `SOUTH_RIVER.enabled`.
+- PASS: south-r420-check, road-bridges-check 10/10, river-south-check, south-m8-check.
+- bigwater-test FAIL 142 point (age 165); road dhore karon dekha hoy nai. ring-drive / ring-mesh check chalano hoy nai.
+- tsc: TrafficManager.ts er 2 ta purono error. vite build, game e dekha hoy nai.
+- RS-3 e dekhte hobe: R4-20 er upor / niche rail clearance.

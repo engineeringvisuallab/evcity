@@ -168,6 +168,7 @@ export class TerrainGenerator {
     this.roads.smoothJunctionLevels((x, z) => this.railForm.inCorridor(x, z, 40)); // ROAD LEVEL 1: smooth levels through the junctions (never near the railway); the rebuild below picks it up
     if (Config.terrain.bigWater.enabled) this.bridgeLog = this.roads.liftBridges(Config.terrain.bigWater.bridges); // BIG WATER step B2: longer + higher bridges at chosen river crossings
     this.bridgeLog.push(this.roads.liftSouthM8()); // RS-2a: the long high M8 bridge over the southern river
+    this.bridgeLog.push(this.roads.liftSouthR420()); // RS-2b: the long R4-20 bridge
     this.roads.flushLevels(); // ROAD LEVEL 1: rebuild only if liftBridges did not
     setWalkLevels(this.roads.roads); // river walk: same level as the bank road
     // the mall floor = the natural ground height at the plot centre (the plot is nearly level there, +-0.4 m)

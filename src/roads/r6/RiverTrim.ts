@@ -1,6 +1,7 @@
 // RIVER ROADS T2 (user 21 Dec 2026: "purono road er upore pora ongsho thik koro"): R6-RVW1 replaces the western ~1 km of R2-19, which lay on / beside it.
 // R2-19 now starts on the east end of R6-RVW1 (smooth S curve, level matched); the 5 side roads that ended on the old piece stop where they cross R6-RVW1.
 import { trimLineAtPoint } from '../junction/J300Switch';
+import { SOUTH_RIVER, southRiverDist } from '../../terrain/UserRiver';
 import type { CorridorPiece } from '../crr/CorridorRoadData';
 
 /** where each side road crosses R6-RVW1 */
@@ -60,4 +61,22 @@ export function riverExtend(d: CorridorPiece): CorridorPiece {
     cap?.push(cap[cap.length - 1]);
   }
   return { ...d, pts, cap, nodes: [...d.nodes, { x: E1_JOIN[0], z: E1_JOIN[1], road: 'R6-RVW1', why: 'join to the river road' }] };
+}
+
+/** user 21 Dec 2026 (red line 1 on the screenshot): a new link from the north bend of R2-28 to CRR-N1-a, ~108 m. */
+const A = [258, 184] as const, B = [179, 110] as const;
+export const RIVER_LINK: CorridorPiece = {
+  name: 'CRR-N1-link', line: 'north-1', kind: 'rail', cap: null,
+  pts: Array.from({ length: 23 }, (_, i) => [A[0] + ((B[0] - A[0]) * i) / 22, A[1] + ((B[1] - A[1]) * i) / 22]),
+  nodes: [{ x: A[0], z: A[1], road: 'R2-28', why: 'starts on the north bend of R2-28' }, { x: B[0], z: B[1], road: 'CRR-N1-a', why: 'ends on CRR-N1-a' }],
+};
+
+/** RS-2b (user 21 Dec 2026): the head of R6-3 stood in the southern river; the road now starts on the south bank (30 m from the water line). */
+export function southTrim<T extends Line>(d: T): T {
+  if (!SOUTH_RIVER.enabled || d.name !== 'R6-3') return d;
+  const k = d.pts.findIndex((p) => southRiverDist(p[0], p[1]) > 30);
+  if (k < 1) return d;
+  const pts = d.pts.slice(k), s = [0];
+  for (let i = 1; i < pts.length; i++) s.push(s[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  return { ...d, pts, ys: d.ys.slice(k), s };
 }

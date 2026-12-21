@@ -26,7 +26,7 @@ import { ISLAND_LINK_DATA } from './island/IslandLinkData';
 import { R6_LINE_DATA } from './r6/R6LineData';
 import { R6_LINK_DATA } from './r6/R6LinkData';
 import { R6_RIVER_DATA } from './r6/R6RiverData';
-import { riverExtend, riverSplit, riverTrim } from './r6/RiverTrim';
+import { RIVER_LINK, riverExtend, riverSplit, riverTrim, southTrim } from './r6/RiverTrim';
 import { R6_NEW_LINE_DATA } from './r6/R6NewLineData';
 import { r6TenWithLink } from './r6/R6TenLink';
 import { R6_SLIP_DATA } from './r6/R6SlipData';
@@ -625,7 +625,7 @@ export class RoadNetwork {
     if (!Config.roads.corridorRoads.enabled || this.corridorAdded) return;
     this.corridorAdded = true;
     const before = this.roads.length;
-    for (const piece of CORRIDOR_ROAD_DATA) {
+    for (const piece of [...CORRIDOR_ROAD_DATA, ...(Config.roads.riverRoads.enabled ? [RIVER_LINK] : [])]) {
       try {
         this.layoutCorridorPiece(Config.roads.riverRoads.enabled ? riverExtend(piece) : piece); // CRR-E1-a on to R6-RVW1
       } catch (err) {
@@ -1514,7 +1514,7 @@ export class RoadNetwork {
     const el4 = (kind: string): number => c4.elements.find((e) => e.kind === kind)?.width ?? 0;
     const sec4 = { halfWidth: c4.pavementEdge, medianHalf: el4('median'), shyMedian: el4('shoulder-in'), laneW: c4.laneW, lanesPerDir: c4.lanesPerDir, shyOuter: el4('shoulder-out'), shoulder: el4('ditch') };
     for (const d0 of [...(Config.roads.r6New.enabled ? [...R6_LINE_DATA, ...R6_NEW_LINE_DATA] : R6_LINE_DATA), ...(Config.roads.r6Link.enabled ? R6_LINK_DATA : []), ...(Config.roads.riverRoads.enabled ? R6_RIVER_DATA : [])]) { // R6-16 LINK (21 Dec 2026): the link R4-13 -> R6-8 across the river // STEP B7a-2: the new lines only when the switch is on (default off)
-      const d = d0.name === 'R6-10' && r7Data ? r6TenWithLink(r7Data, d0) : d0; // STEP R6-10-JOIN: R6-10 now starts on R6-7 (link curve + new levels, r6/R6TenLink.ts)
+      const d = d0.name === 'R6-10' && r7Data ? r6TenWithLink(r7Data, d0) : d0.name === 'R6-3' ? southTrim(d0) : d0; // RS-2b: southTrim; STEP R6-10-JOIN: R6-10 now starts on R6-7 (link curve + new levels, r6/R6TenLink.ts)
       if (j300Active() && J300_DROP_ROADS.includes(d.name)) continue; // J9-a: the 300 ft junction arm replaces the old R6-9
       const m = d.pts.length;
       const cum = [0];
@@ -3666,6 +3666,52 @@ export class RoadNetwork {
     this.regCache = null;
     this.buildSegments();
     return `M8 bridge ${b.lengthM.toFixed(0)} m, points ${b.i0}..${b.i1}, deck top ${top.toFixed(1)} m`;
+  }
+
+  /** RS-2b (user 21 Dec 2026): R4-20 crosses the southern river on one long bridge, deck at least 8 m over the water, ramps <= 6 %. Call once, after liftSouthM8. */
+  liftSouthR420(): string {
+    const r = this.roads.find((q) => q.name === 'R4-20');
+    if (!SOUTH_RIVER.enabled || !r) return 'off';
+    const n = r.xs.length, wet: number[] = [];
+    for (let i = 0; i < n; i++) if (southRiverDist(r.xs[i], r.zs[i]) < 0) wet.push(i);
+    const b = this.bridges.find((q) => q.roadId === r.id && q.i1 >= wet[0] && q.i0 <= wet[wet.length - 1]);
+    if (!wet.length || !b) return 'R4-20: old river bridge not found';
+    const ys = r.ys.slice();
+    let d = new Float64Array(n);
+    for (let i = 0; i < n; i++) for (const k of wet) d[i] = Math.max(d[i], southRiverLevel(r.xs[k], r.zs[k]) + 8.2 - 0.045 * Math.abs(r.cum[i] - r.cum[k]) - ys[i]);
+    for (let pass = 0; pass < 2; pass++) { // round the start and the top of the climb
+      const s = d.slice();
+      for (let i = 2; i < n - 2; i++) s[i] = (d[i - 2] + d[i - 1] + d[i] + d[i + 1] + d[i + 2]) / 5;
+      d = s;
+    }
+    for (let i = 0; i < n; i++) r.ys[i] += d[i];
+    b.i0 = Math.min(b.i0, wet[0] - 2);
+    b.i1 = Math.max(b.i1, wet[wet.length - 1] + 2);
+    let low = Infinity;
+    for (let i = b.i0; i <= b.i1; i++) {
+      r.bridgeOf[i] = b.id;
+      if (southRiverDist(r.xs[i], r.zs[i]) < 0) {
+        const w = southRiverLevel(r.xs[i], r.zs[i]);
+        r.hNat[i] = Math.min(r.hNat[i], w - 5.6); // the piers go down to the new river bed
+        low = Math.min(low, r.ys[i] - w);
+      }
+    }
+    b.lengthM = (b.i1 - b.i0) * r.step;
+    b.spanM = b.lengthM - 40;
+    b.maxSpanM = 48;
+    b.waterY = southRiverLevel(r.xs[(b.i0 + b.i1) >> 1], r.zs[(b.i0 + b.i1) >> 1]);
+    b.clearanceM = low - 2.6;
+    b.centerX = r.xs[(b.i0 + b.i1) >> 1];
+    b.centerZ = r.zs[(b.i0 + b.i1) >> 1];
+    this.chunkSegs.clear();
+    this.padCells.clear();
+    this.chunkPads.clear();
+    this.cells.clear();
+    this.j1Cells.clear();
+    this.autoCells.clear();
+    this.regCache = null;
+    this.buildSegments();
+    return `R4-20 bridge ${b.lengthM.toFixed(0)} m, points ${b.i0}..${b.i1}, deck at least ${low.toFixed(1)} m over the water, max raise ${Math.max(...d).toFixed(1)} m`;
   }
 
   /** STEP 5+7 EV: road tunnels (sea links): point range i0..i1 of road `roadId` runs inside the mountain; the terrain is left natural there (no road cell). */
