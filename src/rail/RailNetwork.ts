@@ -5,7 +5,7 @@ import { RailContext, type RailTerrain } from './RailContext';
 import { j300Active } from '../roads/junction/J300Switch';
 import { j300PierOk, j300SnapSupports, J300_RAIL_PIN } from '../roads/junction/J300RailPiers';
 import { bandOk, movingAverage, solveProfile } from './RailProfile';
-import { LINES, RAIL_DESIGN as D, RAIL_OVER_ROAD_FLOOR, RAIL_OVER_ROAD_RISE, RAIL_UNDER_BRIDGE_DROP, RAIL_UNDER_BRIDGE_FORCE, STATIONS, STATION_LEVELS, type StationKind } from './RailPlan';
+import { LINES, RAIL_DESIGN as D, RAIL_OVER_ROAD_FLOOR, RAIL_POINT_FLOOR, RAIL_OVER_ROAD_RISE, RAIL_UNDER_BRIDGE_DROP, RAIL_UNDER_BRIDGE_FORCE, STATIONS, STATION_LEVELS, type StationKind } from './RailPlan';
 import { buildDiamonds, buildSwitches, type RailDiamond, type RailSwitch } from './RailSwitches';
 
 export type { RailTerrain } from './RailContext';
@@ -1046,6 +1046,8 @@ export class RailNetwork {
     // Decide over / under window by window (from the line start): the preferred option is taken if a legal grade can still
     // reach it; otherwise the other one; otherwise the window becomes a plain viaduct without clearance rule and is reported.
     const gv = new Float64Array(n).fill(D.maxGrade - D.gradeMargin);
+    const pf = RAIL_POINT_FLOOR[a.id];
+    if (pf) for (let i = 0; i < n; i++) { const q = this.pointAt(a, a.cum[i]); if (Math.hypot(q.x - pf.x, q.z - pf.z) <= pf.half) baseLo[i] = Math.max(baseLo[i], pf.y); }
     const lo = Float64Array.from(baseLo);
     const up = Float64Array.from(baseUp);
     const apply = (w: Window, kind: Window['kind'], l: Float64Array, u: Float64Array): void => {

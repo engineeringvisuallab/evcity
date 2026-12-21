@@ -102,3 +102,8 @@ pani | wall + railing | park + walkway ~20 m (gach, bench, lamp) | footpath 3 m 
 - Baki faka: (1) X1 rail (746,204)-(717,289): rail uchu korte hobe; (2) district court + rail south-1 (109,848).
 - PASS: tsc, build, river-roads-check, bigwater-test, road-bridges-check. Game e dekha hoy nai (step B). RVW1 max grade 4.3 %, RVW2 sesh e 9 m fill.
 - BAKI: purono road er upore pora ongsho, junction pad, rail pier vs road game e dekha, R6-16 bad, nodi / park / footpath.
+
+## 13. STEP X1a DONE (21 Dec 2026): sudhu rail level
+- east-1 rail (735,246) er kache 23.9 -> 26.2 m (`RailPlan.RAIL_POINT_FLOOR`). J1-E er niche-i ache; 26.6 m dileo rail J1-E er upor (42 m) chole jay, tai barano jabe na.
+- Sudhu east-1 bodleche ((500,315)-(982,181)), max 2.3 m, grade <= 2.5 %. Road level same. rail-plan-test er output age/pore same (ager 4 FAILURES ache).
+- BAKI X1b: RVE1 / RVE2 jora, rail er niche road ~19 m (dui dike ~200 m ramp, 4 %), road er upor rail bridge. Game e dekha hoy nai.

@@ -89,6 +89,9 @@ export const RAIL_UNDER_BRIDGE_DROP: Readonly<Record<string, number>> = { 'J1-W|
 /** STEP RAIL-B / point 7 step 5 (2026-11-14): crossings where the rail MUST pass UNDER the road bridge even though the rail corridor is wet near it (the standard rule then switches to 'over', which put the rail 8 m ABOVE a road that is itself 34 m up on a valley viaduct). Key 'road|railEdge'. */
 export const RAIL_UNDER_BRIDGE_FORCE: ReadonlySet<string> = new Set(['J1-E|east-1', 'R6-11|ring-northeast' /* STEP 21.6f */]);
 
+/** River road X1 (21 Dec 2026): the rail is held at least this high here, so the river bank road can later dip under it (under the J1-E bridge). Key = rail edge id. */
+export const RAIL_POINT_FLOOR: Readonly<Record<string, { x: number; z: number; half: number; y: number }>> = { 'east-1': { x: 735, z: 246, half: 40, y: 26.2 } };
+
 /** Gentle-line design limits (a heavy railway: far gentler than a road). */
 export const RAIL_DESIGN = {
   /** Steepest allowed grade (rise / run). */
