@@ -20,13 +20,14 @@ const smooth = (a: number, b: number, x: number): number => {
 export class CityGreen {
   private radius: number[];
 
-  constructor(private sites: readonly { x: number; z: number }[], plan: CityPlan) {
+  constructor(private sites: readonly { x: number; z: number }[], plan: CityPlan, private gen?: TerrainGenerator) {
     this.radius = sites.map((_, i) => plan.maxRadius(i));
   }
 
   /** Greenness 0..1 at world (x, z). `fadeOut` = soft edge outside the city (m). */
   at(x: number, z: number, fadeOut: number = Config.terrain.cityGreen.fadeOut): number {
     let best = hkLawnAt(x, z); // STEP HK-10b: the striped lawns inside the Hatikamrul east loops (0 with the switch OFF)
+    if (this.gen) best = Math.max(best, this.gen.bigWater.parkAt(x, z)); // RIVER PARK (2026-12-20): lawn beside the widened river
     if (best >= 1) return 1;
     for (let i = 0; i < this.sites.length; i++) {
       const d = Math.hypot(x - this.sites[i].x, z - this.sites[i].z);
@@ -43,6 +44,7 @@ export class CityGreen {
     const cz = (z0 + z1) / 2;
     const half = Math.hypot(x1 - x0, z1 - z0) / 2;
     if (hkLawnTouches(x0, z0, x1, z1)) return true; // STEP HK-10b
+    if (this.gen) { const R = Config.terrain.bigWater.river.x2.reach; if (x1 > R.x0 && x0 < R.x1 && z1 > R.z0 && z0 < R.z1) return true; } // RIVER PARK
     for (let i = 0; i < this.sites.length; i++) {
       if (Math.hypot(cx - this.sites[i].x, cz - this.sites[i].z) < this.radius[i] + fadeOut + half) return true;
     }
@@ -55,7 +57,7 @@ const cache = new WeakMap<TerrainGenerator, CityGreen>();
 export function getCityGreen(gen: TerrainGenerator): CityGreen {
   let g = cache.get(gen);
   if (!g) {
-    g = new CityGreen(gen.sites, new CityPlan(gen.sites));
+    g = new CityGreen(gen.sites, new CityPlan(gen.sites), gen);
     cache.set(gen, g);
   }
   return g;

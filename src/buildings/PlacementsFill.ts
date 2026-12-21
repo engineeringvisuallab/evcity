@@ -3,7 +3,8 @@
 // 386 buildings (28 removed: 1 on the J1 plaza, 27 on the EVLab plot + car park strip). The 54 hand placed buildings of Placements.ts are not part of this table.
 import type { BuildingPlacement } from './Placements';
 
-export const FILL_PLACEMENTS: readonly BuildingPlacement[] = [
+import { notRiverRemoved } from './RiverRemoved';
+const FILL_RAW: readonly BuildingPlacement[] = [
   { id: 'villa', x: 743.2, z: 155.6, yaw: -1.0553, W: 24, D: 28, zone: 's0-suburb', seed: 563237 },
   { id: 'house-tin', x: 758.8, z: 186.4, yaw: -1.0429, W: 11, D: 12, zone: 's0-green', seed: 197897 },
   { id: 'townhouse-3', x: 705.1, z: 190.8, yaw: 2.1042, W: 10, D: 12, zone: 's0-suburb', seed: 416290 },
@@ -391,3 +392,5 @@ export const FILL_PLACEMENTS: readonly BuildingPlacement[] = [
   { id: 'shop-house-3', x: -186.3, z: 488.7, yaw: -1.1842, W: 13, D: 12, zone: 's0-suburb', seed: 740357 },
   { id: 'townhouse-3', x: -590.5, z: -53.7, yaw: 0.0236, W: 10, D: 12, zone: 's0-suburb', seed: 507522 }, // PLOTS: moved from (-586.5, -55.7) into free plot land
 ];
+/** RIVER x2: the fill buildings that stand in the widened river / its park are dropped (RiverRemoved.ts). */
+export const FILL_PLACEMENTS: readonly BuildingPlacement[] = FILL_RAW.filter(notRiverRemoved);

@@ -298,6 +298,29 @@ export class BigWater {
     this.planned = true;
   }
 
+  /** RIVER PARK: 0..1 = lawn strip beside the (widened) water, `width` m wide, soft over the last 8 m. Only inside Config...x2.reach. */
+  parkAt(x: number, z: number): number {
+    if (!this.planned) return 0;
+    const X2 = Config.terrain.bigWater.river.x2;
+    if (!X2.enabled || !X2.park.enabled) return 0;
+    const R = X2.reach;
+    if (x < R.x0 || x > R.x1 || z < R.z0 || z > R.z1) return 0;
+    const list = this.cellsIdx.get((Math.floor(x / this.GC) + 200) * 1000 + (Math.floor(z / this.GC) + 200));
+    if (!list) return 0;
+    let best = 1e9;
+    for (let n = 0; n < list.length; n++) {
+      const q = this.parts[list[n]];
+      const dx = q.bx - q.ax, dz = q.bz - q.az;
+      let t = ((x - q.ax) * dx + (z - q.az) * dz) / (q.len * q.len);
+      t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const e = Math.hypot(q.ax + dx * t - x, q.az + dz * t - z) - (q.w2A + (q.w2B - q.w2A) * t);
+      if (e < best) best = e;
+    }
+    const w = X2.park.width;
+    if (best < 2 || best > w) return 0;
+    return smoothstep(2, 6, best) * (1 - smoothstep(w - 8, w, best));
+  }
+
   /** Cheap pre-check: can the layer change the ground at (x, z)? */
   near(x: number, z: number): boolean {
     if (!this.planned) return false;

@@ -296,21 +296,31 @@ export class TerrainGenerator {
       if (!l) this.bwObst.set(k, (l = []));
       l.push(x, z, r);
     };
-    const line = (pts: ReadonlyArray<ReadonlyArray<number | string>>, r: number): void => {
+    const X2 = Config.terrain.bigWater.river.x2, RC = X2.reach;
+    for (const b of BUILDING_PLACEMENTS) put(b.x, b.z, Math.hypot(b.W, b.D) / 2 + 25);
+    for (const b of FILL_PLACEMENTS) { // RIVER x2: inside the reach box the fill buildings may be removed (RiverRemoved.ts), so they do not stop the river
+      if (X2.enabled && X2.ignoreFillBuildings && b.x > RC.x0 && b.x < RC.x1 && b.z > RC.z0 && b.z < RC.z1) continue;
+      put(b.x, b.z, Math.hypot(b.W, b.D) / 2 + 25);
+    }
+    const cls: Record<string, number> = { 6: 50, 4: 42, 2: 34, A: 34, C: 28, L: 25 };
+    // RIVER x2: inside the reach box the keep-clear of things that are only PLANNED (not built) or thin (planned centrelines, housing streets, power towers, poles) is cut to about the thing's own width + 8 m,
+    // so the river can reach the yellow line there; the real roads, bridges, buildings, rails and plot pads keep their full margin.
+    const tight = (x: number, z: number, r: number, t: number): number => (X2.enabled && X2.tightPlanned && x > RC.x0 && x < RC.x1 && z > RC.z0 && z < RC.z1 ? Math.min(r, Math.max(2, t)) : r);
+    const MG = Config.terrain.bigWater.river.bankMargin; // radius = wanted road-centre-to-water gap - bankMargin (the layer adds bankMargin again)
+    const tightCls: Record<string, number> = { 6: 42 - MG, 4: 36 - MG, 2: 32 - MG, A: 32 - MG, C: 28 - MG, L: 24 - MG };
+    const lineT = (pts: ReadonlyArray<ReadonlyArray<number | string>>, r: number, t: number): void => {
       for (let i = 0; i < pts.length; i++) {
         const px = pts[i][0] as number, pz = pts[i][1] as number;
-        put(px, pz, r);
+        put(px, pz, tight(px, pz, r, t));
         if (i === 0) continue;
         const ax = pts[i - 1][0] as number, az = pts[i - 1][1] as number, L = Math.hypot(px - ax, pz - az), n = Math.ceil(L / 15);
-        for (let q = 1; q < n; q++) put(ax + ((px - ax) * q) / n, az + ((pz - az) * q) / n, r);
+        for (let q = 1; q < n; q++) { const qx = ax + ((px - ax) * q) / n, qz = az + ((pz - az) * q) / n; put(qx, qz, tight(qx, qz, r, t)); }
       }
     };
-    for (const b of [...BUILDING_PLACEMENTS, ...FILL_PLACEMENTS]) put(b.x, b.z, Math.hypot(b.W, b.D) / 2 + 25);
-    const cls: Record<string, number> = { 6: 50, 4: 42, 2: 34, A: 34, C: 28, L: 25 };
-    for (const r of CENTRE_ROADS) line(r.pts, cls[String(r.cls)] ?? 40); // planned centrelines (not built yet): keep clear
-    for (const r of HOUSING_STREETS) line(r.pts, cls[r.cls] ?? 30);
-    for (const p of POWER_LINES) line(p.towers, 50);
-    for (const p of POLE_LINES) line(p.poles, 40);
+    for (const r of CENTRE_ROADS) lineT(r.pts, cls[String(r.cls)] ?? 40, tightCls[String(r.cls)] ?? 24); // planned centrelines (not built yet): keep clear
+    for (const r of HOUSING_STREETS) lineT(r.pts, cls[r.cls] ?? 30, 26 - MG);
+    for (const p of POWER_LINES) lineT(p.towers, 50, 8);
+    for (const p of POLE_LINES) lineT(p.poles, 40, 3);
     const m = this.bwMask;
     const blocked = (x: number, z: number): boolean => {
       if (this.roads.liftedDeckAt(x, z)) return false; // under the inside of a lifted bridge deck the river may be widened
