@@ -1506,6 +1506,10 @@ export class RoadNetwork {
     if (!Config.roads.r6Roads.enabled) return;
     const sec = sectionFields(SECTION_M6);
     const r7Data = R6_LINE_DATA.find((q) => q.name === 'R6-7');
+    // user 21 Dec 2026: the river bank roads (R6-RV*) and the engineering-site link R6-16 are 4 lanes (the R4 section); names stay R6-*
+    const c4 = CLASS_R4_OPEN;
+    const el4 = (kind: string): number => c4.elements.find((e) => e.kind === kind)?.width ?? 0;
+    const sec4 = { halfWidth: c4.pavementEdge, medianHalf: el4('median'), shyMedian: el4('shoulder-in'), laneW: c4.laneW, lanesPerDir: c4.lanesPerDir, shyOuter: el4('shoulder-out'), shoulder: el4('ditch') };
     for (const d0 of [...(Config.roads.r6New.enabled ? [...R6_LINE_DATA, ...R6_NEW_LINE_DATA] : R6_LINE_DATA), ...(Config.roads.r6Link.enabled ? R6_LINK_DATA : []), ...(Config.roads.riverRoads.enabled ? R6_RIVER_DATA : [])]) { // R6-16 LINK (21 Dec 2026): the link R4-13 -> R6-8 across the river // STEP B7a-2: the new lines only when the switch is on (default off)
       const d = d0.name === 'R6-10' && r7Data ? r6TenWithLink(r7Data, d0) : d0; // STEP R6-10-JOIN: R6-10 now starts on R6-7 (link curve + new levels, r6/R6TenLink.ts)
       if (j300Active() && J300_DROP_ROADS.includes(d.name)) continue; // J9-a: the 300 ft junction arm replaces the old R6-9
@@ -1524,7 +1528,8 @@ export class RoadNetwork {
         pts.push([d.pts[j][0] + (d.pts[j + 1][0] - d.pts[j][0]) * t, d.pts[j][1] + (d.pts[j + 1][1] - d.pts[j][1]) * t]);
         ys.push(d.ys[j] + (d.ys[j + 1] - d.ys[j]) * t);
       }
-      this.addRoad({ tier: 1, kind: 'highway', name: d.name, closed: false, pts, fixedY: ys, halfWidth: sec.halfWidth, shoulder: sec.shoulder, lanes: sec.lanesPerDir * 2, speedKmh: d.name === 'R6-7' || d.name === 'R6-10' ? 60 : 80, maxGrade: 0.04, section: sec, daylight: true }); // R6-7 (L48): min radius 142 m < 229 m (V80), kept as a V60 curve with a lower posted speed (G7f)
+      const rs = d.name === 'R6-16' || d.name.startsWith('R6-RV') ? sec4 : sec;
+      this.addRoad({ tier: 1, kind: 'highway', name: d.name, closed: false, pts, fixedY: ys, halfWidth: rs.halfWidth, shoulder: rs.shoulder, lanes: rs.lanesPerDir * 2, speedKmh: d.name === 'R6-7' || d.name === 'R6-10' ? 60 : 80, maxGrade: 0.04, section: rs, daylight: true }); // R6-7 (L48): min radius 142 m < 229 m (V80), kept as a V60 curve with a lower posted speed (G7f)
       if (d.structs) this.bridgeArm(this.roads[this.roads.length - 1], { name: d.name, s: d.s, pts: d.pts, ys: d.ys, structs: d.structs }); // STEP G7f: short river bridge (R6-7)
       this.bridgeWetGaps(this.roads[this.roads.length - 1]); // STEP BRIDGE-ALL
     }

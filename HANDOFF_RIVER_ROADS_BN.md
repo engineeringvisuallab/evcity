@@ -107,3 +107,12 @@ pani | wall + railing | park + walkway ~20 m (gach, bench, lamp) | footpath 3 m 
 - east-1 rail (735,246) er kache 23.9 -> 26.2 m (`RailPlan.RAIL_POINT_FLOOR`). J1-E er niche-i ache; 26.6 m dileo rail J1-E er upor (42 m) chole jay, tai barano jabe na.
 - Sudhu east-1 bodleche ((500,315)-(982,181)), max 2.3 m, grade <= 2.5 %. Road level same. rail-plan-test er output age/pore same (ager 4 FAILURES ache).
 - BAKI X1b: RVE1 / RVE2 jora, rail er niche road ~19 m (dui dike ~200 m ramp, 4 %), road er upor rail bridge. Game e dekha hoy nai.
+
+## 14. STEP X1a v1.1 (21 Dec 2026, user: road namano na, bridge o rail uchu)
+- Section 13 bodlalo: rail ekhon J1-E er UPOR diye (~42.3 m), road jomi-r level e (~27 m) thakbe, niche ~14 m faka. `RAIL_POINT_FLOOR` y 35; `J1-E|east-1` `RAIL_UNDER_BRIDGE_FORCE` theke bad.
+- J1-E o road level bodlay nai; sudhu east-1. Grade 2.49 %. Viaduct piers 434 -> 438.
+- BAKI X1b: RVE1 / RVE2 jora, pier road e porche kina check. Game e dekha hoy nai.
+
+## 15. 4 lane (21 Dec 2026, user screenshot)
+- `R6-RVW1/2`, `R6-RVE1/2` ar `R6-16` ekhon 4 lane (R4 section); naam R6-* e ache (`RoadNetwork.layoutR6Roads`). Road level / centreline bodlay nai.
+- Screenshot e rail purono (J1-E er niche): v1.1 rail file game e boshse kina user ke jachai korte hobe.
