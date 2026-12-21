@@ -31,3 +31,19 @@ export function riverTrim<T extends Line>(d: T): T {
   const structs = d.structs?.filter((q) => q[1] <= t.keptLength + 0.5);
   return { ...d, pts: t.pts, ys: t.ys, s: d.s?.slice(0, t.pts.length), structs: structs?.length ? structs : undefined };
 }
+
+/** user 21 Dec 2026 (red X on the screenshot): the loop of R2-28 on the river side of R6-RVW1 is removed. The road is two pieces now, each ending on R6-RVW1. */
+const LOOP: readonly (readonly [number, number])[] = [[228, 643], [323, 445]];
+
+export function riverSplit<T extends Line>(d: T): T[] {
+  if (d.name !== 'R2-28') return [riverTrim(d)];
+  const west = trimLineAtPoint(d.pts, d.ys, LOOP[0][0], LOOP[0][1]);
+  const back = trimLineAtPoint([...d.pts].reverse(), [...d.ys].reverse(), LOOP[1][0], LOOP[1][1]);
+  if (!west || !back) return [d];
+  const part = (pts: number[][], ys: number[]): T => {
+    const s = [0];
+    for (let i = 1; i < pts.length; i++) s.push(s[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    return { ...d, pts, ys, s, structs: undefined };
+  };
+  return [part(west.pts, west.ys), part(back.pts.reverse(), back.ys.reverse())];
+}

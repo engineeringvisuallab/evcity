@@ -671,3 +671,6 @@ DONE. Bistarito: `HANDOFF_RIVER_SOUTH_BN.md` section 6. Porer step RS-2a (M8 uch
 
 ## River South RS-2a (21 Dec 2026)
 DONE: M8 uchu lomba bridge. Bistarito: `HANDOFF_RIVER_SOUTH_BN.md` section 7. Porer step RS-2b (R4-20 bridge, R6-3 matha chhata), user er "ok" er por.
+
+## R2-28 loop remove (21 Dec 2026, user screenshot er X)
+`r6/RiverTrim.ts` `riverSplit`: R6-RVW1 er nodi-pasher R2-28 loop (228,643)..(323,445) bad; R2-28 ekhon dui tukra. Switch: `Config.roads.riverRoads.enabled`. Screenshot er baki 3 lal dag: ki korte hobe user er kache jiggesh kora hoyeche. Game e dekha NOT verified. Porer step gulo: `PROMPT_NEXT_STEPS_BN.md`.

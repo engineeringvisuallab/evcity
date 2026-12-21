@@ -26,7 +26,7 @@ import { ISLAND_LINK_DATA } from './island/IslandLinkData';
 import { R6_LINE_DATA } from './r6/R6LineData';
 import { R6_LINK_DATA } from './r6/R6LinkData';
 import { R6_RIVER_DATA } from './r6/R6RiverData';
-import { riverTrim } from './r6/RiverTrim';
+import { riverSplit, riverTrim } from './r6/RiverTrim';
 import { R6_NEW_LINE_DATA } from './r6/R6NewLineData';
 import { r6TenWithLink } from './r6/R6TenLink';
 import { R6_SLIP_DATA } from './r6/R6SlipData';
@@ -1592,8 +1592,7 @@ export class RoadNetwork {
     const c4 = CLASS_R4_OPEN;
     const el4 = (kind: string): number => c4.elements.find((e) => e.kind === kind)?.width ?? 0;
     const sec4 = { halfWidth: c4.pavementEdge, medianHalf: el4('median'), shyMedian: el4('shoulder-in'), laneW: c4.laneW, lanesPerDir: c4.lanesPerDir, shyOuter: el4('shoulder-out'), shoulder: el4('ditch') };
-    for (const d0 of R2_NEW_LINE_DATA) {
-      const d = Config.roads.riverRoads.enabled ? riverTrim(d0) : d0; // RIVER ROADS T2
+    for (const d of R2_NEW_LINE_DATA.flatMap((q) => (Config.roads.riverRoads.enabled ? riverSplit(q) : [q]))) { // RIVER ROADS T2 + the R2-28 loop
       const four = d.name === 'R2-77';
       const m = d.pts.length;
       const cum = [0];
