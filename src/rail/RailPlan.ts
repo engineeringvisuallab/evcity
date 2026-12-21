@@ -51,7 +51,7 @@ export const LINES: readonly LinePlan[] = [
   { id: 'south-2', from: 'south-interchange', to: 'port', via: [] },
   { id: 'north-1', from: 'central', to: 'north-hub', via: [[250, -1500]] },
   { id: 'airport-branch', from: 'north-hub', to: 'airport', via: [[1500, -3350]] },
-  { id: 'east-1', from: 'central', to: 'east-works', via: [[1100, -50]] },
+  { id: 'east-1', from: 'central', to: 'east-works', via: [[600, 800], [1300, 900], [1900, 200]] }, // 21 Dec 2026 (user): goes round, crosses J1-E ~450 m from the river arch bridge
   { id: 'east-2', from: 'east-works', to: 'port', via: [[2250, 800], [2100, 1900]] },
   { id: 'west-nw', from: 'central', to: 'nw-town', via: [[-1100, -300], [-2100, -900], [-2300, -1900]] },
   { id: 'west-sw', from: 'central', to: 'sw-newtown', via: [[-1000, 800]] },
@@ -90,7 +90,7 @@ export const RAIL_UNDER_BRIDGE_DROP: Readonly<Record<string, number>> = { 'J1-W|
 export const RAIL_UNDER_BRIDGE_FORCE: ReadonlySet<string> = new Set(['R6-11|ring-northeast' /* STEP 21.6f */]);
 
 /** River road X1 (21 Dec 2026): the rail is held high here (it goes OVER the J1-E bridge), so the river bank road passes under it at ground level. Key = rail edge id. */
-export const RAIL_POINT_FLOOR: Readonly<Record<string, { x: number; z: number; half: number; y: number }>> = { 'east-1': { x: 735, z: 246, half: 40, y: 35 }, 'south-1': { x: 89, z: 885, half: 30, y: 32.8 } /* T3a: the river road R6-RVW1 passes under it at ground level */ };
+export const RAIL_POINT_FLOOR: Readonly<Record<string, { x: number; z: number; half: number; y: number }>> = { 'south-1': { x: 89, z: 885, half: 30, y: 32.8 } /* T3a: the river road R6-RVW1 passes under it at ground level */ };
 
 /** Gentle-line design limits (a heavy railway: far gentler than a road). */
 export const RAIL_DESIGN = {
