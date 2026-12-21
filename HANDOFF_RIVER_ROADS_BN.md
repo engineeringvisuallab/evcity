@@ -133,3 +133,8 @@ pani | wall + railing | park + walkway ~20 m (gach, bench, lamp) | footpath 3 m 
 - Ekhon ek ta road `R6-RVE1` (RVE2 nai); east-1 rail ar J1-E er niche diye, matir level e. Data `R6RiverData.ts`, script `scripts/river-join-s1.ts` (river-roads.ts abar chalale er pore eta-o chalate hobe).
 - Notun tukra te max grade 2.8 %, matir theke max 0.83 m. Rail pier centreline theke >= 20 m, tai sorate hoy nai. J1-E stayed bridge er pylon o road e nai.
 - PASS: tsc, build, river-roads-check, road-bridges-check. bigwater-test er 1 FAIL ager (section 17, 22 point). Game e dekha hoy nai.
+
+## 19. T1 DONE (v1.6): lake er paser baganbari sorano + notun list (user screenshot, 21 Dec)
+- `baganbari` (850,480) -> (810,560), lake theke dure (`Placements.ts`). Road level / rail pier ager moto. tsc, build PASS. Game e dekha hoy nai.
+- `scripts/object-clear-check.ts`: pani / road e pora building khoje. Baki: district_court (148,742) `R6-RVW1` er upor (T3).
+- BAKI (ek session e ek ta): T2 poschim par er road purono road er sathe jora / upore pora thik (chobi 2); T3 district court er kacher faka + matha, J1-E crossing pad / marking; T4 bhanga road matha (chobi 1); T5 nodi par hoye engineering site road, 4 lane, notun bridge (chobi 3); T6 bridge er niche road check, wall + railing, walkway, park; shob test.

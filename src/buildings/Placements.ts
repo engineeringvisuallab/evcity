@@ -37,7 +37,7 @@ const HAND_PLACEMENTS: readonly BuildingPlacement[] = [
   { id: 'dormitory', x: -1875, z: -940, yaw: 0, W: 33, D: 33, zone: 'nw-university' }, // moved from (-1860, -940) off the road / railway (15 m)
   { id: 'labor-quarters', x: -1010, z: 30, yaw: 0, W: 40, D: 11, zone: 'west-homes' },
   { id: 'village-bazaar', x: 2910, z: -900, yaw: -1.5708, W: 64, D: 48, zone: 'village-east' }, // PLOTS: moved from (2920, -900) into free plot land
-  { id: 'baganbari', x: 850, z: 480, yaw: -1.5708, W: 52, D: 52, zone: 'central-lake' }, // moved from (820, 440) off the road / railway (50 m)
+  { id: 'baganbari', x: 810, z: 560, yaw: -1.5708, W: 52, D: 52, zone: 'central-lake' }, // moved from (850, 480) away from the east lake (user 21 Dec 2026); earlier (820, 440)
   { id: 'shop-row', x: 23.2, z: 201.9, yaw: 1.5708, W: 26, D: 11, zone: 'metro-core' },
   { id: 'pharmacy', x: -23.1, z: 139.4, yaw: 1.5708, W: 9, D: 11, zone: 'metro-core' },
   { id: 'restaurant', x: -98.4, z: 292.7, yaw: 1.4551, W: 24, D: 26, zone: 'metro-core' }, // moved from (-132, 268) beside road 198, facing it (user 2026-11-21)
