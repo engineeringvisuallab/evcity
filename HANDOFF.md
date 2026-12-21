@@ -665,3 +665,6 @@ See HANDOFF_JUNCTION_300FT.md section 26. Switch: Config.roads.junctionJ300.enab
 - Screen convention (0 box, map camera readout, debug panel): X = east, Y = south (= game world z), Z = height (= game world y). Code variables are unchanged.
 - "Fish processing hub" has no site of its own: the entry points at the Fishing Harbour fish hall + ice plant (X 1148, Y 2890).
 - Checks: `npm run build`, `tsc`, `npx tsx scripts/goto-index-test.ts` OK. NOT seen in the running game.
+
+## River South RS-1 (21 Dec 2026)
+DONE. Bistarito: `HANDOFF_RIVER_SOUTH_BN.md` section 6. Porer step RS-2a (M8 uchu bridge), user er "ok" er por.

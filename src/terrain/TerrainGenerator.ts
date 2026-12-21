@@ -25,6 +25,14 @@ import { EVLabSite } from '../evlab/EVLabSite';
 import { LibrarySite, LIBRARY_PLOT } from '../library/LibrarySite';
 import { ProtoSite, PROTO_HALF, protoToWorld } from '../buildings/ProtoSite';
 import { InfraSite, INFRA_PLACEMENTS } from '../engineering/InfraSites';
+
+/** true on the flat rectangle of an engineering plant (+ 5 m) */
+const onPlantPad = (x: number, z: number): boolean => INFRA_PLACEMENTS.some((p) => {
+  const dx = x - p.x, dz = z - p.z;
+  if (dx * dx + dz * dz > 90_000) return false;
+  const c = Math.cos(p.yaw), s = Math.sin(p.yaw), lx = dx * c - dz * s, lz = dx * s + dz * c;
+  return lx > p.rect.x0 - 5 && lx < p.rect.x1 + 5 && lz > p.rect.z0 - 5 && lz < p.rect.z1 + 5;
+});
 import { ResidentialFlat, BANK_REACH } from './ResidentialFlat';
 import { areaWeight } from './ResidentialAreas';
 /** RESIDENTIAL LEVEL: flat terrace (m) at road level on each side of a residential road (covers the building plots). */
@@ -464,6 +472,8 @@ export class TerrainGenerator {
       const k = this.roads.liftedDeckAt(x, z) || userRiverDist(x, z) < 0 ? 1 : 1 - this.bwMask[1]; // every road in the widened river is on a deck: no earth dam
       if (k > 0) this.bigWater.apply(x, z, out, k);
     }
+    // RS-1: the wide southern river mouth. It cuts under roads / rail too (bridges come in RS-2 / RS-3), but not the plant pads.
+    if (this.bigWater.active && !onPlantPad(x, z)) this.bigWater.applySouth(x, z, out);
     // W1: real earth under the river walkway (after the river carve; only adds earth)
     const rd = userRiverDist(x, z);
     if (rd > -8 && rd < 80 && (Number.isNaN(out.water) || rd < 3 || out.water <= USER_RIVER_LEVEL + 0.1)) { // higher water = a stream / nala: stays open

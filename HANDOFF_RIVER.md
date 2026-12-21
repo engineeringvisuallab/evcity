@@ -148,3 +148,5 @@ River er pashe (water edge theke 15..130 m) cholche emon road stretch >= 150 m: 
 - "6 lane road M8 a shesh hobe": R6-8 er dokkhin mukh J1-E (JX-2) te, J1-E M8 e ses; ei link diye R4-13 city road er sathe juro. Alada M8-e direct line chaile bolte hobe.
 
 ## W1 (21 Dec 2026): walkway real terrain. CHANGES_RIVER_FILL_W1_BN.md dekho.
+
+## Dokkhin mohona choura (21 Dec 2026): HANDOFF_RIVER_SOUTH_BN.md

@@ -1,4 +1,4 @@
-import { USER_RIVER_LEVEL, userRiverDist } from './UserRiver';
+import { USER_RIVER_LEVEL, southRiverDist, southRiverLevel, userRiverDist } from './UserRiver';
 import { Config } from '../core/Config';
 import type { TerrainSample } from './Lakes';
 import type { RiverNetwork } from './RiverNetwork';
@@ -355,6 +355,22 @@ export class BigWater {
     }
     if (x > this.hx0 && x < this.hx1 && z > this.hz0 && z < this.hz1) this.applyHill(x, z, out, keep, HILL_LAKE_POLY, Config.terrain.bigWater.hill);
     if (x > this.nx0 && x < this.nx1 && z > this.nz0 && z < this.nz1) this.applyHill(x, z, out, keep, NORTH_LAKE_POLY, Config.terrain.bigWater.northLake);
+  }
+
+  /** RS-1: the deep cut of the wide southern river mouth. Only lowers the ground. The user river keeps its own bed and water. */
+  applySouth(x: number, z: number, out: TerrainSample): void {
+    const sd = southRiverDist(x, z);
+    if (sd > 70 || userRiverDist(x, z) < 0) return; // bank slope 1:2 reaches 35 m above the water
+    const ws = southRiverLevel(x, z);
+    if (sd >= 0) { // the bank: what is left of the old, higher river beside the lines drains down to the new level
+      out.h = Math.min(out.h, ws + 0.4 + 0.5 * sd);
+      if (out.water > ws + 0.05) { out.water = out.h < ws ? ws : NaN; out.fx = out.fz = 0; }
+      return;
+    }
+    out.h = Math.min(out.h, ws + 0.4 - 6 * smoothstep(0, 40, -sd));
+    out.water = ws;
+    out.fx = -0.46;
+    out.fz = 0.89;
   }
 
   private applyRiver(x: number, z: number, out: TerrainSample, keep: number): void {
