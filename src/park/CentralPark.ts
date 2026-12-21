@@ -110,7 +110,7 @@ export const zoneKind = (z: number): number => z & 15;
 export const zoneFlower = (z: number): number => z >> 4;
 
 /** A tree of the park (world metres), game tree kinds. */
-export interface ParkTree { x: number; z: number; kind: number; scale: number; yaw: number; tint: number }
+export interface ParkTree { x: number; z: number; kind: number; scale: number; yaw: number; tint: number; y?: number }
 
 function rng(seed: number): () => number {
   let a = seed >>> 0;
@@ -155,7 +155,7 @@ export function parkTreesInChunk(ox: number, oz: number, S: number, groundAt: (x
     if (!free(t.x, t.z)) continue; // never into the railway viaduct / a road
     let l = out.get(t.kind);
     if (!l) { l = []; out.set(t.kind, l); }
-    l.push(t.x - ox, footY(groundAt(t.x, t.z), t.kind, t.scale), t.z - oz, t.scale, t.yaw, t.tint);
+    l.push(t.x - ox, footY(t.y ?? groundAt(t.x, t.z), t.kind, t.scale), t.z - oz, t.scale, t.yaw, t.tint);
   }
   return [...out].map(([kind, v]) => ({ kind, v }));
 }

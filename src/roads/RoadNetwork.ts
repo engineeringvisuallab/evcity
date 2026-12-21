@@ -20,7 +20,6 @@ import type { LocalAreaStat } from './LocalRoads';
 import { planRing, sectionFields } from './ring/RingRoad';
 import { SECTION_M6, SECTION_M8 } from './standards/SectionTable';
 import { RING_DESIGN_SPEED } from './alignment/RingAlignment';
-import { WALK } from '../park/RiverWalk';
 import { J1_ARM_DATA, type J1ArmData } from './junction/J1ArmData';
 import { SEA_LINK_PLANS, designSeaLink } from './sealink/SeaLinkDesign';
 import { ISLAND_LINK_DATA } from './island/IslandLinkData';
@@ -154,15 +153,6 @@ interface RawRoad {
   halfAt?: number[];
   /** STEP 5.1 (the ring): own cross-section that replaces the Config section of the road kind (metres from the centreline, see roads/ring/RingRoad.ts). */
   section?: { halfWidth: number; medianHalf: number; laneW: number; shyOuter: number; lanesPerDir: number };
-}
-
-/** RIVER WALK (user 21 Dec 2026: "road and walkway same level"): beside the river the bank road is at walkway level; away from it, it climbs back at most 4 %. Only lowers. */
-function lowerToWalk(pts: number[][], ys: number[]): void {
-  const near: number[] = [], cum = [0];
-  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-  pts.forEach((p, i) => { if (userRiverDist(p[0], p[1]) < 60) near.push(cum[i]); });
-  if (!near.length) return;
-  ys.forEach((y, i) => { let d = Infinity; for (const c of near) d = Math.min(d, Math.abs(c - cum[i])); ys[i] = Math.min(y, WALK.y + 0.04 * d); });
 }
 
 /**
@@ -608,7 +598,6 @@ export class RoadNetwork {
     this.layoutR2Roads();
     this.layoutCRoads();
     this.layoutLRoads();
-    this.lowerJoins();
     if (this.roads.length === before) return;
     this.chunkSegs.clear();
     this.padCells.clear();
@@ -618,20 +607,6 @@ export class RoadNetwork {
     this.autoCells.clear();
     this.buildSegments();
     this.hkReady = true; // STEP HK-9b2: ring, J1-S arm and island link now exist, the loop-ramp cut can be built
-  }
-
-  /** RIVER WALK: a side road that ends on a lowered bank road comes down to it (at most 7 %). */
-  lowerJoins(): void {
-    this.levelsDirty = true;
-    for (const r of this.roads.filter((q) => q.name.startsWith('R6-RV'))) for (const o of this.roads) {
-      if (o === r || o.name.startsWith('R6-RV')) continue;
-      for (const e of [0, o.xs.length - 1]) for (let k = 0; k < r.xs.length; k++) {
-        if (Math.hypot(o.xs[e] - r.xs[k], o.zs[e] - r.zs[k]) >= 6) continue;
-        const y = r.ys[k];
-        for (let i = 0; i < o.xs.length; i++) o.ys[i] = Math.min(o.ys[i], y + 0.07 * Math.abs(o.cum[i] - o.cum[e]));
-        break;
-      }
-    }
   }
 
   // =====================================================================================
@@ -1556,7 +1531,6 @@ export class RoadNetwork {
         pts.push([d.pts[j][0] + (d.pts[j + 1][0] - d.pts[j][0]) * t, d.pts[j][1] + (d.pts[j + 1][1] - d.pts[j][1]) * t]);
         ys.push(d.ys[j] + (d.ys[j + 1] - d.ys[j]) * t);
       }
-      if (d.name.startsWith('R6-RV')) lowerToWalk(pts, ys);
       const rs = d.name === 'R6-16' || d.name.startsWith('R6-RV') ? sec4 : sec;
       this.addRoad({ tier: 1, kind: 'highway', name: d.name, closed: false, pts, fixedY: ys, halfWidth: rs.halfWidth, shoulder: rs.shoulder, lanes: rs.lanesPerDir * 2, speedKmh: d.name === 'R6-7' || d.name === 'R6-10' ? 60 : 80, maxGrade: 0.04, section: rs, daylight: true }); // R6-7 (L48): min radius 142 m < 229 m (V80), kept as a V60 curve with a lower posted speed (G7f)
       if (d.structs) this.bridgeArm(this.roads[this.roads.length - 1], { name: d.name, s: d.s, pts: d.pts, ys: d.ys, structs: d.structs }); // STEP G7f: short river bridge (R6-7)
