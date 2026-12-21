@@ -94,3 +94,11 @@ pani | wall + railing | park + walkway ~20 m (gach, bench, lamp) | footpath 3 m 
 - PASS: tsc, npm run build, river-roads-check (rail level, purono road level same), bigwater-test, river-reconnect-test, road-bridges-check. Game e dekha hoy NAI.
 - Faka (iccha kore): mosque, mall, district court, primary school, rail, boro road er jayga.
 - BAKI: (1) purono choto road er sathe gaye gaye / upore pora: RVE3-R4-13 240 m, RVW4-R2-28 271 m, RVW1-R2-19 271 m, RVW2-R2-19 184 m; (2) road matha jog, junction pad, AI traffic check; (3) RVW5 sesh e 9 m fill; (4) R6-16 ekhono ache; (5) nodi choura, park / walkway, footpath, service road.
+
+## 12. STEP B DONE: faka jora (user screenshot er por, "next")
+- Ekhon 4 ta road: `R6-RVW1` (1944 m), `R6-RVW2` (500 m), `R6-RVE1` (956 m), `R6-RVE2` (1226 m).
+- Mosque, mall, primary school bhanga hoy nai, road gheshe bekiye neoa (2 / 4 / 13 m).
+- J1-E: (463,144) e same level (junction pad BAKI); (713,300) e niche diye (~7 m level farak). Rail (372,322) e viaduct er niche diye.
+- Baki faka: (1) X1 rail (746,204)-(717,289): rail uchu korte hobe; (2) district court + rail south-1 (109,848).
+- PASS: tsc, build, river-roads-check, bigwater-test, road-bridges-check. Game e dekha hoy nai (step B). RVW1 max grade 4.3 %, RVW2 sesh e 9 m fill.
+- BAKI: purono road er upore pora ongsho, junction pad, rail pier vs road game e dekha, R6-16 bad, nodi / park / footpath.

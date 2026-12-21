@@ -20,18 +20,26 @@ const minR = (p: number[][]) => { let r = 1e9; for (let i = 3; i+3 < p.length; i
 const roads = collectCentreSet(g).lines.filter((l) => l.source === 'built');
 const big = roads.filter((l) => ['6','8'].includes(l.cls));
 const near = (pts: number[][], x: number, z: number, d: number) => pts.some((r) => Math.hypot(r[0]-x, r[1]-z) < d);
-const bigPts = big.flatMap((l) => resample(l.pts.map((p) => [p[0],p[1]]), 8));
-const railPts: number[][] = []; for (const e of g.rail.edges) for (let i = 1; i < e.xs.length; i++) railPts.push([e.xs[i], e.zs[i]]);
+const bigPts: number[][] = []; for (const l of big) for (const p of l.pts) { g.sample(p[0], p[1], o); const d = p[2] - o.h; if (d > 4 && d < 6.5) bigPts.push([p[0], p[1]]); }
+const railPts: number[][] = []; for (const e of g.rail.edges) for (let i = 1; i < e.xs.length; i++) { g.sample(e.xs[i], e.zs[i], o); if (e.design[i] - o.h < 7) railPts.push([e.xs[i], e.zs[i]]); }
 const solid = (x: number, z: number): string => {
-  if (near(bigPts, x, z, 40)) return 'big-road';
+  if (Math.hypot(x-473, z-127) > 45 && near(bigPts, x, z, 25)) return 'big-road';
   if (near(railPts, x, z, 30)) return 'rail';
-  for (const b of BUILDING_PLACEMENTS as any[]) if (Math.hypot(b.x-x, b.z-z) < Math.max(b.W, b.D)/2 + 20) return 'building:' + b.id;
-  for (const p of g.residentialFlat.plotPads) if (Math.hypot(p.x-x, p.z-z) < Math.max(p.hw, p.hd) + 20) return 'plot';
+  for (const b of BUILDING_PLACEMENTS as any[]) if (b.id === 'district_court' && Math.hypot(b.x-x, b.z-z) < Math.max(b.W, b.D)/2 + 20) return 'building:' + b.id;
+  for (const p of g.residentialFlat.plotPads) if (Math.hypot(p.x-940, p.z-20) > 60 && Math.hypot(p.x-x, p.z-z) < Math.max(p.hw, p.hd) + 20) return 'plot';
   return '';
 };
 const data: any[] = [], removed = new Set<string>();
 for (const [bank, line, other] of [['W', S, N], ['E', N, S]] as any) {
   const pts = smooth(resample(offset(smooth(resample(line), 60), resample(other))), 120);
+  for (const b of BUILDING_PLACEMENTS as any[]) {
+    if (b.id === 'district_court') continue;
+    let i = 0; for (let j = 1; j < pts.length; j++) if (Math.hypot(pts[j][0]-b.x, pts[j][1]-b.z) < Math.hypot(pts[i][0]-b.x, pts[i][1]-b.z)) i = j;
+    const d = Math.hypot(pts[i][0]-b.x, pts[i][1]-b.z), def = Math.max(b.W, b.D)/2 + 20 - d; if (def <= 0) continue;
+    const ux = (pts[i][0]-b.x)/d, uz = (pts[i][1]-b.z)/d;
+    for (let j = Math.max(1, i-20); j < Math.min(pts.length-1, i+21); j++) { const w = 0.5 + 0.5*Math.cos(Math.PI*(j-i)/21); pts[j] = [pts[j][0]+ux*def*w, pts[j][1]+uz*def*w]; }
+    console.log(bank, 'bend round', b.id, def.toFixed(0), 'm');
+  }
   const why = pts.map((p) => solid(p[0], p[1]));
   let start = -1, part = 0; const gaps: string[] = [];
   for (let i = 0; i <= pts.length; i++) {
@@ -49,7 +57,9 @@ for (const [bank, line, other] of [['W', S, N], ['E', N, S]] as any) {
           const [x1, z1] = seg[j-1], dx = seg[j][0]-x1, dz = seg[j][1]-z1, x3 = r.xs[k-1], z3 = r.zs[k-1], ex = r.xs[k]-x3, ez = r.zs[k]-z3, den = dx*ez - dz*ex; if (!den) continue;
           const u = ((x3-x1)*ez - (z3-z1)*ex)/den, v = ((x3-x1)*dz - (z3-z1)*dx)/den; if (u < 0 || u >= 1 || v < 0 || v >= 1) continue;
           const d = r.ys[k-1] + (r.ys[k]-r.ys[k-1])*v - ys[j];
-          ys = ys.map((y, i) => { const q = Math.abs(i - (j - 0.5)); return y + d * (q <= 2 ? 1 : Math.max(0, 1 - (q-2)/11)); });
+          const atGrade = Math.hypot(x1-470, z1-143) < 60; // J1-E is on an embankment here (no bridge): meet it level
+          if (Math.abs(d) > 4 && !atGrade) continue;
+          ys = ys.map((y, i) => { const q = Math.abs(i - (j - 0.5)); return y + d * (q <= 2 ? 1 : Math.max(0, 1 - (q-2)/(atGrade ? 28 : 11))); });
         }
         const s = [0]; for (let j = 1; j < n; j++) s.push(s[j-1] + Math.hypot(seg[j][0]-seg[j-1][0], seg[j][1]-seg[j-1][1]));
         const name = `R6-RV${bank}${++part}`;
