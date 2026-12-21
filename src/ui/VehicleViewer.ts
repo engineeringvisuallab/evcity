@@ -67,13 +67,25 @@ export class VehicleViewer {
       position: 'absolute', left: '24px', top: '18px', fontSize: '30px', fontWeight: '700', pointerEvents: 'none', textShadow: '0 2px 12px #000',
     });
     this.stage.appendChild(this.title);
+    // big < > buttons on both sides of the vehicle
+    for (const [d, sign, label] of [[-1, '‹', 'আগের গাড়ি'], [1, '›', 'পরের গাড়ি']] as const) {
+      const b = this.button(sign, () => this.step(d));
+      b.title = label;
+      b.setAttribute('aria-label', label);
+      Object.assign(b.style, {
+        position: 'absolute', top: '50%', transform: 'translateY(-50%)', [d < 0 ? 'left' : 'right']: 'clamp(8px,12vw,240px)', zIndex: '1',
+        width: '56px', height: '72px', padding: '0 0 6px', borderRadius: '16px', font: `400 48px/1 ${UI_FONT}`, color: GOLD, touchAction: 'manipulation',
+      });
+      b.addEventListener('pointerdown', (e) => e.stopPropagation()); // a press on the button must not start turning the vehicle
+      this.stage.appendChild(b);
+    }
 
     const dock = document.createElement('div');
     Object.assign(dock.style, {
       margin: '0 12px 12px', padding: '12px', borderRadius: '18px', background: 'rgba(18,20,26,.92)', border: '1px solid rgba(255,255,255,.1)',
       display: 'flex', flexDirection: 'column', gap: '10px', boxShadow: '0 16px 50px rgba(0,0,0,.5)',
     });
-    this.list.style.cssText = 'display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;';
+    this.list.style.cssText = 'display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;scrollbar-width:thin;scrollbar-color:rgba(212,190,148,.5) transparent;';
     items.forEach((it, i) => this.list.appendChild(this.button(it.label, () => this.show(i))));
 
     const row = document.createElement('div');
@@ -234,6 +246,9 @@ export class VehicleViewer {
   }
 
   private show(i: number): void {
+    // keep the chosen name visible in the list below
+    const chip = this.list.children[i] as HTMLElement | undefined;
+    chip?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     this.index = i;
     this.note.style.display = 'none';
     const item = this.items[i];
