@@ -626,13 +626,13 @@ export class RailNetwork {
         }
         return c;
       };
-      let b0 = ref.bearing, best = cost(b0);
+      let b0 = lay.axis ?? ref.bearing, best = lay.axis === undefined ? cost(b0) : 0;
       for (let k = 1; k <= 10 && best > 0; k++) for (const sg of [1, -1]) {
         const b = wrap(ref.bearing + sg * k * 3 * (Math.PI / 180)), c = cost(b) + k * 0.15;
         if (c < best) { best = c; b0 = b; }
       }
       const nat = st.arrivals.map((q) => q.bearing);
-      const side = nat.map((v) => (Math.cos(wrap(v - b0)) >= 0 ? b0 : wrap(b0 + Math.PI)));
+      const side = nat.map((v, i) => ((lay.opposite ? !lay.opposite.includes(st.arrivals[i].edgeId) : Math.cos(wrap(v - b0)) >= 0) ? b0 : wrap(b0 + Math.PI)));
       for (const sb of [b0, wrap(b0 + Math.PI)]) {
         const idx = nat.map((_, i) => i).filter((i) => Math.abs(wrap(side[i] - sb)) < 1e-9).sort((i, j) => Math.sin(wrap(nat[i] - b0)) - Math.sin(wrap(nat[j] - b0)));
         idx.forEach((i, k) => { st.arrivals[i].bearing = sb; st.arrivals[i].lat = lay.lats[st.arrivals[i].edgeId] ?? (k - (idx.length - 1) / 2) * lay.laneGap; });

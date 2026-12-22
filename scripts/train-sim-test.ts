@@ -196,7 +196,7 @@ function nearLink(x: number, z: number, reach: number): boolean {
 const SIM = Number(process.argv[2]) > 0 ? Number(process.argv[2]) : 7200;
 console.log(`\n== fleet: ${SIM} s of game time, step ${TRAIN.dt} s`);
 const fleet = new TrainFleet(rail, { seed: 7, keepEvents: true });
-const startAt = ['airport', 'sw-newtown', 'central', 'port', 'nw-town', 'north-hub', 'ring-south'];
+const startAt = ['airport', 'sw-newtown', 'central', 'port', 'nw-town', 'ring-south'];
 const startKey = (s: string): string => (s === 'ring-south' ? 'ring-south:a' : graph.nodesAt(s)[0].key);
 for (const s of startAt) fleet.spawn(startKey(s));
 const n = CONSIST.length;

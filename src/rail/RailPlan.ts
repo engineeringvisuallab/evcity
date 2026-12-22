@@ -40,15 +40,16 @@ export const STATIONS: readonly StationPlan[] = [
   { id: 'south-interchange', kind: 'passenger', x: 540, z: 1220, snap: 100, radius: 220 }, // RS-3a: moved from (350,1450), the old ground was beside the southern river
   { id: 'port', kind: 'mixed', x: 1650, z: 2300, snap: 120, radius: 230 },
   { id: 'east-works', kind: 'mixed', x: 2350, z: -500, snap: 400, radius: 260 },
-  { id: 'north-hub', kind: 'freight', x: 360, z: -3300, snap: 300, radius: 330 },
   { id: 'airport', kind: 'passenger', x: 2350, z: -3330, snap: 80, radius: 150 },
   { id: 'nw-town', kind: 'passenger', x: -1950, z: -2700, snap: 200, radius: 220 },
   { id: 'sw-newtown', kind: 'passenger', x: -1900, z: 1700, snap: 250, radius: 220 },
 ];
 
 /** RS-3a: a station listed here is ONE big station: all lines on one axis, the lines of one end side by side `laneGap` m apart. */
-export const STATION_LAYOUT: Readonly<Record<string, { axisLine: string; laneGap: number; lats: Readonly<Record<string, number>> }>> = {
+export const STATION_LAYOUT: Readonly<Record<string, { axisLine: string; laneGap: number; lats: Readonly<Record<string, number>>; /** lines that arrive from the far end of the axis (default: by natural direction) */ opposite?: readonly string[]; /** fixed axis bearing (rad) of the near end */ axis?: number }>> = {
   // south-1 <-> south-2 is one straight through track (lat 0); ring-south runs beside it on the west side, so the two never cross
+  // RS-4: North Hub merged into Airport. ring-north <-> ring-northeast straight through, north-1 beside it on the south side
+  airport: { axisLine: 'ring-north', laneGap: 26, lats: { 'ring-north': 0, 'ring-northeast': 0, 'north-1': -26 }, opposite: ['ring-northeast'], axis: -2.54 },
   'south-interchange': { axisLine: 'south-2', laneGap: 26, lats: { 'south-1': 0, 'south-2': 0, 'ring-south': -26 } },
 };
 
@@ -58,15 +59,14 @@ export const ARRIVAL_PIN: Readonly<Record<string, number>> = { 'central:south-1'
 export const LINES: readonly LinePlan[] = [
   { id: 'south-1', from: 'central', to: 'south-interchange', via: [[40, 650]] },
   { id: 'south-2', from: 'south-interchange', to: 'port', via: [] },
-  { id: 'north-1', from: 'central', to: 'north-hub', via: [[250, -1500]] },
-  { id: 'airport-branch', from: 'north-hub', to: 'airport', via: [[1500, -3350]] },
+  { id: 'north-1', from: 'central', to: 'airport', via: [[250, -1500]] },
   { id: 'east-1', from: 'central', to: 'east-works', via: [[600, 800], [1300, 900], [1900, 200]] }, // 21 Dec 2026 (user): goes round, crosses J1-E ~450 m from the river arch bridge
   { id: 'east-2', from: 'east-works', to: 'port', via: [[2250, 800], [2100, 1900]] },
   { id: 'west-nw', from: 'central', to: 'nw-town', via: [[-1100, -300], [-2100, -900], [-2300, -1900]] },
   { id: 'west-sw', from: 'central', to: 'sw-newtown', via: [[-1000, 800]] },
   // OUTER RING: the satellite stations are joined to each other, so nobody has to change at the Central Station to reach another district.
-  { id: 'ring-north', from: 'nw-town', to: 'north-hub', via: [[-700, -2750]] },
-  { id: 'ring-northeast', from: 'airport', to: 'east-works', via: [[2350, -2900], [3000, -1700]] },
+  { id: 'ring-north', from: 'nw-town', to: 'airport', via: [[-700, -2750]] },
+  { id: 'ring-northeast', from: 'airport', to: 'east-works', via: [[3300, -3000], [3200, -1800]] },
   { id: 'ring-south', from: 'sw-newtown', to: 'south-interchange', via: [[-1000, 1300], [-650, 1480], [0, 1340]] },
   { id: 'ring-west', from: 'nw-town', to: 'sw-newtown', via: [[-2400, -1000], [-2800, -500], [-2700, 400], [-2400, 1300]] },
 ];

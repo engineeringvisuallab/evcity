@@ -37,12 +37,11 @@ export interface TrainManagerOptions {
 
 /** Default timetable: one train at each of six stations and one shuttle on the closed ring-south pair. */
 export const DEFAULT_TRAIN_START: readonly string[] = [
-  'airport-branch:b', // airport (terminal)
   'west-sw:b', // sw-newtown (terminal)
   'south-1:a', // central
   'south-2:b', // port
   'west-nw:b', // nw-town (terminal)
-  'north-1:b', // north-hub
+  'north-1:b', // airport (merged with north-hub)
   'ring-south:a', // sw-newtown <-> south-interchange shuttle
 ];
 

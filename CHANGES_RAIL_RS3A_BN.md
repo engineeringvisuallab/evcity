@@ -20,3 +20,8 @@
 - south-1 <-> south-2 এখন একটাই সোজা through line। ring-south পশ্চিম পাশে ২৬ মি দূরে, তাই আর কাটাকাটি নেই।
 - আরও ১টি fill বিল্ডিং বাদ (মোট ১১টি)।
 - বাকি: বড় একক ছাদ, চওড়া platform, concourse ও ticket hall।
+
+## RS-4: North Hub + Airport এক স্টেশন
+- north-hub স্টেশন ও airport-branch লাইন বাদ; north-1 ও ring-north এখন airport-এ যায়।
+- ring-north <-> ring-northeast সোজা through; north-1 দক্ষিণ পাশে।
+- north-1 এর ওপর পড়া ১৭টি fill বিল্ডিং বাদ। ট্রেন এখন ৬টি (আগে ৭টি)।
