@@ -94,7 +94,7 @@ export const RAIL_OVER_ROAD_RISE: Readonly<Record<string, number>> = { 'M8|ring-
  * STEP RAIL-B / 4: where a J1 arm road passes OVER the railway and cannot be raised (grade limit to the ring), the railway goes lower instead.
  * Key = `${road name}|${rail edge id}`, value = least distance (m) from the road surface down to the rail top (replaces underRoadDrop + 0.4 on a bridge).
  */
-export const RAIL_UNDER_BRIDGE_DROP: Readonly<Record<string, number>> = { 'J1-W|ring-west': 9.3, 'R6-11|ring-northeast': 8.3 /* STEP 21.6f: road 34.54 m over rail 26.28 m (8.26 m, docs/STEP_21_4C_OUTPUT.txt) */ };
+export const RAIL_UNDER_BRIDGE_DROP: Readonly<Record<string, number>> = { 'M8|west-nw': 11.5, 'J1-W|ring-west': 9.3, 'R6-11|ring-northeast': 8.3 /* STEP 21.6f: road 34.54 m over rail 26.28 m (8.26 m, docs/STEP_21_4C_OUTPUT.txt) */ };
 /** STEP RAIL-B / point 7 step 5 (2026-11-14): crossings where the rail MUST pass UNDER the road bridge even though the rail corridor is wet near it (the standard rule then switches to 'over', which put the rail 8 m ABOVE a road that is itself 34 m up on a valley viaduct). Key 'road|railEdge'. */
 export const RAIL_UNDER_BRIDGE_FORCE: ReadonlySet<string> = new Set(['R6-11|ring-northeast' /* STEP 21.6f */]);
 
@@ -154,9 +154,9 @@ export const RAIL_DESIGN = {
   spanSteelMax: 120,
   pierSize: 3.2,
   /** Vertical clearance: rail OVER a road needs the girder underside this far above the road; rail UNDER a road (cut & cover box) needs the track this far below the road surface. */
-  roadClearance: 5.2,
+  roadClearance: 7.15,
   overRoadRise: 7.4,
-  underRoadDrop: 7.4,
+  underRoadDrop: 9.1,
   /** Rail over a river: deck underside above the highest water (m). */
   waterClearance: 2.5,
   /** Horizontal gap between a pier column and the road edge (asphalt + shoulder) (m). */
