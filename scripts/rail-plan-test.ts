@@ -195,7 +195,7 @@ for (const l of rail.links) {
   for (let q = 0; q < l.xs.length; q++) if (Math.hypot(l.xs[q] - st.x, l.zs[q] - st.z) > Math.hypot(D.endR, Math.max(0, ...st.arrivals.map((x) => Math.abs(x.lat ?? 0)))) + 1) { fail(`link ${l.id}: leaves the station throat`); break; }
   for (const ar of st.arrivals) {
     if (ar.edgeId === l.a.edgeId || ar.edgeId === l.b.edgeId) continue;
-    const ex = st.x + Math.cos(ar.bearing) * D.endR, ez = st.z + Math.sin(ar.bearing) * D.endR;
+    const la = ar.lat ?? 0, ex = st.x + Math.cos(ar.bearing) * D.endR - Math.sin(ar.bearing) * la, ez = st.z + Math.sin(ar.bearing) * D.endR + Math.cos(ar.bearing) * la;
     let d = Infinity;
     for (let q = 0; q < l.xs.length; q++) d = Math.min(d, Math.hypot(l.xs[q] - ex, l.zs[q] - ez));
     if (d < 12) fail(`link ${l.id}: runs ${d.toFixed(1)} m from the buffer stop of ${ar.edgeId}`);

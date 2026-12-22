@@ -1,5 +1,6 @@
 // RS-3a (22 Dec 2026): fill buildings standing on the moved railway (south-1, ring-south). Key = id|x|z. Check: npx tsx scripts/rail-building-check.ts
 const RAIL_REMOVED: ReadonlySet<string> = new Set<string>([
+  'hotel-3star|427.4|1027.6',
   'shop-row|138.7|700.2',
   'apt-slim-9|-634.6|1288',
   'shop-house-3|-637.2|1272.7',

@@ -47,7 +47,10 @@ export const STATIONS: readonly StationPlan[] = [
 ];
 
 /** RS-3a: a station listed here is ONE big station: all lines on one axis, the lines of one end side by side `laneGap` m apart. */
-export const STATION_LAYOUT: Readonly<Record<string, { axisLine: string; laneGap: number }>> = { 'south-interchange': { axisLine: 'south-2', laneGap: 38 } };
+export const STATION_LAYOUT: Readonly<Record<string, { axisLine: string; laneGap: number; lats: Readonly<Record<string, number>> }>> = {
+  // south-1 <-> south-2 is one straight through track (lat 0); ring-south runs beside it on the west side, so the two never cross
+  'south-interchange': { axisLine: 'south-2', laneGap: 26, lats: { 'south-1': 0, 'south-2': 0, 'ring-south': -26 } },
+};
 
 /** RS-3a: approach bearings kept as they were (key station:line), so the track does not move into the buildings beside central. */
 export const ARRIVAL_PIN: Readonly<Record<string, number>> = { 'central:south-1': 1.41023 };

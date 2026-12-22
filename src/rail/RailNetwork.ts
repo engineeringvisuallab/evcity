@@ -635,7 +635,7 @@ export class RailNetwork {
       const side = nat.map((v) => (Math.cos(wrap(v - b0)) >= 0 ? b0 : wrap(b0 + Math.PI)));
       for (const sb of [b0, wrap(b0 + Math.PI)]) {
         const idx = nat.map((_, i) => i).filter((i) => Math.abs(wrap(side[i] - sb)) < 1e-9).sort((i, j) => Math.sin(wrap(nat[i] - b0)) - Math.sin(wrap(nat[j] - b0)));
-        idx.forEach((i, k) => { st.arrivals[i].bearing = sb; st.arrivals[i].lat = (k - (idx.length - 1) / 2) * lay.laneGap; });
+        idx.forEach((i, k) => { st.arrivals[i].bearing = sb; st.arrivals[i].lat = lay.lats[st.arrivals[i].edgeId] ?? (k - (idx.length - 1) / 2) * lay.laneGap; });
       }
     }
   }
