@@ -28,5 +28,11 @@ const RAIL_REMOVED: ReadonlySet<string> = new Set<string>([
   'townhouse-3|1266.6|-2343',
   'house-brick-2|1274.3|-2331.4',
   'townhouse-3|1271.1|-2339.1',
+  'office-slim-12|320.5|-203.5',
+  'office-slim-12|340.8|-203.8',
+  'slim-tower-30|311.8|-160.6',
+  'mixed-use-6|-152.6|1087.2',
+  'shop-house-3|-106.8|1060.3',
+  'shop-house-3|-110.2|1079.6',
 ]);
 export const notRailRemoved = (p: { id: string; x: number; z: number }): boolean => !RAIL_REMOVED.has(`${p.id}|${p.x}|${p.z}`);

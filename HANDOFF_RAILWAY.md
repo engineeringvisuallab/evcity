@@ -46,3 +46,9 @@
 - rail-link-test: ১ FAIL (collider সংখ্যা)। train-sim-test: ১৮ FAIL।
 - খারাপ হয়েছে: south-1 ঢাল ২.৭৪%, south-2 ২.৮৪% (নিয়ম ২.৫%)। পরের ধাপে ঠিক করতে হবে।
 - গেমে চালিয়ে দেখা: NOT RUN।
+
+## RD-2 ফল (আংশিক)
+- curveGoal 150 -> 260, curveMove 90 -> 120। ring-northeast ১৭৮ -> ২৮৮, ring-west ২২৬ -> ২৯১ (PASS)।
+- FAIL: ring-south ১৮১, north-1 ২০৩ (নিয়ম ২৫০)। FAIL: south-1 ঢাল ২.৭৪%, south-2 ২.৮৪%।
+- রাস্তার ফাঁকা ০ FAIL। আরও ৬টি fill বিল্ডিং বাদ। tsc, rail-mesh PASS। rail-plan-test ৩, link ১, train ১৬ FAIL।
+- পরের কাজ: ওই দুই লাইনের বাঁক আর দক্ষিণের ঢালের জন্য স্টেশনের কাছে আলাদা alignment।

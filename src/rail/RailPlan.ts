@@ -114,8 +114,8 @@ export const RAIL_DESIGN = {
   /** Smallest curve radius (m) the smoothed path should keep. */
   minRadius: 250,
   /** STAGE 13: the alignment pass stiffens the line wherever the radius (3-sample circle) is below this (m); it may move a point this far (m). */
-  curveGoal: 150,
-  curveMove: 90,
+  curveGoal: 260,
+  curveMove: 120,
   /** How many samples (x 20 m) on each side of a tight bend are re-stiffened together (a short window cannot turn gently enough). */
   curveWindow: 50,
   /** Sample spacing along the centre line (m). */
