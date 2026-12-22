@@ -39,8 +39,9 @@ for (const e of rail.edges) {
   if (!bn.rail.line[e.id]) fail(`no Bangla name for line ${e.id}`);
   const a = rail.stationById(e.from)!, b = rail.stationById(e.to)!;
   const n = e.xs.length - 1;
-  if (Math.abs(Math.hypot(e.xs[0] - a.x, e.zs[0] - a.z) - D.endR) > 2) fail(`${e.id}: does not start ${D.endR} m from ${e.from}`);
-  if (Math.abs(Math.hypot(e.xs[n] - b.x, e.zs[n] - b.z) - D.endR) > 2) fail(`${e.id}: does not end ${D.endR} m from ${e.to}`);
+  const latA = a.arrivals.find((q) => q.edgeId === e.id && q.end === 'a')?.lat ?? 0, latB = b.arrivals.find((q) => q.edgeId === e.id && q.end === 'b')?.lat ?? 0;
+  if (Math.abs(Math.hypot(e.xs[0] - a.x, e.zs[0] - a.z) - Math.hypot(D.endR, latA)) > 2) fail(`${e.id}: does not start ${D.endR} m from ${e.from}`);
+  if (Math.abs(Math.hypot(e.xs[n] - b.x, e.zs[n] - b.z) - Math.hypot(D.endR, latB)) > 2) fail(`${e.id}: does not end ${D.endR} m from ${e.to}`);
   if (e.minRadius < 140) fail(`${e.id}: curve too tight (${e.minRadius.toFixed(0)} m)`);
   if (e.maxGrade > D.maxGradeException + 1e-3) fail(`${e.id}: grade ${(e.maxGrade * 100).toFixed(2)}% above the limit`);
   if (e.wetShare > 0.2) fail(`${e.id}: ${(e.wetShare * 100).toFixed(0)}% of the line is over water`);
@@ -152,7 +153,7 @@ for (const e of rail.edges) for (let i = 0; i < e.xs.length; i++) {
 // airport / seaport grounds, station fan, corridor API
 for (const e of rail.edges) for (let i = 0; i < e.xs.length; i++) if (ctx.facilityAt(e.xs[i], e.zs[i], 20)) { fail(`${e.id}: track inside the airport / seaport grounds`); break; }
 for (const st of rail.stations) {
-  const sorted = st.arrivals.map((a) => a.bearing).sort((p, q) => p - q);
+  const sorted = st.arrivals.map((a) => a.bearing).sort((p, q) => p - q).filter((v, i, all) => i === 0 || Math.abs(v - all[i - 1]) > 1e-6);
   for (let i = 0; i < sorted.length; i++) {
     const nxt = sorted[(i + 1) % sorted.length] + (i + 1 === sorted.length ? Math.PI * 2 : 0);
     if (sorted.length > 1 && (nxt - sorted[i]) * 180 / Math.PI < D.minArrivalGap - 0.6) fail(`${st.id}: arrivals only ${(((nxt - sorted[i]) * 180) / Math.PI).toFixed(1)} deg apart`);
@@ -191,7 +192,7 @@ for (const l of rail.links) {
     if (e.to !== st.id && side.end === 'b') fail(`link ${l.id}: edge ${e.id} does not end at ${st.id}`);
     if (Math.hypot(e.xs[i] - l.xs[j], e.zs[i] - l.zs[j]) > 1) fail(`link ${l.id}: does not meet the end of ${e.id}`);
   }
-  for (let q = 0; q < l.xs.length; q++) if (Math.hypot(l.xs[q] - st.x, l.zs[q] - st.z) > D.endR + 1) { fail(`link ${l.id}: leaves the station throat`); break; }
+  for (let q = 0; q < l.xs.length; q++) if (Math.hypot(l.xs[q] - st.x, l.zs[q] - st.z) > Math.hypot(D.endR, Math.max(0, ...st.arrivals.map((x) => Math.abs(x.lat ?? 0)))) + 1) { fail(`link ${l.id}: leaves the station throat`); break; }
   for (const ar of st.arrivals) {
     if (ar.edgeId === l.a.edgeId || ar.edgeId === l.b.edgeId) continue;
     const ex = st.x + Math.cos(ar.bearing) * D.endR, ez = st.z + Math.sin(ar.bearing) * D.endR;

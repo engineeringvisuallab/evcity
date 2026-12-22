@@ -37,7 +37,7 @@ export interface LinePlan {
 
 export const STATIONS: readonly StationPlan[] = [
   { id: 'central', kind: 'passenger', x: 0, z: 300, snap: 250, radius: 300 },
-  { id: 'south-interchange', kind: 'passenger', x: 350, z: 1450, snap: 250, radius: 220 },
+  { id: 'south-interchange', kind: 'passenger', x: 540, z: 1220, snap: 100, radius: 220 }, // RS-3a: moved from (350,1450), the old ground was beside the southern river
   { id: 'port', kind: 'mixed', x: 1650, z: 2300, snap: 120, radius: 230 },
   { id: 'east-works', kind: 'mixed', x: 2350, z: -500, snap: 400, radius: 260 },
   { id: 'north-hub', kind: 'freight', x: 360, z: -3300, snap: 300, radius: 330 },
@@ -46,8 +46,14 @@ export const STATIONS: readonly StationPlan[] = [
   { id: 'sw-newtown', kind: 'passenger', x: -1900, z: 1700, snap: 250, radius: 220 },
 ];
 
+/** RS-3a: a station listed here is ONE big station: all lines on one axis, the lines of one end side by side `laneGap` m apart. */
+export const STATION_LAYOUT: Readonly<Record<string, { axisLine: string; laneGap: number }>> = { 'south-interchange': { axisLine: 'south-2', laneGap: 38 } };
+
+/** RS-3a: approach bearings kept as they were (key station:line), so the track does not move into the buildings beside central. */
+export const ARRIVAL_PIN: Readonly<Record<string, number>> = { 'central:south-1': 1.41023 };
+
 export const LINES: readonly LinePlan[] = [
-  { id: 'south-1', from: 'central', to: 'south-interchange', via: [] },
+  { id: 'south-1', from: 'central', to: 'south-interchange', via: [[40, 650]] },
   { id: 'south-2', from: 'south-interchange', to: 'port', via: [] },
   { id: 'north-1', from: 'central', to: 'north-hub', via: [[250, -1500]] },
   { id: 'airport-branch', from: 'north-hub', to: 'airport', via: [[1500, -3350]] },
@@ -58,7 +64,7 @@ export const LINES: readonly LinePlan[] = [
   // OUTER RING: the satellite stations are joined to each other, so nobody has to change at the Central Station to reach another district.
   { id: 'ring-north', from: 'nw-town', to: 'north-hub', via: [[-700, -2750]] },
   { id: 'ring-northeast', from: 'airport', to: 'east-works', via: [[2350, -2900], [3000, -1700]] },
-  { id: 'ring-south', from: 'sw-newtown', to: 'south-interchange', via: [[-1000, 1300], [-300, 1500]] },
+  { id: 'ring-south', from: 'sw-newtown', to: 'south-interchange', via: [[-1000, 1300], [-650, 1480], [0, 1340]] },
   { id: 'ring-west', from: 'nw-town', to: 'sw-newtown', via: [[-2400, -1000], [-2800, -500], [-2700, 400], [-2400, 1300]] },
 ];
 

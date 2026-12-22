@@ -5,7 +5,7 @@ import { RailContext, type RailTerrain } from './RailContext';
 import { j300Active } from '../roads/junction/J300Switch';
 import { j300PierOk, j300SnapSupports, J300_RAIL_PIN } from '../roads/junction/J300RailPiers';
 import { bandOk, movingAverage, solveProfile } from './RailProfile';
-import { LINES, RAIL_DESIGN as D, RAIL_OVER_ROAD_FLOOR, RAIL_POINT_FLOOR, RAIL_OVER_ROAD_RISE, RAIL_UNDER_BRIDGE_DROP, RAIL_UNDER_BRIDGE_FORCE, STATIONS, STATION_LEVELS, type StationKind } from './RailPlan';
+import { LINES, RAIL_DESIGN as D, RAIL_OVER_ROAD_FLOOR, RAIL_POINT_FLOOR, RAIL_OVER_ROAD_RISE, RAIL_UNDER_BRIDGE_DROP, RAIL_UNDER_BRIDGE_FORCE, STATIONS, STATION_LAYOUT, ARRIVAL_PIN, STATION_LEVELS, type StationKind } from './RailPlan';
 import { buildDiamonds, buildSwitches, type RailDiamond, type RailSwitch } from './RailSwitches';
 
 export type { RailTerrain } from './RailContext';
@@ -24,7 +24,7 @@ export interface RailStation {
   /** True: the station zone stands on a viaduct above roads (no road is ever cut or buried by a platform). */
   elevated: boolean;
   /** Lines that end here: edge id, which end of the edge, and the bearing (rad, atan2(dz, dx)) of the straight platform approach. */
-  arrivals: { edgeId: string; end: 'a' | 'b'; bearing: number }[];
+  arrivals: { edgeId: string; end: 'a' | 'b'; bearing: number; /** sideways shift (m) of the approach (one-axis station) */ lat?: number }[];
 }
 
 /**
@@ -610,6 +610,36 @@ export class RailNetwork {
     return pts;
   }
 
+  /** RS-3a: axis = natural bearing of `axisLine`, turned (+-30 deg) to the direction with the fewest road / wet conflicts at both ends. */
+  private oneAxis(wrap: (a: number) => number): void {
+    for (const st of this.stations) {
+      const lay = STATION_LAYOUT[st.id];
+      const ref = lay && st.arrivals.find((q) => q.edgeId === lay.axisLine);
+      if (!lay || !ref) continue;
+      const cost = (b: number): number => {
+        let c = 0;
+        for (const bb of [b, b + Math.PI]) for (let r = D.endR; r <= D.stationFlat; r += 20) for (const u of [-lay.laneGap, 0, lay.laneGap]) {
+          const x = st.x + Math.cos(bb) * r - Math.sin(b) * u, z = st.z + Math.sin(bb) * r + Math.cos(b) * u;
+          if (this.ctx.facilityAt(x, z, 60)) c += 50;
+          if (this.ctx.roadBlocked(x, z)) c += 3;
+          if (this.wetAt(x, z)) c += 6;
+        }
+        return c;
+      };
+      let b0 = ref.bearing, best = cost(b0);
+      for (let k = 1; k <= 10 && best > 0; k++) for (const sg of [1, -1]) {
+        const b = wrap(ref.bearing + sg * k * 3 * (Math.PI / 180)), c = cost(b) + k * 0.15;
+        if (c < best) { best = c; b0 = b; }
+      }
+      const nat = st.arrivals.map((q) => q.bearing);
+      const side = nat.map((v) => (Math.cos(wrap(v - b0)) >= 0 ? b0 : wrap(b0 + Math.PI)));
+      for (const sb of [b0, wrap(b0 + Math.PI)]) {
+        const idx = nat.map((_, i) => i).filter((i) => Math.abs(wrap(side[i] - sb)) < 1e-9).sort((i, j) => Math.sin(wrap(nat[i] - b0)) - Math.sin(wrap(nat[j] - b0)));
+        idx.forEach((i, k) => { st.arrivals[i].bearing = sb; st.arrivals[i].lat = (k - (idx.length - 1) / 2) * lay.laneGap; });
+      }
+    }
+  }
+
   /**
    * Arrival bearings: each line arrives at its station on a straight, flat platform approach. The bearing follows the router's path
    * (the first point 420 m from the station); lines at the same station are then fanned apart so platforms never overlap.
@@ -636,6 +666,7 @@ export class RailNetwork {
     const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
     const fan = (): void => {
       for (const st of this.stations) {
+        if (STATION_LAYOUT[st.id]) continue;
         const arr = st.arrivals;
         for (let it = 0; it < 200 && arr.length > 1; it++) {
           let moved = false;
@@ -656,6 +687,7 @@ export class RailNetwork {
       }
     };
     fan();
+    this.oneAxis(wrap);
     // A straight platform approach must not run along or over a road: turn it (up to 45 deg) to the direction with the fewest conflicts.
     const rayCost = (st: RailStation, b: number): number => {
       let c = 0;
@@ -676,6 +708,7 @@ export class RailNetwork {
     };
     for (let round = 0; round < 2; round++) {
       for (const st of this.stations) {
+        if (STATION_LAYOUT[st.id]) continue;
         for (const ar of st.arrivals) {
           let best = ar.bearing;
           let bestCost = rayCost(st, ar.bearing);
@@ -696,6 +729,7 @@ export class RailNetwork {
       }
       fan();
     }
+    for (const st of this.stations) for (const ar of st.arrivals) ar.bearing = ARRIVAL_PIN[`${st.id}:${ar.edgeId}`] ?? ar.bearing;
   }
 
   /* ---------------------------------------------------------------- alignment (plan view) */
@@ -741,12 +775,13 @@ export class RailNetwork {
     const sb = this.stationById(to)!;
     const ba = sa.arrivals.find((q) => q.edgeId === id && q.end === 'a')!.bearing;
     const bb = sb.arrivals.find((q) => q.edgeId === id && q.end === 'b')!.bearing;
-    const at = (st: RailStation, b: number, r: number): number[] => [st.x + Math.cos(b) * r, st.z + Math.sin(b) * r];
+    const la = sa.arrivals.find((q) => q.edgeId === id && q.end === 'a')!.lat ?? 0, lb = sb.arrivals.find((q) => q.edgeId === id && q.end === 'b')!.lat ?? 0;
+    const at = (st: RailStation, b: number, r: number, lat = 0): number[] => [st.x + Math.cos(b) * r - Math.sin(b) * lat, st.z + Math.sin(b) * r + Math.cos(b) * lat];
     const zoneLen = D.stationFlat - D.endR;
     // `grid` is the already smoothed natural path (see smoothFree). Its ends are replaced by the straight platform approaches.
     const far = D.stationFlat + 30;
     const mid = grid.filter((p) => Math.hypot(p[0] - sa.x, p[1] - sa.z) > far && Math.hypot(p[0] - sb.x, p[1] - sb.z) > far);
-    const raw = [at(sa, ba, D.endR), at(sa, ba, D.stationFlat), ...mid, at(sb, bb, D.stationFlat), at(sb, bb, D.endR)];
+    const raw = [at(sa, ba, D.endR, la), at(sa, ba, D.stationFlat, la), ...mid, at(sb, bb, D.stationFlat, lb), at(sb, bb, D.endR, lb)];
     let pts = this.resample(raw, D.step);
     // pinned = the straight station approaches (they never move)
     const total0 = (() => {
@@ -1421,8 +1456,9 @@ export class RailNetwork {
       for (let i = 0; i < arr.length; i++) {
         for (let j = i + 1; j < arr.length; j++) {
           const A = arr[i], B = arr[j];
-          const pa = [st.x + Math.cos(A.bearing) * D.endR, st.z + Math.sin(A.bearing) * D.endR];
-          const pb = [st.x + Math.cos(B.bearing) * D.endR, st.z + Math.sin(B.bearing) * D.endR];
+          const la = A.lat ?? 0, lb = B.lat ?? 0;
+          const pa = [st.x + Math.cos(A.bearing) * D.endR - Math.sin(A.bearing) * la, st.z + Math.sin(A.bearing) * D.endR + Math.cos(A.bearing) * la];
+          const pb = [st.x + Math.cos(B.bearing) * D.endR - Math.sin(B.bearing) * lb, st.z + Math.sin(B.bearing) * D.endR + Math.cos(B.bearing) * lb];
           // a train arrives on A heading to the station centre (-bearing) and leaves on B heading away from it (+bearing)
           const ta = [-Math.cos(A.bearing), -Math.sin(A.bearing)];
           const tb = [Math.cos(B.bearing), Math.sin(B.bearing)];
@@ -1547,7 +1583,7 @@ export class RailNetwork {
       for (let i = 0; i < st.arrivals.length; i++) {
         for (let j = i + 1; j < st.arrivals.length; j++) {
           const d = Math.abs(Math.atan2(Math.sin(st.arrivals[i].bearing - st.arrivals[j].bearing), Math.cos(st.arrivals[i].bearing - st.arrivals[j].bearing)));
-          if (d < gap) this.issues.push(`${st.id}: lines ${st.arrivals[i].edgeId} and ${st.arrivals[j].edgeId} arrive only ${((d * 180) / Math.PI).toFixed(1)} deg apart`);
+          if (d < gap && (st.arrivals[i].lat ?? 0) === (st.arrivals[j].lat ?? 0)) this.issues.push(`${st.id}: lines ${st.arrivals[i].edgeId} and ${st.arrivals[j].edgeId} arrive only ${((d * 180) / Math.PI).toFixed(1)} deg apart`);
         }
       }
     }
