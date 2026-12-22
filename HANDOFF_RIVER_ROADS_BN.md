@@ -163,3 +163,16 @@ pani | wall + railing | park + walkway ~20 m (gach, bench, lamp) | footpath 3 m 
 - tsc: TrafficManager.ts e 2 ta error ager file-eo ache (ekhankar TS 6.0.3; project chay ^7). vite build chalano hoy nai. Game e dekha hoy nai.
 - Junction pad / marking / AI traffic ei notun jog e nai.
 - BAKI step 1: R2-28 er uttor bak (263,190) theke CRR-N1-a porjonto ~108 m notun road (user er ok er por).
+
+## 23. Lal dag step 1 DONE: CRR-N1-link
+- `RIVER_LINK` (`RiverTrim.ts`): R2-28 er uttor bak (258,184) theke CRR-N1-a (179,110), 108 m, dhal max 1.5 %, width corridor road er moto (~19 m). Lal dag er sob step shesh.
+- PASS: river-e1-join-check, road-bridges-check, river-reconnect-test; object-clear-check e notun kichu nai.
+- R2-28 er sathe sharu kon (Y). Junction pad / marking / AI traffic nai. vite build, game e dekha hoy nai.
+
+## 24. Junction fix (2nd screenshot, 21 Dec): E1 / R2-28 / SH-8+11 / R6-RVW1
+- CRR-E1-a ekhon prai sidha (355.3, 360.3) e R6-RVW1 e jore (age 27 deg bnak chhilo). E1 er R2-28 anchor tule dewa hoyeche, E1 x=270 theke 2 % dhale uthe RVW1 e jay.
+- R2-28 er dokkhin sliver (~90 m, RVW1 er pashe) bad (`riverSplit`, z = 355.6 te kata). R2-28 ekhon E1 er upor T. Matha 60 m dhore 0.55 m uthe E1 level er sathe mile (`R2_END_RISE`).
+- SH-8+11 (`shExtend`) E1 centre line porjonto barano (17.8 m).
+- 2 ta building (shop-row 230.6|175.9, apt-slim-9 220.9|146.5) CRR-N1-link er upor porechilo; `RiverRemoved.ts` e hate jog kore soranno hoyeche (file er "generated" likha ache, scripts/river-clear-buildings.ts abar chalale eder jog korte hobe).
+- BHUL SHODHON: section 23 e "object-clear-check e notun kichu nai" kotha ta bhul chhilo (output file khali chhilo). Ekhon check clean.
+- PASS: river-e1-join-check (SH-8+11, R2-28 T soho), road-bridges-check, river-reconnect-test, south-r420-check, object-clear-check.

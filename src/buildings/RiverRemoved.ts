@@ -211,6 +211,9 @@ export const RIVER_REMOVED: ReadonlySet<string> = new Set<string>([
   "townhouse-3|705.1|190.8",
   "villa|562.3|24.7",
   "villa|743.2|155.6",
+  // 2nd river-roads round (21 Dec 2026, added by hand): these two stand on the new link road CRR-N1-link
+  "shop-row|230.6|175.9",
+  "apt-slim-9|220.9|146.5",
 ]);
 export const riverKey = (p: { id: string; x: number; z: number }): string => `${p.id}|${p.x}|${p.z}`;
 export const notRiverRemoved = (p: { id: string; x: number; z: number }): boolean => !RIVER_REMOVED.has(riverKey(p));

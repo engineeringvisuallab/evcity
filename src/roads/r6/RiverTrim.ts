@@ -37,6 +37,16 @@ export function riverTrim<T extends Line>(d: T): T {
 /** user 21 Dec 2026 (red X on the screenshot): the loop of R2-28 on the river side of R6-RVW1 is removed. The road is two pieces now, each ending on R6-RVW1. */
 const LOOP: readonly (readonly [number, number])[] = [[228, 643], [323, 445]];
 
+const R2_END_RISE = 0.55, R2_RISE_LEN = 60;
+function rise(pts: number[][], ys: number[]): void {
+  let acc = 0;
+  for (let i = pts.length - 1; i >= 0; i--) {
+    if (i < pts.length - 1) acc += Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
+    const t = Math.max(0, 1 - acc / R2_RISE_LEN);
+    ys[i] += R2_END_RISE * t * t * (3 - 2 * t);
+  }
+}
+
 export function riverSplit<T extends Line>(d: T): T[] {
   if (d.name !== 'R2-28') return [riverTrim(d)];
   const west = trimLineAtPoint(d.pts, d.ys, LOOP[0][0], LOOP[0][1]);
@@ -47,11 +57,19 @@ export function riverSplit<T extends Line>(d: T): T[] {
     for (let i = 1; i < pts.length; i++) s.push(s[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
     return { ...d, pts, ys, s, structs: undefined };
   };
+  // user 21 Dec 2026 (red X, 2nd screenshot): the south sliver of the back piece (~90 m, lying beside R6-RVW1) goes; R2-28 now ends as a T on CRR-E1-a (cut at z = 355.6)
+  const c = back.pts.findIndex((p) => p[1] >= 355.6);
+  if (c > 0) {
+    const t = (355.6 - back.pts[c - 1][1]) / (back.pts[c][1] - back.pts[c - 1][1] || 1);
+    back.pts = [...back.pts.slice(0, c), [back.pts[c - 1][0] + (back.pts[c][0] - back.pts[c - 1][0]) * t, 355.6]];
+    back.ys = [...back.ys.slice(0, c), back.ys[c - 1] + (back.ys[c] - back.ys[c - 1]) * t];
+  }
+  rise(back.pts, back.ys); // back.pts runs (264,90) -> T on E1; the last 60 m rise by R2_END_RISE (smoothstep)
   return [part(west.pts, west.ys), part(back.pts.reverse(), back.ys.reverse())];
 }
 
-/** user 21 Dec 2026 (red line on the screenshot): CRR-E1-a goes on past its T on R2-28 and meets the river road R6-RVW1. */
-const E1_JOIN = [352.3, 368] as const;
+/** user 21 Dec 2026 (red lines on the screenshots): CRR-E1-a goes on past its T with R2-28 (nearly straight) and meets the river road R6-RVW1. */
+const E1_JOIN = [355.3, 360.3] as const; // 2nd screenshot: nearly straight on (was 352.3, 368: bent 27 deg)
 
 export function riverExtend(d: CorridorPiece): CorridorPiece {
   if (d.name !== 'CRR-E1-a') return d;
@@ -60,7 +78,8 @@ export function riverExtend(d: CorridorPiece): CorridorPiece {
     pts.push([a[0] + ((E1_JOIN[0] - a[0]) * i) / n, a[1] + ((E1_JOIN[1] - a[1]) * i) / n]);
     cap?.push(cap[cap.length - 1]);
   }
-  return { ...d, pts, cap, nodes: [...d.nodes, { x: E1_JOIN[0], z: E1_JOIN[1], road: 'R6-RVW1', why: 'join to the river road' }] };
+  // the R2-28 anchor is dropped: E1 climbs to R6-RVW1 from x = 270 on (2 %), and R2-28 rises to meet it (R2_END_RISE)
+  return { ...d, pts, cap, nodes: [...d.nodes.filter((q) => q.road !== 'R2-28'), { x: E1_JOIN[0], z: E1_JOIN[1], road: 'R6-RVW1', why: 'join to the river road' }] };
 }
 
 /** user 21 Dec 2026 (red line 1 on the screenshot): a new link from the north bend of R2-28 to CRR-N1-a, ~108 m. */
@@ -79,4 +98,15 @@ export function southTrim<T extends Line>(d: T): T {
   const pts = d.pts.slice(k), s = [0];
   for (let i = 1; i < pts.length; i++) s.push(s[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
   return { ...d, pts, ys: d.ys.slice(k), s };
+}
+
+/** user 21 Dec 2026 (red ticks, 2nd screenshot): SH-8+11 stopped 8 m short of the CRR-E1-a edge; its end goes on to the E1 centre line. */
+export function shExtend<T extends Line>(d: T): T {
+  if (d.name !== 'SH-8+11') return d;
+  const n = d.pts.length, e = d.pts[n - 1], q = d.pts[n - 2], L = Math.hypot(e[0] - q[0], e[1] - q[1]) || 1, pts = d.pts.slice(), ys = d.ys.slice();
+  const steps = [6, 12, 17.8]; // E1 centre line is 17.8 m north of the old end
+  for (const m of steps) { pts.push([e[0] + ((e[0] - q[0]) / L) * m, e[1] + ((e[1] - q[1]) / L) * m]); ys.push(d.ys[n - 1]); }
+  const s = [0];
+  for (let i = 1; i < pts.length; i++) s.push(s[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  return { ...d, pts, ys, s };
 }
